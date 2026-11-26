@@ -49,6 +49,7 @@ const AdminAnalyticsPage = lazy(() => import('./pages/admin/AdminAnalyticsPage')
 const AdminAnnouncementsPage = lazy(() => import('./pages/admin/AdminAnnouncementsPage'))
 const AdminAppLinkPage = lazy(() => import('./pages/admin/AdminAppLinkPage'))
 const AdminLoginSecurityPage = lazy(() => import('./pages/admin/AdminLoginSecurityPage'))
+const AdminSecurityActivityPage = lazy(() => import('./pages/admin/AdminSecurityActivityPage'))
 const AdminProfilePage = lazy(() => import('./pages/admin/AdminProfilePage'))
 const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardPage'))
 const AdminFeedbackPage = lazy(() => import('./pages/admin/AdminFeedbackPage'))
@@ -128,6 +129,7 @@ function App() {
             <Route path="/user/purchase" element={<PurchasePage />} />
             <Route path="/user/requests" element={<MyServiceRequestsPage />} />
             <Route path="/user/requests/:requestId" element={<UserServiceRequestPage />} />
+            <Route path="/user/requests/:requestId/payment" element={<UserServiceRequestPage showPayment />} />
             <Route path="/user/notifications" element={<NotificationPage />} />
             <Route path="/user/cart" element={<CartPage />} />
             <Route path="/user/checkout" element={<CheckoutPage />} />
@@ -171,6 +173,9 @@ function App() {
               <Route path="shop-payouts" element={<Navigate to="/admin/payout-accounts" replace />} />
               <Route path="activity-logs" element={<AdminAuditLogsPage />} />
               <Route path="login-security" element={<AdminLoginSecurityPage />} />
+              <Route element={<AdminRoleGuard allowedRoles={['super_admin']} />}>
+                <Route path="security-activity" element={<AdminSecurityActivityPage />} />
+              </Route>
               <Route path="profile" element={<AdminProfilePage />} />
               <Route path="audit-logs" element={<Navigate to="/admin/activity-logs" replace />} />
             </Route>

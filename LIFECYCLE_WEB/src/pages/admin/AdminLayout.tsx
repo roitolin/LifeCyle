@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState, type UIEvent } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
@@ -8,7 +8,11 @@ import { logWebAdminActivity, recordWebAdminLoginActivity } from '@/utils/adminA
 import { useConfirmDialog } from '@/hooks/useConfirmDialog'
 import NotificationDropdown, { type WebNotification } from '@/components/NotificationDropdown'
 import RouteLoading from '@/components/RouteLoading'
+import WorkspacePageSearch from '@/components/WorkspacePageSearch'
+import '@/components/ContentSkeleton.css'
+import { adminHomePath, adminNavGroups } from './adminNavigation'
 import './AdminLayout.css'
+import './AdminShellNavigation.css'
 
 type ProfileData = {
   fullName: string
@@ -17,6 +21,7 @@ type ProfileData = {
 }
 
 type AdminRole = 'super_admin' | 'admin' | 'user'
+const MOBILE_NAVIGATION = '(max-width: 700px)'
 
 function getDefaultAvatar(gender: string) {
   return getDefaultProfileAvatar(gender)
@@ -39,7 +44,7 @@ function resolveAdminNotificationRoute(item: WebNotification) {
   if (type.includes('support') || type.includes('message') || type.includes('chat')) return '/admin/support'
   if (userId) return '/admin/users/' + encodeURIComponent(String(userId))
   if (type.includes('user') || type.includes('account')) return '/admin/users'
-  return '/admin/dashboard'
+  return adminHomePath
 }
 
 
@@ -49,12 +54,18 @@ function AdminLayout() {
   const [user, setUser] = useState<User | null>(null)
   const [userRole, setUserRole] = useState<AdminRole>('user')
   const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [isMobile, setIsMobile] = useState(() => window.matchMedia(MOBILE_NAVIGATION).matches)
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
+  const [sidebarScrolled, setSidebarScrolled] = useState(false)
+  const [workspaceScrollDirection, setWorkspaceScrollDirection] = useState<'up' | 'down' | null>(null)
   const [menuLocation, setMenuLocation] = useState<string | null>(null)
   const menuOpen = menuLocation === location.key
   const [profile, setProfile] = useState<ProfileData>({ fullName: 'Admin', photoURL: '', gender: '' })
   const menuWrapRef = useRef<HTMLDivElement>(null)
   const menuTriggerRef = useRef<HTMLButtonElement>(null)
+  const sidebarRef = useRef<HTMLElement>(null)
+  const sidebarToggleRef = useRef<HTMLButtonElement>(null)
+  const lastWorkspaceScrollTop = useRef(0)
   const lastTrackedClickRef = useRef({ signature: '', time: 0 })
   const { openConfirm, confirmDialog } = useConfirmDialog()
 
@@ -134,12 +145,16 @@ function AdminLayout() {
 
   const avatarSrc = profile.photoURL || getDefaultAvatar(profile.gender)
   const isRootAdmin = userRole === 'super_admin' || userRole === 'admin'
-  const adminTitle =
-    userRole === 'super_admin'
-      ? 'Super Admin Console'
-      : 'Admin Console'
-  const homePath = '/admin/dashboard'
-  const homeLabel = 'Dashboard'
+  const adminRoleLabel = userRole === 'super_admin' ? 'System Admin' : 'Admin'
+  const adminTitle = `${adminRoleLabel} Console`
+  const navigationGroups = adminNavGroups
+    .map(group => ({
+      ...group,
+      items: group.items.filter(item => item.superAdminOnly ? userRole === 'super_admin' : !item.restricted || isRootAdmin),
+    }))
+    .filter(group => group.items.length > 0)
+  const searchPages = navigationGroups.flatMap(group => group.items.map(item => ({ ...item, section: group.label })))
+  const activePage = searchPages.find(({ to }) => location.pathname === to || location.pathname.startsWith(to + '/'))
   const handleLogout = async () => {
     await Promise.allSettled([
       recordWebAdminLoginActivity('logout', userRole),
@@ -190,9 +205,6 @@ function AdminLayout() {
       .trim()
       .slice(0, 120)
     if (!label) return
-    if (mobileSidebarOpen && element.tagName.toLowerCase() === 'a') {
-      setMobileSidebarOpen(false)
-    }
     const signature = `${location.pathname}:${label}`
     const now = Date.now()
     if (lastTrackedClickRef.current.signature === signature && now - lastTrackedClickRef.current.time < 700) return
@@ -208,351 +220,200 @@ function AdminLayout() {
   }
 
   useEffect(() => {
-    const closeMobileSidebarOnDesktop = () => {
-      if (window.innerWidth > 700) setMobileSidebarOpen(false)
+    const viewport = window.matchMedia(MOBILE_NAVIGATION)
+    const handleViewportChange = (event: MediaQueryListEvent) => {
+      setIsMobile(event.matches)
+      if (!event.matches) setMobileSidebarOpen(false)
     }
-    window.addEventListener('resize', closeMobileSidebarOnDesktop)
-    return () => window.removeEventListener('resize', closeMobileSidebarOnDesktop)
+    viewport.addEventListener('change', handleViewportChange)
+    return () => viewport.removeEventListener('change', handleViewportChange)
   }, [])
 
+  const closeMobileSidebar = useCallback(() => {
+    setMobileSidebarOpen(false)
+    sidebarToggleRef.current?.focus()
+  }, [])
+
+  useEffect(() => {
+    if (!mobileSidebarOpen) return
+    sidebarRef.current?.querySelector('a')?.focus({ preventScroll: true })
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) closeMobileSidebar()
+    }
+    document.addEventListener('keydown', handleEscape)
+    return () => document.removeEventListener('keydown', handleEscape)
+  }, [mobileSidebarOpen, closeMobileSidebar])
+
   const handleSidebarToggle = () => {
-    if (window.matchMedia('(max-width: 700px)').matches) {
-      setMobileSidebarOpen(false)
+    if (isMobile) {
+      setMobileSidebarOpen(previous => !previous)
       return
     }
     setSidebarOpen((previous) => !previous)
   }
 
+  const handleWorkspaceScroll = (event: UIEvent<HTMLElement>) => {
+    const { scrollTop, scrollHeight, clientHeight } = event.currentTarget
+    const nextScrollTop = Math.max(0, Math.min(scrollTop, scrollHeight - clientHeight))
+    const previousScrollTop = lastWorkspaceScrollTop.current
+    if (nextScrollTop === previousScrollTop) return
+
+    lastWorkspaceScrollTop.current = nextScrollTop
+    setWorkspaceScrollDirection(nextScrollTop < previousScrollTop ? 'up' : 'down')
+  }
+
   return (
-    <div className={`user-shell admin-console-shell${sidebarOpen ? '' : ' sidebar-collapsed'}${mobileSidebarOpen ? ' mobile-sidebar-open' : ''}`} onClickCapture={handleAdminClick}>
-      {mobileSidebarOpen ? (
-        <button
-          type="button"
-          className="admin-mobile-menu-backdrop"
-          onClick={() => setMobileSidebarOpen(false)}
-          aria-label="Close admin navigation"
-          data-no-activity="true"
-        />
-      ) : null}
-      <aside className="user-sidebar">
-        <div className="admin-mobile-sidebar-head">
-          <strong>Menu</strong>
+    <div
+      className={[
+        'admin-console-shell admin-shell-layout',
+        !sidebarOpen && 'admin-sidebar-collapsed',
+        mobileSidebarOpen && 'admin-drawer-open',
+      ].filter(Boolean).join(' ')}
+      onClickCapture={handleAdminClick}
+    >
+      <header className="admin-topbar" data-scroll-direction={workspaceScrollDirection} data-sidebar-scrolled={sidebarScrolled}>
+        <div className="admin-topbar-brand">
+          <Link to={adminHomePath} className="admin-topbar-brand-link" aria-label={`LifeCycle ${adminTitle}`} onClick={() => setMobileSidebarOpen(false)}>
+            <img src={APP_ICON_TRANSPARENT_URL} alt="" />
+            <span className="admin-topbar-wordmark">
+              <strong>LifeCycle</strong>
+              <small>{adminRoleLabel}</small>
+            </span>
+          </Link>
           <button
             type="button"
-            onClick={() => setMobileSidebarOpen(false)}
-            aria-label="Close admin navigation"
-            data-no-activity="true"
+            ref={sidebarToggleRef}
+            className="admin-sidebar-toggle"
+            onClick={handleSidebarToggle}
+            aria-label="Toggle admin navigation"
+            aria-controls="admin-sidebar"
+            aria-expanded={isMobile ? mobileSidebarOpen : sidebarOpen}
+            title="Toggle admin navigation"
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M6 6L18 18M18 6L6 18" />
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+              <rect x="3" y="5" width="18" height="14" rx="2.5" />
+              <path d="M9 5v14" />
             </svg>
           </button>
         </div>
 
-        <div className="admin-mobile-sidebar-profile">
-          <img src={avatarSrc} alt="" className="admin-mobile-sidebar-avatar" />
-          <div className="admin-mobile-sidebar-profile-copy">
-            <strong>{profile.fullName}</strong>
-            <span>{user?.email || 'admin'}</span>
-          </div>
-          <button type="button" className="admin-mobile-sidebar-logout" onClick={confirmLogout} data-no-activity="true">
-            Log out
-          </button>
-        </div>
+        <span className="admin-topbar-page">{activePage?.label ?? adminTitle}</span>
+        <WorkspacePageSearch label="Search admin pages" pages={searchPages} onSelect={() => setMobileSidebarOpen(false)} />
 
-        <Link to={homePath} className="brand user-brand">
-          <img src={APP_ICON_TRANSPARENT_URL} alt="LifeCycle logo" className="brand-logo" />
-          <strong className="sidebar-label">{adminTitle}</strong>
-        </Link>
+        <div className="user-header-right">
+          {location.pathname === adminHomePath && (
+            <NotificationDropdown
+              variant="seller-centre"
+              className="admin-home-notifications"
+              routeResolver={resolveAdminNotificationRoute}
+              viewAllPath="/user/notifications"
+            />
+          )}
 
-        <nav className="user-nav" aria-label="Admin navigation">
-          <button
-            type="button"
-            className="user-nav-link sidebar-toggle-row"
-            onClick={handleSidebarToggle}
-            aria-label="Toggle admin navigation"
-            title="Toggle admin navigation"
-          >
-            <span className="nav-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none">
-                <path d="M4 7H20" strokeWidth="1.8" strokeLinecap="round" />
-                <path d="M4 12H20" strokeWidth="1.8" strokeLinecap="round" />
-                <path d="M4 17H20" strokeWidth="1.8" strokeLinecap="round" />
-              </svg>
-            </span>
-            <span className="sidebar-label">Menu</span>
-          </button>
-
-          <span className="admin-nav-section sidebar-label">Workspace</span>
-          <NavLink to={homePath} end className={({ isActive }) => `user-nav-link${isActive ? ' active' : ''}`}>
-            <span className="nav-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none">
-                <path d="M3 11L12 3L21 11V21H14V15H10V21H3V11Z" strokeWidth="1.8" strokeLinejoin="round" />
-              </svg>
-            </span>
-            <span className="sidebar-label">{homeLabel}</span>
-          </NavLink>
-          <Link to="/user/notifications" className="user-nav-link admin-mobile-notifications" onClick={() => setMobileSidebarOpen(false)}>
-            <span className="nav-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none">
-                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </span>
-            <span className="sidebar-label">Notifications</span>
-          </Link>
-          {isRootAdmin ? <NavLink to="/admin/analytics" className={({ isActive }) => `user-nav-link${isActive ? ' active' : ''}`}>
-            <span className="nav-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none">
-                <path d="M4 19V11M10 19V5M16 19V9M22 19H2" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </span>
-            <span className="sidebar-label">Analytics</span>
-          </NavLink> : null}
-          {isRootAdmin ? <NavLink to="/admin/funeral-shops" className={({ isActive }) => `user-nav-link${isActive ? ' active' : ''}`}>
-            <span className="nav-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none">
-                <path d="M5 20V10L12 4L19 10V20" strokeWidth="1.8" strokeLinejoin="round" />
-                <path d="M9 20V14H15V20" strokeWidth="1.8" strokeLinejoin="round" />
-              </svg>
-            </span>
-            <span className="sidebar-label">Funeral Shops</span>
-          </NavLink> : null}
-          {isRootAdmin ? <NavLink to="/admin/funeral-items" className={({ isActive }) => `user-nav-link${isActive ? ' active' : ''}`}>
-            <span className="nav-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none">
-                <path d="M6 7H18" strokeWidth="1.8" strokeLinecap="round" />
-                <path d="M6 12H18" strokeWidth="1.8" strokeLinecap="round" />
-                <path d="M6 17H14" strokeWidth="1.8" strokeLinecap="round" />
-                <path d="M7 4H17V20H7V4Z" strokeWidth="1.8" />
-              </svg>
-            </span>
-            <span className="sidebar-label">Products</span>
-          </NavLink> : null}
-          {isRootAdmin ? <NavLink to="/admin/orders" className={({ isActive }) => `user-nav-link${isActive ? ' active' : ''}`}>
-            <span className="nav-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none">
-                <path d="M7 5H17L21 10V19H3V10L7 5Z" strokeWidth="1.8" strokeLinejoin="round" />
-                <path d="M3 10H21" strokeWidth="1.8" strokeLinecap="round" />
-                <path d="M10 13H14" strokeWidth="1.8" strokeLinecap="round" />
-                <path d="M8 5V8H16V5" strokeWidth="1.8" strokeLinecap="round" />
-              </svg>
-            </span>
-            <span className="sidebar-label">Service Requests</span>
-          </NavLink> : null}
-          {isRootAdmin ? <NavLink to="/admin/payments" className={({ isActive }) => `user-nav-link${isActive ? ' active' : ''}`}>
-            <span className="nav-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none">
-                <rect x="3" y="3" width="7" height="7" rx="1" strokeWidth="1.8" />
-                <rect x="14" y="3" width="7" height="7" rx="1" strokeWidth="1.8" />
-                <rect x="3" y="14" width="7" height="7" rx="1" strokeWidth="1.8" />
-                <path d="M14 14H21V21H14V14Z" strokeWidth="1.8" strokeLinejoin="round" />
-              </svg>
-            </span>
-            <span className="sidebar-label">Payments</span>
-          </NavLink> : null}
-          {isRootAdmin ? <NavLink to="/admin/payout-accounts" className={({ isActive }) => `user-nav-link${isActive ? ' active' : ''}`}>
-            <span className="nav-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none">
-                <rect x="2" y="5" width="20" height="14" rx="2" strokeWidth="1.8" />
-                <line x1="2" y1="10" x2="22" y2="10" strokeWidth="1.8" />
-                <path d="M6 15H9" strokeWidth="1.8" strokeLinecap="round" />
-                <path d="M14 15L16 17L20 13" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </span>
-            <span className="sidebar-label">Withdrawal Accounts</span>
-          </NavLink> : null}
-          {isRootAdmin ? <span className="admin-nav-section sidebar-label">Root Tools</span> : null}
-          {isRootAdmin ? <NavLink to="/admin/home-content" className={({ isActive }) => isActive ? 'user-nav-link active' : 'user-nav-link'}>
-            <span className="nav-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none">
-                <rect x="3" y="4" width="18" height="16" rx="2" strokeWidth="1.8" />
-                <circle cx="9" cy="10" r="2" strokeWidth="1.8" />
-                <path d="M4 17L9 13L13 16L16 13L20 17" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </span>
-            <span className="sidebar-label">Mobile Home</span>
-          </NavLink> : null}
-          {isRootAdmin ? <NavLink to="/admin/app-link" className={({ isActive }) => isActive ? 'user-nav-link active' : 'user-nav-link'}>
-            <span className="nav-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none">
-                <path d="M12 4V14" strokeWidth="1.8" strokeLinecap="round" />
-                <path d="M8 10L12 14L16 10" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                <path d="M5 18H19" strokeWidth="1.8" strokeLinecap="round" />
-              </svg>
-            </span>
-            <span className="sidebar-label">Install App Link</span>
-          </NavLink> : null}
-          {isRootAdmin ? <NavLink to="/admin/announcements" className={({ isActive }) => isActive ? 'user-nav-link active' : 'user-nav-link'}>
-            <span className="nav-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none">
-                <path d="M4 10V14L15 18V6L4 10Z" strokeWidth="1.8" strokeLinejoin="round" />
-                <path d="M15 9C17 9.7 18 10.7 18 12C18 13.3 17 14.3 15 15" strokeWidth="1.8" strokeLinecap="round" />
-                <path d="M7 15L8 20H11L10 16" strokeWidth="1.8" strokeLinejoin="round" />
-              </svg>
-            </span>
-            <span className="sidebar-label">Announcements</span>
-          </NavLink> : null}
-          <span className="admin-nav-section sidebar-label">Administration</span>
-          <NavLink to="/admin/users" className={({ isActive }) => `user-nav-link${isActive ? ' active' : ''}`}>
-            <span className="nav-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none">
-                <circle cx="9" cy="8" r="3" strokeWidth="1.8" />
-                <circle cx="16" cy="10" r="2.5" strokeWidth="1.8" />
-                <path d="M3 20C3 16.9 5.8 14.5 9.2 14.5C12.6 14.5 15.4 16.9 15.4 20" strokeWidth="1.8" strokeLinecap="round" />
-                <path d="M13.5 20C13.7 17.9 15.2 16.3 17.2 15.8" strokeWidth="1.8" strokeLinecap="round" />
-              </svg>
-            </span>
-            <span className="sidebar-label">Users</span>
-          </NavLink>
-          <NavLink to="/admin/moderation" className={({ isActive }) => `user-nav-link${isActive ? ' active' : ''}`}>
-            <span className="nav-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none">
-                <path d="M12 3L20 6V11C20 16.3 16.6 20.9 12 22C7.4 20.9 4 16.3 4 11V6L12 3Z" strokeWidth="1.8" strokeLinejoin="round" />
-                <path d="M9.5 12L11.2 13.7L14.8 10.1" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </span>
-            <span className="sidebar-label">Moderation</span>
-          </NavLink>
-          <NavLink to="/admin/feedback" className={({ isActive }) => `user-nav-link${isActive ? ' active' : ''}`}>
-            <span className="nav-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none">
-                <path d="M5 5H19V14H8L5 17V5Z" strokeWidth="1.8" strokeLinejoin="round" />
-                <path d="M8 9H16" strokeWidth="1.8" strokeLinecap="round" />
-                <path d="M8 12H13" strokeWidth="1.8" strokeLinecap="round" />
-              </svg>
-            </span>
-            <span className="sidebar-label">Feedback</span>
-          </NavLink>
-          <NavLink to="/admin/support" className={({ isActive }) => `user-nav-link${isActive ? ' active' : ''}`}>
-            <span className="nav-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none">
-                <path d="M4.5 6.5C4.5 5.7 5.2 5 6 5H18C18.8 5 19.5 5.7 19.5 6.5V14C19.5 14.8 18.8 15.5 18 15.5H9L5.5 18.7V6.5Z" strokeWidth="1.8" strokeLinejoin="round" />
-                <path d="M8 9.5H16" strokeWidth="1.8" strokeLinecap="round" />
-                <path d="M8 12.5H13.5" strokeWidth="1.8" strokeLinecap="round" />
-              </svg>
-            </span>
-            <span className="sidebar-label">Support</span>
-          </NavLink>
-          <NavLink to="/admin/activity-logs" className={({ isActive }) => `user-nav-link${isActive ? ' active' : ''}`}>
-            <span className="nav-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none">
-                <path d="M3 12H7L9.2 7L13 17L15.2 12H21" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </span>
-            <span className="sidebar-label">Activity Logs</span>
-          </NavLink>
-          <NavLink to="/admin/login-security" className={({ isActive }) => `user-nav-link${isActive ? ' active' : ''}`}>
-            <span className="nav-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none">
-                <path d="M6 11H18V21H6V11Z" strokeWidth="1.8" strokeLinejoin="round" />
-                <path d="M9 11V8A3 3 0 0 1 15 8V11" strokeWidth="1.8" strokeLinecap="round" />
-                <path d="M12 15V17" strokeWidth="1.8" strokeLinecap="round" />
-              </svg>
-            </span>
-            <span className="sidebar-label">Login &amp; Security</span>
-          </NavLink>
-          <NavLink to="/admin/profile" className={({ isActive }) => `user-nav-link${isActive ? ' active' : ''}`}>
-            <span className="nav-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none">
-                <circle cx="12" cy="8" r="3.5" strokeWidth="1.8" />
-                <path d="M5 20C5 16.4 8.1 14 12 14C15.9 14 19 16.4 19 20" strokeWidth="1.8" strokeLinecap="round" />
-              </svg>
-            </span>
-            <span className="sidebar-label">Profile</span>
-          </NavLink>
-        </nav>
-
-        <div className="utility-actions">
-          <p className="panel-sub">Signed in as {user?.email || 'admin'}</p>
-        </div>
-      </aside>
-
-      <main className="user-main">
-        <header className="user-header">
-          <div className="admin-mobile-header-brand">
+          <div className="user-menu-wrap" ref={menuWrapRef}>
             <button
               type="button"
-              className="admin-mobile-menu-trigger"
-              onClick={() => setMobileSidebarOpen(true)}
-              aria-label="Open admin navigation"
-              aria-haspopup="dialog"
-              aria-expanded={mobileSidebarOpen}
+              ref={menuTriggerRef}
+              className="user-profile-trigger"
+              onClick={() => setMenuLocation(menuOpen ? null : location.key)}
+              aria-label="Admin profile menu"
+              aria-expanded={menuOpen}
+              aria-controls="admin-profile-menu"
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M4 7H20M4 12H20M4 17H20" />
+              <img src={avatarSrc} alt="" className="user-avatar" />
+              <span className="user-profile-name">{profile.fullName}</span>
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className={`user-arrow${menuOpen ? ' open' : ''}`}
+                aria-hidden="true"
+              >
+                <polyline points="6 9 12 15 18 9" />
               </svg>
             </button>
-            <Link to={homePath} className="admin-mobile-brand-link">
-              <img src={APP_ICON_TRANSPARENT_URL} alt="LifeCycle logo" className="admin-mobile-brand-logo" />
-              <strong>{adminTitle}</strong>
-            </Link>
-          </div>
-          <div className="user-header-right">
-            {location.pathname === homePath && (
-              <NotificationDropdown
-                variant="seller-centre"
-                className="admin-home-notifications"
-                routeResolver={resolveAdminNotificationRoute}
-                viewAllPath="/user/notifications"
-              />
-            )}
 
-            <div className="user-menu-wrap" ref={menuWrapRef}>
+            <div
+              id="admin-profile-menu"
+              className={`user-dropdown${menuOpen ? ' is-open' : ''}`}
+              hidden={!menuOpen}
+            >
+              {location.pathname !== adminHomePath && (
+                <Link to="/user/notifications" className="user-dropdown-item" onClick={() => setMenuLocation(null)}>
+                  Notifications
+                </Link>
+              )}
               <button
                 type="button"
-                ref={menuTriggerRef}
-                className="user-profile-trigger"
-                onClick={() => setMenuLocation(menuOpen ? null : location.key)}
-                aria-label="Admin profile menu"
-                aria-expanded={menuOpen}
-                aria-controls="admin-profile-menu"
+                className="user-dropdown-item"
+                data-no-activity="true"
+                onClick={confirmLogout}
               >
-                <img src={avatarSrc} alt="" className="user-avatar" />
-                <span className="user-profile-name">{profile.fullName}</span>
-                <svg
-                  width="12"
-                  height="12"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className={`user-arrow${menuOpen ? ' open' : ''}`}
-                  aria-hidden="true"
-                >
-                  <polyline points="6 9 12 15 18 9" />
-                </svg>
+                Log out
               </button>
-
-              <div
-                id="admin-profile-menu"
-                className={`user-dropdown${menuOpen ? ' is-open' : ''}`}
-                hidden={!menuOpen}
-              >
-                {location.pathname !== homePath && (
-                  <Link to="/user/notifications" className="user-dropdown-item" onClick={() => setMenuLocation(null)}>
-                    Notifications
-                  </Link>
-                )}
-                <button
-                  type="button"
-                  className="user-dropdown-item"
-                  data-no-activity="true"
-                  onClick={confirmLogout}
-                >
-                  Log out
-                </button>
-              </div>
             </div>
           </div>
-        </header>
-
-        <div className="user-content admin-content-full-bleed">
-          <Suspense fallback={<RouteLoading />}>
-            <Outlet />
-          </Suspense>
         </div>
+      </header>
+
+      {mobileSidebarOpen && (
+        <button
+          type="button"
+          className="admin-sidebar-backdrop"
+          onClick={closeMobileSidebar}
+          aria-label="Close admin navigation"
+          tabIndex={-1}
+          data-no-activity="true"
+        />
+      )}
+
+      <aside
+        id="admin-sidebar"
+        className="admin-sidebar"
+        ref={sidebarRef}
+        aria-hidden={isMobile ? !mobileSidebarOpen : undefined}
+        onScroll={event => setSidebarScrolled(event.currentTarget.scrollTop > 0)}
+      >
+        <nav className="admin-sidebar-nav" aria-label="Admin navigation">
+          {navigationGroups.map(group => (
+            <div className="admin-sidebar-group" key={group.label}>
+              <h2>{group.label}</h2>
+              {group.items.map(item => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.to === adminHomePath}
+                  aria-label={item.label}
+                  title={item.label}
+                  onClick={() => setMobileSidebarOpen(false)}
+                  className={({ isActive }) => [
+                    'admin-sidebar-link',
+                    item.mobileOnly && 'admin-sidebar-mobile-only',
+                    isActive && 'active',
+                  ].filter(Boolean).join(' ')}
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    {item.icon}
+                  </svg>
+                  <span>{item.label}</span>
+                </NavLink>
+              ))}
+            </div>
+          ))}
+        </nav>
+      </aside>
+
+      <main className="admin-workspace" onScroll={handleWorkspaceScroll}>
+        <Suspense fallback={<div className="user-content admin-content-full-bleed"><RouteLoading /></div>}>
+          <div key={location.pathname} className="user-content admin-content-full-bleed lc-page-enter">
+            <Outlet />
+          </div>
+        </Suspense>
       </main>
       {confirmDialog}
     </div>

@@ -1,6 +1,6 @@
 @reference "tailwindcss";
 
-.admin-console-shell .analytics-page {
+.analytics-page {
   @apply min-h-0 [background:transparent] text-[#172033] p-0;
 }
 .analytics-page * {
@@ -153,6 +153,63 @@
 .analytics-chart .trend-point.requests {
   @apply fill-[#365b87];
 }
+.seller-analytics-page .analytics-legend i.completed {
+  background: #15803d;
+}
+.seller-analytics-page .analytics-chart .trend-line.completed {
+  stroke: #15803d;
+}
+.seller-analytics-page .analytics-axis-labels {
+  gap: 6px;
+}
+.seller-analytics-page .analytics-table tbody th {
+  padding: 10px 12px 10px 0;
+  border-top: 1px solid #edf0f4;
+  color: #263246;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+}
+.seller-analytics-review {
+  margin-top: 12px;
+}
+.seller-analytics-catalog {
+  grid-template-columns: minmax(0, 1.35fr) minmax(260px, 1fr);
+  margin-top: 18px;
+}
+.seller-analytics-text-button {
+  color: #365b87;
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.seller-analytics-stock {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid #edf0f4;
+}
+.seller-analytics-stock li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid #edf0f4;
+  color: #263246;
+  font-size: 12px;
+}
+.seller-analytics-stock span {
+  overflow-wrap: anywhere;
+}
+.seller-analytics-stock small {
+  flex: none;
+  color: #657188;
+}
+@media (max-width: 960px) {
+  .seller-analytics-catalog { grid-template-columns: minmax(0, 1fr); }
+}
 .analytics-axis-labels {
   @apply min-h-[24px] flex justify-between text-[#8a94a5] text-[11px] mt-[4px] mb-0 mx-[3%];
 }
@@ -244,7 +301,7 @@
 .analytics-table {
   @apply w-full text-[11px] border-collapse;
 }
-.analytics-table th {
+.analytics-table thead th {
   @apply text-[#7b8798] text-[11px] font-[750] text-right uppercase pt-0 pb-[9px] px-[10px];
 }
 .analytics-table th:first-child,
@@ -482,11 +539,11 @@
   .analytics-grid-bottom > :first-child {
     @apply col-span-full;
   }
+  .seller-analytics-page .analytics-status-card {
+    @apply col-span-full;
+  }
 }
 @media (max-width: 820px) {
-  .admin-console-shell .analytics-page {
-    @apply p-0;
-  }
   .analytics-header {
     @apply items-stretch flex-col;
   }

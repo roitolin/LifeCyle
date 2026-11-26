@@ -28,6 +28,7 @@ import {
   syncServiceXenditCheckout,
 } from '@/services/serviceXendit';
 import { formatPhilippinePeso } from '@/utils/funeralCatalog';
+import { getCashServiceBooking, type CashServiceBooking } from '@/services/cashServiceBooking';
 
 export type XenditServiceRequest = {
   id: string;
@@ -44,6 +45,7 @@ export type XenditServiceRequest = {
   productImageUrl?: string | null;
   variationName?: string | null;
   status?: string | null;
+  cashBookingStatus?: 'reserved' | 'collected' | null;
   commissionRate?: number | string | null;
   commissionAmount?: number | string | null;
   shopNetAmount?: number | string | null;
@@ -64,9 +66,20 @@ export default function ServiceXenditSheet({ visible, request, onClose, onChange
   const [paymentMethods, setPaymentMethods] = useState<ServicePaymentMethod[]>([]);
   const [methodsError, setMethodsError] = useState<string | null>(null);
   const [selectedPaymentOption, setSelectedPaymentOption] = useState<ServicePaymentOption | ''>('');
+  const [cashBooking, setCashBooking] = useState<CashServiceBooking | null>(null);
 
   const [backdropOpacity] = useState(() => new Animated.Value(0));
   const [sheetProgress] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    setCashBooking(null);
+    if (!visible || !request?.id) return;
+    let active = true;
+    void getCashServiceBooking(request.id).then(value => {
+      if (active) setCashBooking(value);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [visible, request?.id, request?.status, request?.cashBookingStatus]);
 
   useEffect(() => {
     if (visible) {
@@ -248,6 +261,7 @@ export default function ServiceXenditSheet({ visible, request, onClose, onChange
     Platform.OS === 'android' ? 40 : 24,
   );
 
+  const cashReserved = cashBooking?.status === 'reserved' || request?.cashBookingStatus === 'reserved';
   const canPay = !starting && !loadingMethods && Boolean(request) && paymentMethods.length > 0 && Boolean(selectedPaymentOption) && totalAmount > 0;
 
   return (
@@ -288,9 +302,11 @@ export default function ServiceXenditSheet({ visible, request, onClose, onChange
 
           <View style={styles.header}>
             <View style={styles.headerCopy}>
-              <Text style={styles.headerTitle}>Online Payment</Text>
+              <Text style={styles.headerTitle}>{cashReserved ? 'Cash booking confirmed' : 'Online payment'}</Text>
               <Text style={styles.headerSubtitle}>
-                {hasDownpayment ? 'Choose how much to pay, then continue to secure checkout.' : 'Review the amount and continue to secure checkout.'}
+                {cashReserved
+                  ? `Pay ${formatPhilippinePeso(Number(cashBooking?.amount ?? request?.paymentAmount ?? fullPrice))} at ${request?.shopName || 'the funeral shop'} at the agreed time.`
+                  : 'Review the amount and choose how to pay.'}
               </Text>
             </View>
             <TouchableOpacity
@@ -304,6 +320,7 @@ export default function ServiceXenditSheet({ visible, request, onClose, onChange
             </TouchableOpacity>
           </View>
 
+          {!cashReserved && <>
           <ScrollView
             style={styles.scrollArea}
             contentContainerStyle={styles.scrollContent}
@@ -456,6 +473,7 @@ export default function ServiceXenditSheet({ visible, request, onClose, onChange
               </View>
             )}
           </TouchableOpacity>
+          </>}
         </Animated.View>
       </View>
     </Modal>

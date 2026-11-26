@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useCallback, useEffect, useState, type MouseEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { ENV_APP_DOWNLOAD_URL, fetchPublicAppDownloadUrl, normalizeAppDownloadUrl } from '@/utils/appDownloadLink'
 import { APP_ICON_TRANSPARENT_URL } from '@/assets/appIconAssets'
@@ -14,6 +14,25 @@ function preloadMarketplace() {
 
 function preloadShopDirectory() {
   void import('./FuneralShopsPage').catch(() => undefined)
+}
+
+function waitForMarketplace() {
+  return new Promise<void>(resolve => {
+    const finish = () => {
+      observer.disconnect()
+      window.clearTimeout(timeout)
+      resolve()
+    }
+    const check = () => {
+      if (document.querySelector('[data-marketplace-home]') || window.location.pathname !== '/funeral') {
+        finish()
+      }
+    }
+    const observer = new MutationObserver(check)
+    const timeout = window.setTimeout(finish, 700)
+    observer.observe(document.getElementById('root') ?? document.body, { childList: true, subtree: true })
+    check()
+  })
 }
 
 function BrowseArrowIcon() {
@@ -74,6 +93,7 @@ function CheckBadgeIcon() {
 }
 
 export default function WelcomePage() {
+  const navigate = useNavigate()
   const [installNoticeVisible, setInstallNoticeVisible] = useState(false)
   const [appDownloadUrl, setAppDownloadUrl] = useState(() => normalizeAppDownloadUrl(ENV_APP_DOWNLOAD_URL))
 
@@ -103,6 +123,28 @@ export default function WelcomePage() {
       void supabase.removeChannel(channel)
     }
   }, [loadAppDownloadUrl])
+
+  const openMarketplace = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+
+    const root = document.documentElement
+    if (root.hasAttribute('data-welcome-transition')) return
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (reducedMotion || !document.startViewTransition) {
+      navigate('/funeral', { state: { welcomeEntry: reducedMotion ? 'instant' : 'fade' } })
+      return
+    }
+
+    root.setAttribute('data-welcome-transition', '')
+    const clearTransition = () => root.removeAttribute('data-welcome-transition')
+    const transition = document.startViewTransition(() => {
+      navigate('/funeral', { state: { welcomeEntry: 'crossfade' } })
+      return waitForMarketplace()
+    })
+    void transition.finished.then(clearTransition, clearTransition)
+  }
 
   return (
     <div className="welcome-page">
@@ -137,7 +179,7 @@ export default function WelcomePage() {
             </p>
 
             <div className="welcome-cta-group">
-              <Link to="/funeral" className="welcome-browse-btn" onPointerEnter={preloadMarketplace} onFocus={preloadMarketplace}>
+              <Link to="/funeral" className="welcome-browse-btn" onClick={openMarketplace} onPointerEnter={preloadMarketplace} onFocus={preloadMarketplace}>
                 <span>Browse Now</span>
                 <BrowseArrowIcon />
               </Link>
@@ -203,7 +245,7 @@ export default function WelcomePage() {
                   </button>
                 )}
 
-                <Link to="/funeral" className="welcome-install-web-link">
+                <Link to="/funeral" className="welcome-install-web-link" onClick={openMarketplace} onPointerEnter={preloadMarketplace} onFocus={preloadMarketplace}>
                   Continue on web
                 </Link>
               </div>

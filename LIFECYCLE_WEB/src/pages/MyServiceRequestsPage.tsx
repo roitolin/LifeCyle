@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { RecordListSkeleton } from '@/components/ContentSkeleton'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import BrandLogo from '@/components/BrandLogo'
-import ServiceXenditModal from '@/components/ServiceXenditModal'
+import RequestPaymentActions from '@/components/RequestPaymentActions'
 import RemainingBalancePaymentCard from '@/components/RemainingBalancePaymentCard'
 import DeathCertificateVaultCard from '@/components/DeathCertificateVaultCard'
 import PageBackButton from '@/components/PageBackButton'
@@ -68,6 +68,7 @@ type ServiceRequest = {
   paymentRejectionReason?: string | null
   paymentSubmittedAt?: string | null
   paymentVerifiedAt?: string | null
+  cashBookingStatus?: 'reserved' | 'collected' | null
   completionProofImageUrl?: string | null
   shopMarkedCompletedAt?: string | null
   completionProofSeenAt?: string | null
@@ -150,6 +151,7 @@ function buildReceiptNumber(id: string) {
 
 function formatRequestPaymentType(request: ServiceRequest) {
   const base = String(request.paymentOption || '').toLowerCase() === 'downpayment' ? 'Downpayment' : 'Full payment'
+  if (request.cashBookingStatus === 'collected') return `${base} · Cash`
   if (request.providerPaymentMethod) {
     const channelMap: Record<string, string> = {
       PH_GCASH: 'GCash',
@@ -226,7 +228,7 @@ function statusDetail(status?: string | null, paymentOption?: string | null): {
         label: 'Awaiting Payment',
         background: '#e0eefa',
         text: '#1c4f7e',
-        message: 'Payment is ready. Complete the secure online checkout below.',
+        message: 'Open the booking to choose how to pay.',
         icon: 'wallet',
       }
     case 'payment_submitted':
@@ -292,10 +294,12 @@ function statusDetail(status?: string | null, paymentOption?: string | null): {
 
 type MyServiceRequestsPageProps = {
   detailRequestId?: string
+  showPayment?: boolean
 }
 
-export default function MyServiceRequestsPage({ detailRequestId = '' }: MyServiceRequestsPageProps) {
+export default function MyServiceRequestsPage({ detailRequestId = '', showPayment = false }: MyServiceRequestsPageProps) {
   const navigate = useNavigate()
+  const { hash } = useLocation()
   const { openAlert, alertDialog } = useAlertDialog()
   const [profile, setProfile] = useState<ViewerProfile | null>(null)
   const [viewerId, setViewerId] = useState<string | null>(null)
@@ -309,7 +313,6 @@ export default function MyServiceRequestsPage({ detailRequestId = '' }: MyServic
   const [viewerUrl, setViewerUrl] = useState<string | null>(null)
   const [detailsRequest, setDetailsRequest] = useState<ServiceRequest | null>(null)
   const [paymentReceiptOpen, setPaymentReceiptOpen] = useState(false)
-  const [xenditModalRequest, setXenditModalRequest] = useState<ServiceRequest | null>(null)
   const [manualPaymentExpanded, setManualPaymentExpanded] = useState<Record<string, boolean>>({})
 
   const markedSeenRef = useRef<Record<string, boolean>>({})
@@ -429,7 +432,9 @@ export default function MyServiceRequestsPage({ detailRequestId = '' }: MyServic
   useEffect(() => {
     if (!viewerId) return
     const handleFocusSync = async () => {
-      const awaitingReq = requests.find(r => String(r.status || '').toLowerCase() === 'awaiting_payment')
+      const awaitingReq = requests.find(r => (!detailRequestId || r.id === detailRequestId)
+        && String(r.status || '').toLowerCase() === 'awaiting_payment'
+        && r.cashBookingStatus !== 'reserved' && Boolean(r.providerCheckoutId))
       if (awaitingReq) {
         try {
           const res = await syncServiceXenditCheckout(awaitingReq.id)
@@ -442,12 +447,24 @@ export default function MyServiceRequestsPage({ detailRequestId = '' }: MyServic
       }
     }
     window.addEventListener('focus', handleFocusSync)
+    window.addEventListener('pageshow', handleFocusSync)
     document.addEventListener('visibilitychange', handleFocusSync)
+    if (detailRequestId) void handleFocusSync()
     return () => {
       window.removeEventListener('focus', handleFocusSync)
+      window.removeEventListener('pageshow', handleFocusSync)
       document.removeEventListener('visibilitychange', handleFocusSync)
     }
-  }, [viewerId, requests, loadRequests, refreshKey])
+  }, [viewerId, requests, loadRequests, refreshKey, detailRequestId])
+
+  useEffect(() => {
+    if (hash !== '#booking-payment' || !detailsRequest?.id) return
+    document.getElementById('booking-payment')?.scrollIntoView({ block: 'start' })
+  }, [hash, detailsRequest?.id])
+
+  useEffect(() => {
+    if (showPayment) window.scrollTo(0, 0)
+  }, [showPayment, detailRequestId])
 
   useEffect(() => {
     if (detailRequestId) setPaymentReceiptOpen(false)
@@ -615,6 +632,53 @@ export default function MyServiceRequestsPage({ detailRequestId = '' }: MyServic
     return ['awaiting_payment', 'payment_submitted', 'payment_verified', 'awaiting_customer_confirmation', 'completed'].includes(status) && hasPaymentSetup
   }
 
+  if (showPayment) {
+    const request = detailsRequest?.id === detailRequestId && detailsRequest?.requesterId === viewerId ? detailsRequest : null
+    const status = String(request?.status || '').toLowerCase()
+    const ready = request && status === 'awaiting_payment' && canShowPaymentSection(request)
+    const verified = Boolean(request?.paymentVerifiedAt)
+      || ['payment_verified', 'awaiting_customer_confirmation', 'completed'].includes(status)
+    const stateTitle = loading || reconnecting ? 'Loading payment…'
+      : !request ? 'Request not found'
+      : verified ? 'Payment received'
+      : status === 'awaiting_payment' ? 'Payment amount unavailable'
+      : statusMeta(status, request.paymentOption).label
+    const backTo = request ? `/user/requests/${request.id}#booking-payment` : '/user/requests'
+
+    return (
+      <div className="requests-shop-page requests-shop-page-detail">
+        <AccountTaskHeader title="Payment" profile={profile} />
+        <main className="request-payment-page">
+          <Link className="request-payment-back" to={backTo}>
+            <span aria-hidden="true">←</span> {request ? 'Back to request' : 'Back to requests'}
+          </Link>
+          {ready ? (
+            <RequestPaymentActions
+              key={request.id}
+              requestId={request.id}
+              productName={request.productName}
+              productImageUrl={request.productImageUrl}
+              variationName={request.variationName}
+              packageItems={request.packageItems}
+              shopName={request.shopName}
+              cashStatus={request.cashBookingStatus}
+              total={Number(request.productFullPrice) || Number(request.productPrice) || Number(request.paymentAmount) || 0}
+              downpayment={Number(request.downpaymentPercentageSnapshot) > 0 ? Number(request.downpaymentAmountSnapshot) : 0}
+              savedPaymentAmount={Number(request.paymentAmount) || 0}
+              paymentNotice={request.paymentRejectionReason}
+              onPaymentChanged={() => { if (viewerId) void loadRequests(viewerId) }}
+            />
+          ) : (
+            <section className="request-payment-page-state" role="status">
+              <h2>{stateTitle}</h2>
+              {verified && request && <p>{request.paymentOption === 'downpayment' ? 'Down payment confirmed.' : 'Full payment confirmed.'}</p>}
+            </section>
+          )}
+        </main>
+      </div>
+    )
+  }
+
   return (
     <div className={`requests-shop-page${detailRequestId ? ' requests-shop-page-detail' : ''}`}>
       <AccountTaskHeader title={detailRequestId ? 'Request details' : 'My service requests'} profile={profile} />
@@ -721,27 +785,6 @@ export default function MyServiceRequestsPage({ detailRequestId = '' }: MyServic
                           <span>{canSubmit ? 'Full request price' : 'Amount paid'}</span>
                           <strong>{request.paymentAmount != null && Number(request.paymentAmount) > 0 ? formatPeso(request.paymentAmount) : '—'}</strong>
                         </div>
-
-                        {canSubmit && (
-                          <div className="requests-online-pay-box">
-                            <button
-                              type="button"
-                              className="requests-pay-online-primary-btn"
-                              onClick={() => setXenditModalRequest(request)}
-                            >
-                              <span>Pay online</span>
-                            </button>
-                            <p className="requests-online-pay-hint">
-                              Choose full payment or downpayment in online checkout.
-                            </p>
-                          </div>
-                        )}
-
-                        <p className="requests-payment-hint">
-                          {canSubmit
-                            ? 'Use secure online checkout to pay with GCash, Maya, cards, or online banking.'
-                            : 'Payment details and confirmation appear here after checkout.'}
-                        </p>
 
                         {String(request.status || '').toLowerCase() === 'awaiting_payment' && request.paymentRejectionReason && (
                           <div className="requests-reject-card">
@@ -939,9 +982,9 @@ export default function MyServiceRequestsPage({ detailRequestId = '' }: MyServic
                         <button
                           type="button"
                           className="requests-card-pay-btn"
-                          onClick={() => setXenditModalRequest(request)}
+                          onClick={() => navigate(`/user/requests/${request.id}/payment`)}
                         >
-                          Pay now
+                          {request.cashBookingStatus === 'reserved' ? 'Cash booking details' : 'Choose payment method'}
                         </button>
                       ) : null}
                     </div>
@@ -988,10 +1031,8 @@ export default function MyServiceRequestsPage({ detailRequestId = '' }: MyServic
         const paymentStatus = String(detail.status || '').toLowerCase()
         const showPaymentWorkspace = canShowPaymentSection(detail)
         const isDownpayment = String(detail.paymentOption || '').toLowerCase() === 'downpayment'
-        const initialPaidNum = Number(detail.downpaymentAmountSnapshot ?? detail.paymentAmount) || 0
+        const initialPaidNum = Number(detail.paymentAmount ?? (isDownpayment ? detail.downpaymentAmountSnapshot : amountSource)) || 0
         const initialPaidText = initialPaidNum > 0 ? formatPeso(initialPaidNum) : amount
-        const availableDownpaymentNum = Number(detail.downpaymentAmountSnapshot) || 0
-        const availableDownpaymentPct = Number(detail.downpaymentPercentageSnapshot) || 0
         const isInitialVerified = Boolean(detail.paymentVerifiedAt) || ['payment_verified', 'awaiting_customer_confirmation', 'completed'].includes(paymentStatus)
         const showDownpaymentBadgeInHeader = isDownpayment && Boolean(detail.paymentVerifiedAt) && paymentStatus !== 'payment_verified'
         const paymentTypeText = formatRequestPaymentType(detail)
@@ -1177,44 +1218,25 @@ export default function MyServiceRequestsPage({ detailRequestId = '' }: MyServic
                     </div>
                   </details>
                   {showPaymentWorkspace ? (
-                    <details open className="requests-family-payment-details">
+                    <details open id="booking-payment" className="requests-family-payment-details">
                       <summary>
-                        <span><strong>Family payment</strong><small>Total service price, payment activity, and receipts</small></span>
+                        <span><strong>Family payment</strong></span>
                       </summary>
                       <div className="requests-family-payment-body">
                         <div className="requests-detail-grid requests-family-payment-grid">
                           <div>
                             <span>Status</span>
-                            <strong>{paymentStatus === 'awaiting_payment' ? 'Awaiting payment' : receiptStatusLabel}</strong>
+                            <strong>{detail.cashBookingStatus === 'reserved' ? 'Booked · Cash due at the shop' : paymentStatus === 'awaiting_payment' ? 'Awaiting payment' : receiptStatusLabel}</strong>
                           </div>
                           <div>
                             <span>Total service price</span>
                             <strong className="requests-service-amount">{amount}</strong>
                           </div>
                           {paymentStatus === 'awaiting_payment' ? (
-                            <>
-                              {availableDownpaymentNum > 0 && availableDownpaymentPct > 0 ? (
-                                <>
-                                  <div>
-                                    <span>Downpayment option ({availableDownpaymentPct}%)</span>
-                                    <strong>{formatPeso(availableDownpaymentNum)}</strong>
-                                  </div>
-                                  <div>
-                                    <span>Remaining balance</span>
-                                    <strong>{formatPeso(Math.max(0, fullPriceNum - availableDownpaymentNum))}</strong>
-                                  </div>
-                                </>
-                              ) : (
-                                <div>
-                                  <span>Amount due</span>
-                                  <strong>{amount}</strong>
-                                </div>
-                              )}
-                              <div>
-                                <span>Order ID</span>
-                                <strong>#{detail.id.slice(0, 10).toUpperCase()}</strong>
-                              </div>
-                            </>
+                            <div>
+                              <span>Order ID</span>
+                              <strong>#{detail.id.slice(0, 10).toUpperCase()}</strong>
+                            </div>
                           ) : (
                             <>
                               <div>
@@ -1237,22 +1259,21 @@ export default function MyServiceRequestsPage({ detailRequestId = '' }: MyServic
                           )}
                         </div>
 
-                        {paymentStatus === 'awaiting_payment' ? (
+                        {paymentStatus === 'awaiting_payment' && detail.requesterId === viewerId && (
                           <div className="requests-fp-checkout-bar">
-                            {detail.paymentRejectionReason ? (
-                              <div className="requests-reject-card requests-pd-reject">
-                                <strong>Your previous submission needs attention</strong>
-                                <p>{detail.paymentRejectionReason}</p>
-                              </div>
-                            ) : null}
-                            <button
-                              type="button"
-                              className="requests-fp-primary-btn"
-                              onClick={() => setXenditModalRequest(detail)}
-                            >
-                              Pay online
-                            </button>
+                            <Link to={`/user/requests/${detail.id}/payment`} className="requests-fp-primary-btn">
+                              {detail.cashBookingStatus === 'reserved' ? 'Cash booking details' : 'Choose payment method'}
+                            </Link>
                           </div>
+                        )}
+
+                        {paymentStatus === 'awaiting_payment' ? (
+                          detail.paymentRejectionReason ? (
+                            <div className="requests-reject-card requests-pd-reject">
+                              <strong>Your previous submission needs attention</strong>
+                              <p>{detail.paymentRejectionReason}</p>
+                            </div>
+                          ) : null
                         ) : (
                           <div className="requests-fp-settled-wrap">
                             {(detail.paymentSubmittedAt || detail.paymentVerifiedAt) ? (
@@ -1415,14 +1436,6 @@ export default function MyServiceRequestsPage({ detailRequestId = '' }: MyServic
 
       {alertDialog}
 
-      <ServiceXenditModal
-        isOpen={Boolean(xenditModalRequest)}
-        request={xenditModalRequest}
-        onClose={() => setXenditModalRequest(null)}
-        onSuccess={() => {
-          if (viewerId) void loadRequests(viewerId)
-        }}
-      />
     </div>
   )
 }

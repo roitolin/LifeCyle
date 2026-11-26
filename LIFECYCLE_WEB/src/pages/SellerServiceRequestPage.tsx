@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import BrandLogo from '@/components/BrandLogo'
 import DeathCertificateVaultCard from '@/components/DeathCertificateVaultCard'
 import RemainingBalancePaymentCard from '@/components/RemainingBalancePaymentCard'
+import ShopCashServiceBooking from '@/components/ShopCashServiceBooking'
 import PageBackButton from '@/components/PageBackButton'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useConfirmDialog } from '@/hooks/useConfirmDialog'
@@ -56,6 +57,7 @@ type ServiceRequest = {
   paymentRejectionReason?: string | null
   paymentSubmittedAt?: string | null
   paymentVerifiedAt?: string | null
+  cashBookingStatus?: 'reserved' | 'collected' | null
   completionProofImageUrl?: string | null
   shopMarkedCompletedAt?: string | null
   completionProofSeenAt?: string | null
@@ -714,6 +716,7 @@ export default function SellerServiceRequestPage() {
 
         <div className='sr-layout'>
           <div className="sr-primary-column">
+            <ShopCashServiceBooking key={request.id} requestId={request.id} requestStatus={`${normalizedStatus}:${request.cashBookingStatus ?? ''}`} onRecorded={() => void loadRequest(true)} />
             <section className="sr-card sr-product-card">
               <div className="sr-record-overview">
                 {request.memorialPhotoUrl ? (

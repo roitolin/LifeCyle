@@ -1,5 +1,4 @@
 import { supabase } from "@/services/supabaseClient";
-import { createAdminNotification } from "./createAdminNotification";
 import { generateId } from "./generateId";
 
 export type BlockState = {
@@ -104,18 +103,6 @@ export const reportUserAbuse = async (payload: {
   });
 
   if (error) throw error;
-
-  await createAdminNotification(
-    "abuse_report",
-    "New Abuse Report",
-    `A user submitted an abuse report: ${payload.reason}`,
-    {
-      reportId,
-      reporterId: payload.reporterId,
-      targetUserId: payload.targetUserId,
-      source: payload.source || "app",
-    }
-  );
 
   return reportId;
 };

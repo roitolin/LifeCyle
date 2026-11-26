@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import AdminCommissionTopup from './AdminCommissionTopup'
 import { Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
@@ -407,7 +408,12 @@ export default function AdminPaymentsPage() {
         </Link>
       </div>
 
-      {activeTab === 'commissions' ? <AdminCommissionsPanel /> : null}
+      {activeTab === 'commissions' ? (
+        <>
+          <AdminCommissionTopup />
+          <AdminCommissionsPanel />
+        </>
+      ) : null}
 
       {activeTab === 'setup' ? (
         <>

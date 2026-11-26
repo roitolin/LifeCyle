@@ -134,9 +134,6 @@
 .announcement-list {
   @apply grid gap-[10px];
 }
-.admin-console-shell .dashboard-priority-queue {
-  @apply mt-[18px];
-}
 .admin-console-shell .dashboard-priority-queue .operations-queue-list {
   @apply p-[14px];
 }

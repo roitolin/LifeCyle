@@ -100,21 +100,6 @@
 .sc-badge-dot {
   @apply absolute w-[8px] h-[8px] [background:var(--sc-danger)] border border-[color:var(--sc-white)] rounded-[50%] border-solid right-[6px] top-[6px];
 }
-.sc-header-divider {
-  @apply w-px h-[16px] [background:var(--sc-border)];
-}
-.sc-header-user {
-  @apply flex items-center gap-[8px];
-}
-.sc-header-avatar {
-  @apply w-[32px] h-[32px] object-cover border border-[color:var(--sc-border)] rounded-[50%] border-solid;
-}
-.sc-header-avatar-ph {
-  @apply w-[32px] h-[32px] [background:#f0f0f0] flex items-center justify-center text-[color:var(--sc-muted)] rounded-[50%];
-}
-.sc-header-username {
-  @apply text-[13px] text-[color:var(--sc-text-light)] max-w-[120px] overflow-hidden text-ellipsis whitespace-nowrap;
-}
 .sc-education-hub-btn {
   @apply [background:var(--sc-white)] border border-[color:var(--sc-brand)] text-[color:var(--sc-brand)] text-[12px] font-medium cursor-pointer transition-all duration-200 px-[12px] py-[6px] rounded-[4px] border-solid hover:[background:var(--sc-brand)] hover:text-[color:var(--sc-white)];
 }
@@ -1423,9 +1408,6 @@ select.sc-form-input {
     @apply w-[38px] min-w-[38px] h-[38px] justify-center p-0;
   }
   .sc-header-store-status-copy {
-    @apply hidden;
-  }
-  .sc-header-username {
     @apply hidden;
   }
   .sc-header-btn,
@@ -4061,16 +4043,6 @@ select.sc-form-input {
 .sc-header-btn {
   @apply w-[38px] h-[38px] [background:transparent] rounded-[8px] border-transparent;
 }
-.sc-header-user {
-  @apply min-h-[38px] [background:transparent] border px-[4px] py-0 rounded-none border-solid border-transparent;
-}
-.sc-header-avatar,
-.sc-header-avatar-ph {
-  @apply w-[30px] h-[30px];
-}
-.sc-header-username {
-  @apply text-[#344257] text-[12px] font-bold;
-}
 .sc-notif-dropdown {
   @apply shadow-[0_12px_28px_rgba(15,23,42,0.14)] rounded-[7px];
 }
@@ -4458,9 +4430,7 @@ select.sc-form-input {
 }
 @media (max-width: 700px) {
   .sc-logo-area .lc-brand__tagline,
-  .sc-header-store-status-copy > span,
-  .sc-header-username,
-  .sc-header-divider {
+  .sc-header-store-status-copy > span {
     @apply hidden;
   }
   .sc-logo-sub {
@@ -4471,9 +4441,6 @@ select.sc-form-input {
   }
   .sc-header-store-status-copy > strong {
     @apply text-[10px];
-  }
-  .sc-header-user {
-    @apply p-[2px];
   }
   .sc-content-area {
     @apply pt-[18px] pb-[28px] px-[14px];
@@ -6334,10 +6301,6 @@ button.sc-settings-row {
     background: rgba(82, 196, 26, 0.16);
     border-color: rgba(149, 222, 100, 0.5);
   }
-  .sc-page .sc-header-avatar,
-  .sc-page .sc-header-avatar-ph {
-    border-color: rgba(255, 255, 255, 0.35);
-  }
   body:has(.sc-page) .cw-fab {
     display: none;
   }
@@ -6581,9 +6544,7 @@ button.sc-settings-row {
     letter-spacing: 0.16em;
   }
   .sc-page .sc-logo-sub,
-  .sc-page .sc-header-store-status,
-  .sc-page .sc-header-divider,
-  .sc-page .sc-header-username {
+  .sc-page .sc-header-store-status {
     display: none;
   }
   .sc-page .sc-header-right {
@@ -6608,25 +6569,6 @@ button.sc-settings-row {
     font-size: 10px;
     top: 4px;
     right: 2px;
-  }
-  .sc-page .sc-header-user {
-    display: flex;
-    align-items: center;
-    padding: 0 0 0 4px;
-  }
-  .sc-page .sc-header-avatar,
-  .sc-page .sc-header-avatar-ph {
-    width: 40px;
-    height: 40px;
-    flex: 0 0 40px;
-    border: 2px solid #ffffff;
-    color: #22312d;
-    background: #e5ebe7;
-    object-fit: cover;
-  }
-  .sc-page .sc-header-avatar-ph svg {
-    width: 22px;
-    height: 22px;
   }
   .sc-page .sc-dashboard-hero-shopname {
     color: #22312d;

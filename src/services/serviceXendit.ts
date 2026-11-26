@@ -126,6 +126,18 @@ export async function createServiceXenditCheckout(
   return data as ServiceXenditCheckoutResult;
 }
 
+export async function startServiceOnlineCheckout(
+  requestId: string,
+  paymentOption: ServicePaymentOption,
+): Promise<ServiceXenditCheckoutResult> {
+  const prepared = await prepareServicePaymentOption(requestId, paymentOption);
+  if (prepared.paid) return { requestId, paid: true };
+  if (!prepared.checkoutActive || prepared.paymentOption !== paymentOption) {
+    await chooseServicePaymentOption(requestId, paymentOption);
+  }
+  return createServiceXenditCheckout(requestId);
+}
+
 export async function syncServiceXenditCheckout(requestId: string): Promise<ServiceXenditCheckoutResult> {
   const { data, error } = await supabase.functions.invoke('create-service-xendit-checkout', {
     body: { requestId, action: 'sync', platform: 'mobile' },

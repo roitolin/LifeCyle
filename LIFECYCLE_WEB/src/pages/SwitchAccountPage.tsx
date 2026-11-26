@@ -14,6 +14,7 @@ import {
   rememberWebAccount,
   type WebRememberedAccount,
 } from '@/utils/webDeviceAccounts'
+import './SwitchAccountPage.css'
 
 const avatarClass = 'grid size-11 shrink-0 place-items-center overflow-hidden rounded-full bg-[#315f50] font-extrabold text-white [&_img]:size-full [&_img]:object-cover'
 
@@ -146,15 +147,14 @@ export default function SwitchAccountPage() {
 
   return (
     <main className="auth-page">
-      <div className="auth-layout grid w-full max-w-[620px] grid-cols-1">
-        <section className="auth-card gap-5 min-[481px]:gap-5 max-[480px]:min-w-0 max-[480px]:gap-4">
+        <section className="auth-card switch-account-card" aria-labelledby="switch-account-title">
           <div className='page-back-row auth-page-back'><PageBackButton /></div>
           <div className='auth-card-head'>
-            <h1>Switch account</h1>
+            <h1 id="switch-account-title">Switch account</h1>
             <p className='auth-subtitle'>Choose a saved account or add another one.</p>
           </div>
 
-          {loading ? <p className='rounded-2xl border border-dashed border-[#cbd5d1] p-6 text-center text-[#64748b]'>Loading saved accounts...</p> : null}
+          {loading ? <p role="status" className='rounded-2xl border border-dashed border-[#cbd5d1] p-6 text-center text-[#64748b]'>Loading saved accounts...</p> : null}
           {!loading && accounts.length === 0 ? (
             <p className='rounded-2xl border border-dashed border-[#cbd5d1] p-6 text-center text-[#64748b]'>No accounts are saved in this browser yet.</p>
           ) : null}
@@ -165,24 +165,23 @@ export default function SwitchAccountPage() {
                 const isCurrent = account.id === currentAccountId
                 const busy = busyAccountId === account.id
                 return (
-                  <div className='flex min-h-[72px] items-center gap-3 rounded-2xl border border-[#dce4e0] bg-[#f8faf9] px-3 py-2.5 max-[480px]:min-w-0 max-[480px]:gap-2.5 max-[480px]:rounded-xl max-[480px]:p-2.5' key={account.id}>
+                  <div className='switch-account-row' key={account.id}>
                     <button
                       type='button'
-                      className='flex min-w-0 flex-1 cursor-pointer items-center gap-3 border-0 bg-transparent p-0 text-left text-inherit disabled:cursor-default max-[480px]:min-w-0'
+                      className='switch-account-select'
                       disabled={isCurrent || Boolean(busyAccountId)}
                       onClick={() => void signInAs(account)}
                     >
                       <AccountAvatar account={account} />
-                      <span className='grid min-w-0 flex-1 gap-[3px]'>
-                        <strong className='truncate text-[#22312d]'>{account.fullName}</strong>
-                        <small className='truncate text-[#64748b]'>{account.email}</small>
+                      <span className='switch-account-identity'>
+                        <strong>{account.fullName}</strong>
+                        <small>{account.email}</small>
                       </span>
-                      {isCurrent ? <span className='rounded-full bg-[#e7f0eb] px-2 py-[5px] text-[0.7rem] font-extrabold uppercase text-[#315f50] max-[480px]:px-1.5 max-[480px]:py-1 max-[480px]:text-[0.62rem] max-[360px]:hidden'>Current</span> : null}
-                      {busy ? <span>Working...</span> : null}
+                      {isCurrent || busy ? <span className='switch-account-status'>{busy ? 'Working…' : 'Current'}</span> : null}
                     </button>
                     <button
                       type='button'
-                      className='grid size-[38px] shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-[#fff0f0] text-[#b4232c] [&_svg]:size-[18px]'
+                      className='switch-account-remove'
                       aria-label={`Remove ${account.email} from this browser`}
                       disabled={Boolean(busyAccountId)}
                       onClick={() => requestRemove(account)}
@@ -198,7 +197,7 @@ export default function SwitchAccountPage() {
             </div>
           ) : null}
 
-          <div className='flex flex-wrap gap-2.5 max-[480px]:grid max-[480px]:grid-cols-1 [&_button]:min-h-11 [&_button]:flex-[1_1_190px] max-[480px]:[&_button]:w-full'>
+          <div className='switch-account-actions'>
             <button type='button' className='solid-btn' disabled={Boolean(busyAccountId)} onClick={() => void addAccount()}>
               Add another account
             </button>
@@ -212,7 +211,6 @@ export default function SwitchAccountPage() {
             For security, saved web accounts store only profile details. You will enter the password when switching accounts.
           </p>
         </section>
-      </div>
       {confirmDialog}
       {alertDialog}
     </main>

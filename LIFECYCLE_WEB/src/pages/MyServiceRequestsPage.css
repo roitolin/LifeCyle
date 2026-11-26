@@ -2547,7 +2547,26 @@ body * {
 }
 
 .requests-detail-page .requests-family-payment-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  margin: 12px 0 0;
   padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.requests-detail-page .requests-family-payment-grid > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.requests-detail-page .requests-family-payment-grid > div > strong {
+  min-width: 0;
+  text-align: end;
+  overflow-wrap: anywhere;
 }
 
 .requests-fp-checkout-bar {

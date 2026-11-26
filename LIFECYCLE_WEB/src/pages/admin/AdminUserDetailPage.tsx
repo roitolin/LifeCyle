@@ -42,6 +42,7 @@ function formatBirthDate(value: string | undefined) {
 }
 
 function roleLabel(value: string | undefined) {
+  if (value?.trim().toLowerCase() === 'super_admin') return 'System Admin'
   return String(value || 'user')
     .split('_')
     .filter(Boolean)

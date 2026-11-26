@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { Link, useNavigate, useOutletContext } from 'react-router-dom'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Link, useLocation, useNavigate, useNavigationType, useOutletContext } from 'react-router-dom'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import BrandLogo from '@/components/BrandLogo'
@@ -173,6 +173,13 @@ export default function FuneralLandingPage() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const mobileMenuCloseRef = useRef<HTMLButtonElement>(null)
   const navigate = useNavigate()
+  const { state: locationState } = useLocation()
+  const navigationType = useNavigationType()
+  const welcomeEntry = navigationType === 'PUSH' ? locationState?.welcomeEntry : undefined
+
+  useLayoutEffect(() => {
+    if (welcomeEntry) window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+  }, [welcomeEntry])
 
   /* Filters */
   const [queryText,        setQueryText]        = useState('')
@@ -321,7 +328,7 @@ export default function FuneralLandingPage() {
   }
   /* â”€â”€ Render â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   return (
-    <div className='sp-page'>
+    <div className={welcomeEntry === 'fade' ? 'sp-page marketplace-welcome-entry' : 'sp-page'} data-marketplace-home>
 
       <MarketplaceMobileDrawer
         isOpen={mobileMenuOpen}

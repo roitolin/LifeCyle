@@ -291,7 +291,7 @@ export default function AdminUsersScreen({ navigation }: any) {
                 UID: {item.id}
               </Text>
               <Text variant="bodySmall" style={styles.metaText}>
-                Role: {item.role || "user"} | Created: {resolveDate(item.createdAt)?.toLocaleDateString() || "N/A"}
+                Role: {item.role?.trim().toLowerCase() === "super_admin" ? "System Admin" : item.role || "user"} | Created: {resolveDate(item.createdAt)?.toLocaleDateString() || "N/A"}
               </Text>
               <Text variant="bodySmall" style={[styles.metaText, banned ? styles.bannedText : styles.activeText]}>
                 Status: {banStatusLabel}

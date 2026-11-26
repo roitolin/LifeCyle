@@ -20,7 +20,7 @@ import {
 } from "react-native-paper";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import ContentSkeleton, { SkeletonBlock } from "@/components/ContentSkeleton";
-import { MAX_FEEDBACK_LENGTH, editFeedbackEntry, feedbackSources, fetchFeedbackBoard, notifyFeedbackAdmins, removeFeedbackEntry, saveFeedbackRating, saveFeedbackReaction, submitFeedbackPost, submitFeedbackReply, type FeedbackPost, type FeedbackReply, type RatingDoc } from "@/services/feedbackBoard";
+import { MAX_FEEDBACK_LENGTH, editFeedbackEntry, feedbackSources, fetchFeedbackBoard, removeFeedbackEntry, saveFeedbackRating, saveFeedbackReaction, submitFeedbackPost, submitFeedbackReply, type FeedbackPost, type FeedbackReply, type RatingDoc } from "@/services/feedbackBoard";
 import { useResponsive } from "../../utils/responsive";
 import { useAuth } from "../../context/AuthContext";
 import FeedbackThread, { AnonymousFeedbackOption, FeedbackAction, FeedbackAvatar, feedbackAuthor, formatFeedbackTime } from "./FeedbackThread";
@@ -168,7 +168,6 @@ export default function AppFeedbackScreen() {
         setRatingAnonymous(false);
       }
       showSnackbar(value === 0 ? "Rating removed." : "Rating saved.");
-      void notifyFeedbackAdmins("rating_update");
       await loadBoard();
     } finally { setSavingRating(false); }
   });
@@ -178,12 +177,11 @@ export default function AppFeedbackScreen() {
     if (!viewerId || !text) return;
     setPostingFeedback(true);
     try {
-      const post = await submitFeedbackPost(viewerId, text, postAnonymous);
+      await submitFeedbackPost(viewerId, text, postAnonymous);
       setFeedbackText("");
       setPostAnonymous(false);
       setActivePanel(current => current === "post" ? null : current);
       showSnackbar("Feedback posted.");
-      void notifyFeedbackAdmins("feedback_new", post.id);
       await loadBoard();
     } finally { setPostingFeedback(false); }
   });

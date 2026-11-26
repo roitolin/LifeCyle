@@ -28,8 +28,9 @@ import * as ImagePicker from "@/utils/permissionImagePicker";
 import { useFocusEffect } from "@react-navigation/native";
 import { AppBackButton } from "@/components";
 import DeathCertificateRequestCard from "@/components/DeathCertificateRequestCard";
-import ServiceXenditSheet from "@/components/ServiceXenditSheet";
+import RequestPaymentActions from "@/components/RequestPaymentActions";
 import RemainingBalancePaymentCard from "@/components/RemainingBalancePaymentCard";
+import ShopCashServiceBooking from "@/components/ShopCashServiceBooking";
 import { syncServiceXenditCheckout } from "@/services/serviceXendit";
 import { requestShopSaleWithdrawal } from "@/services/shopPayout";
 import { supabase } from "@/services/supabaseClient";
@@ -99,6 +100,7 @@ type FuneralServiceRequest = {
   paymentProofImageUrl?: string | null;
   paymentSubmittedAt?: any;
   paymentVerifiedAt?: any;
+  cashBookingStatus?: "reserved" | "collected" | null;
   paymentRejectionReason?: string | null;
   payoutId?: string | null;
   payoutStatus?: string | null;
@@ -174,8 +176,8 @@ const getStatusMeta = (status: string, paymentOption?: string | null) => {
       background: "#e0eefa",
       text: "#1c4f7e",
       icon: "wallet-outline" as IoniconName,
-      message: "Tap Pay Online, then choose full payment or down payment in the secure checkout.",
-      shopMessage: "Online checkout is ready. Waiting for the family to complete payment.",
+      message: "Choose how to pay in your booking.",
+      shopMessage: "Waiting for the family to choose a payment method.",
     };
   }
   if (normalized === "payment_submitted") {
@@ -607,7 +609,6 @@ export default function FuneralServiceRequestDetailsScreen({ navigation, route }
       (initialRequest.paymentOption === "downpayment" && Number(initialRequest.remainingBalance) > 0)
   );
   const [paymentSuccessRequest, setPaymentSuccessRequest] = useState<FuneralServiceRequest | null>(null);
-  const [xenditVisible, setXenditVisible] = useState(false);
   const [completionProofUrl, setCompletionProofUrl] = useState<string | null>(initialRequest.completionProofImageUrl || null);
   const [contactProfile, setContactProfile] = useState<ContactProfile | null>(null);
   const [uploadingCompletionProof, setUploadingCompletionProof] = useState(false);
@@ -1885,14 +1886,20 @@ export default function FuneralServiceRequestDetailsScreen({ navigation, route }
                   />
                 ) : null}
 
-                {isRequestOwner && String(request.status || "").toLowerCase() === "awaiting_payment" ? (
-                  <TouchableOpacity
-                    style={[styles.acceptButton, { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 8 }]}
-                    onPress={() => setXenditVisible(true)}
-                  >
-                    <Ionicons name="flash" size={19} color="#ffffff" />
-                    <Text style={styles.acceptButtonText}>Pay Online (GCash, Cards & Maya)</Text>
-                  </TouchableOpacity>
+                {isRequestOwner && normalizedRequestStatus === "awaiting_payment" ? (
+                  <RequestPaymentActions
+                    key={request.id}
+                    requestId={request.id}
+                    shopName={request.shopName}
+                    cashStatus={request.cashBookingStatus}
+                    total={Number(request.productFullPrice ?? request.productPrice ?? request.paymentAmount) || 0}
+                    downpayment={Number(request.downpaymentPercentageSnapshot) > 0 ? Number(request.downpaymentAmountSnapshot) : 0}
+                    savedPaymentAmount={Number(request.paymentAmount) || 0}
+                    onPaymentChanged={async () => {
+                      const { data } = await supabase.from("funeral_service_requests").select("*").eq("id", request.id).maybeSingle();
+                      if (data) setRequest(data as FuneralServiceRequest);
+                    }}
+                  />
                 ) : null}
 
                 {hasFamilyPaymentRecord ? (
@@ -2043,6 +2050,18 @@ export default function FuneralServiceRequestDetailsScreen({ navigation, route }
                     icon="alert-circle-outline"
                     label="Last rejection reason"
                     value={request.paymentRejectionReason}
+                  />
+                ) : null}
+
+                {!requesterView && request.shopId === auth.currentUser?.uid && request.cashBookingStatus ? (
+                  <ShopCashServiceBooking
+                    key={request.id}
+                    requestId={request.id}
+                    status={request.cashBookingStatus}
+                    onRecorded={async () => {
+                      const { data } = await supabase.from("funeral_service_requests").select("*").eq("id", request.id).maybeSingle();
+                      if (data) setRequest(data as FuneralServiceRequest);
+                    }}
                   />
                 ) : null}
 
@@ -2374,24 +2393,6 @@ export default function FuneralServiceRequestDetailsScreen({ navigation, route }
           ) : null}
         </View>
       </Modal>
-      <ServiceXenditSheet
-        visible={xenditVisible}
-        request={xenditVisible ? request : null}
-        onClose={() => setXenditVisible(false)}
-        onChanged={async () => {
-          const { data } = await supabase
-            .from("funeral_service_requests")
-            .select("*")
-            .eq("id", request.id)
-            .maybeSingle();
-          if (!data) return;
-          const latest = data as FuneralServiceRequest;
-          setRequest(latest);
-          if (String(latest.status || "").toLowerCase() === "payment_verified") {
-            setXenditVisible(false);
-          }
-        }}
-      />
       </SafeAreaView>
     </View>
   );

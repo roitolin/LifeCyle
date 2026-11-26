@@ -9,6 +9,8 @@ import {
   type ServicePaymentMethod,
 } from '@/utils/serviceXendit'
 import './ServiceXenditModal.css'
+import { cancelUnpaidCashServiceBooking, cashBookingPeso, getCashServiceBooking, type CashServiceBooking } from '@/utils/cashServiceBooking'
+import { useConfirmDialog } from '@/hooks/useConfirmDialog'
 
 export type ServiceXenditRequest = {
   id: string
@@ -25,6 +27,7 @@ export type ServiceXenditRequest = {
   remainingBalance?: number | string | null
   providerCheckoutId?: string | null
   status?: string | null
+  cashBookingStatus?: 'reserved' | 'collected' | null
 }
 
 type Props = {
@@ -52,12 +55,26 @@ export default function ServiceXenditModal({ isOpen, request, onClose, onSuccess
   const [paymentMethods, setPaymentMethods] = useState<ServicePaymentMethod[]>([])
   const [loadingMethods, setLoadingMethods] = useState(false)
   const [selectedPaymentOption, setSelectedPaymentOption] = useState<ServicePaymentOption | ''>('')
+  const [cashBooking, setCashBooking] = useState<CashServiceBooking | null>(null)
+  const { openConfirm, confirmDialog } = useConfirmDialog()
+
+  useEffect(() => {
+    if (!isOpen || !request?.id) return
+    let active = true
+    void getCashServiceBooking(request.id).then(value => {
+      if (active) setCashBooking(value)
+    }).catch(() => {
+      if (active) setCashBooking(null)
+    })
+    return () => { active = false }
+  }, [isOpen, request?.id, request?.status])
 
   useEffect(() => {
     if (isOpen) {
       setStarting(false)
       setSyncing(false)
       setCheckoutUrl(null)
+      setCashBooking(null)
       setError(null)
       setPaymentMethods([])
       setPaidConfirmed(request?.status === 'payment_verified')
@@ -104,6 +121,7 @@ export default function ServiceXenditModal({ isOpen, request, onClose, onSuccess
   const remainingAfterDownpayment = Math.max(0, totalAmount - downpaymentAmount)
   const amountToCharge = selectedPaymentOption === 'downpayment' ? downpaymentAmount : totalAmount
   const hasReceiver = paymentMethods.length > 0
+  const cashReserved = cashBooking?.status === 'reserved' || request?.cashBookingStatus === 'reserved'
 
   const checkStatus = useCallback(async (silent = false) => {
     if (!request?.id || syncing) return
@@ -192,13 +210,13 @@ export default function ServiceXenditModal({ isOpen, request, onClose, onSuccess
   if (!isOpen || !request) return null
 
   return (
-    <div className="sxm-overlay" onClick={() => !starting && onClose()} role="dialog" aria-modal="true" aria-labelledby="sxm-dialog-title">
+    <div className="sxm-overlay" onClick={() => !starting && !confirmDialog && onClose()} role="dialog" aria-modal="true" aria-labelledby="sxm-dialog-title">
       <div className="sxm-modal" onClick={e => e.stopPropagation()}>
         <div className="sxm-sheet-handle" aria-hidden="true" />
 
         <div className="sxm-header">
           <div className="sxm-header-copy">
-            <h2 id="sxm-dialog-title" className="sxm-header-title">Online Payment</h2>
+            <h2 id="sxm-dialog-title" className="sxm-header-title">{cashReserved ? 'Cash booking' : 'Online payment'}</h2>
             <p className="sxm-header-subtitle">
               {hasDownpayment ? 'Choose your payment option to continue' : 'Review the amount and continue to checkout'}
             </p>
@@ -216,7 +234,34 @@ export default function ServiceXenditModal({ isOpen, request, onClose, onSuccess
           </button>
         </div>
 
-        {paidConfirmed ? (
+        {cashReserved ? (
+          <div className="sxm-success-box">
+            <h3 className="sxm-success-title">Cash booking confirmed</h3>
+            <p className="sxm-success-desc">Pay {cashBookingPeso.format(Number(cashBooking?.amount ?? request.paymentAmount ?? totalAmount))} at {request.shopName || 'the funeral shop'} at the agreed time.</p>
+            <button type="button" className="sxm-pay-btn" onClick={onClose} disabled={starting}>Done</button>
+            <button type="button" className="sxm-cancel-booking-btn" disabled={starting} onClick={() => openConfirm({
+              title: 'Cancel this cash booking?',
+              message: 'Only cancel if you have not paid the funeral shop.',
+              confirmLabel: 'Cancel booking',
+              cancelLabel: 'Keep booking',
+              tone: 'danger',
+              onConfirm: async () => {
+                setStarting(true)
+                setError(null)
+                try {
+                  await cancelUnpaidCashServiceBooking(request.id)
+                  onSuccess?.()
+                  onClose()
+                } catch (failure) {
+                  setError((failure as { message?: string }).message || 'Unable to cancel the booking.')
+                } finally {
+                  setStarting(false)
+                }
+              },
+            })}>Cancel unpaid booking</button>
+            {error && <p role="alert">{error}</p>}
+          </div>
+        ) : paidConfirmed ? (
           <div className="sxm-success-box">
             <div className="sxm-success-badge" aria-hidden="true">✓</div>
             <h3 className="sxm-success-title">
@@ -406,6 +451,7 @@ export default function ServiceXenditModal({ isOpen, request, onClose, onSuccess
           </>
         )}
       </div>
+      {confirmDialog}
     </div>
   )
 }

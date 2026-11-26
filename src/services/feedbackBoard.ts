@@ -81,17 +81,3 @@ export function removeFeedbackEntry(kind: 'post' | 'reply', id: string) {
   const table = kind === 'post' ? 'app_feedback' : 'app_feedback_replies'
   return checked(supabase.from(table).delete().eq('id', id).select('id').single())
 }
-
-export async function notifyFeedbackAdmins(type: 'feedback_new' | 'rating_update', feedbackId?: string) {
-  try {
-    await checked(supabase.rpc('notify_active_admins', {
-      p_type: type,
-      p_title: type === 'feedback_new' ? 'New App Feedback' : 'App Rating Updated',
-      p_body: type === 'feedback_new' ? 'A member posted feedback.' : 'A member changed their app rating.',
-      p_data: feedbackId ? { feedbackId } : null,
-      p_dedupe_key: feedbackId ? `admin:feedback_new:${feedbackId}` : null,
-    }))
-  } catch {
-    console.warn('Could not deliver the feedback notification.')
-  }
-}

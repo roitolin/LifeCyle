@@ -23,7 +23,7 @@ import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import { KeyboardAwareScrollView } from "@/components";
 import ServiceRequestScheduleFields from "@/components/ServiceRequestScheduleFields";
-import ServiceXenditSheet from "@/components/ServiceXenditSheet";
+import RequestPaymentActions from "@/components/RequestPaymentActions";
 import RemainingBalancePaymentCard from "@/components/RemainingBalancePaymentCard";
 import { syncServiceXenditCheckout } from "@/services/serviceXendit";
 import { supabase } from "@/services/supabaseClient";
@@ -90,6 +90,7 @@ type FuneralServiceRequest = {
   paymentProofImageUrl?: string | null;
   paymentSubmittedAt?: any;
   paymentVerifiedAt?: any;
+  cashBookingStatus?: "reserved" | "collected" | null;
   paymentRejectionReason?: string | null;
   paymentProvider?: string;
   providerCheckoutId?: string | null;
@@ -285,7 +286,7 @@ const getStatusMeta = (status: string, paymentOption?: string | null) => {
       label: "Awaiting Payment",
       background: "#e0eefa",
       text: "#1c4f7e",
-      message: "The shop approved your request. Tap Pay Online, then choose full payment or down payment.",
+      message: "The shop approved your request. Open the booking to choose how to pay.",
     };
   }
   if (normalized === "payment_submitted") {
@@ -399,7 +400,6 @@ export default function FuneralMyServiceRequestsScreen({ navigation }: any) {
   const [requests, setRequests] = useState<FuneralServiceRequest[]>([]);
   const [requestFilter, setRequestFilter] = useState<RequestFilter>("all");
   const [selectedRequest, setSelectedRequest] = useState<FuneralServiceRequest | null>(null);
-  const [xenditRequest, setXenditRequest] = useState<FuneralServiceRequest | null>(null);
   const markedSeenRef = useRef<Record<string, boolean>>({});
   useEffect(() => {
     if (!selectedRequest) return;
@@ -514,6 +514,7 @@ export default function FuneralMyServiceRequestsScreen({ navigation }: any) {
       })) as FuneralServiceRequest[];
       setRequests(nextRequests);
       setSelectedRequest((current) => nextRequests.find((item: any) => item.id === current?.id) || null);
+      setPaymentRequest((current) => nextRequests.find(item => item.id === current?.id) || null);
       setReconnecting(false);
       setLoading(false);
 
@@ -1121,7 +1122,7 @@ export default function FuneralMyServiceRequestsScreen({ navigation }: any) {
                       }}
                     >
                       <Ionicons name="receipt-outline" size={15} color="#7f6653" />
-                      <Text style={styles.cardPaymentButtonText}>{paymentRequired ? "Pay now" : "View receipt"}</Text>
+                      <Text style={styles.cardPaymentButtonText}>{item.cashBookingStatus === "reserved" ? "Cash booking details" : paymentRequired ? "Payment options" : "View receipt"}</Text>
                     </TouchableOpacity>
                   ) : null}
                   {paymentRequired ? (
@@ -1497,14 +1498,17 @@ export default function FuneralMyServiceRequestsScreen({ navigation }: any) {
                       </>
                     ) : null}
 
-                    {String(selectedRequest.status || "").toLowerCase() === "awaiting_payment" ? (
-                      <TouchableOpacity
-                        style={styles.submitPaymentButton}
-                        onPress={() => setXenditRequest(selectedRequest)}
-                      >
-                        <Ionicons name="flash" size={19} color="#ffffff" />
-                        <Text style={styles.submitPaymentButtonText}>Pay Online (GCash, Cards & Maya)</Text>
-                      </TouchableOpacity>
+                    {selectedRequest.requesterId === auth.currentUser?.uid && selectedRequest.status === "awaiting_payment" ? (
+                      <RequestPaymentActions
+                        key={selectedRequest.id}
+                        requestId={selectedRequest.id}
+                        shopName={selectedRequest.shopName}
+                        cashStatus={selectedRequest.cashBookingStatus}
+                        total={Number(selectedRequest.productFullPrice ?? selectedRequest.productPrice ?? selectedRequest.paymentAmount) || 0}
+                        downpayment={Number(selectedRequest.downpaymentPercentageSnapshot) > 0 ? Number(selectedRequest.downpaymentAmountSnapshot) : 0}
+                        savedPaymentAmount={Number(selectedRequest.paymentAmount) || 0}
+                        onPaymentChanged={() => { void loadRequests(true); }}
+                      />
                     ) : null}
 
                     {false && String(selectedRequest!.status || "").toLowerCase() === "awaiting_payment" ? (
@@ -1874,14 +1878,17 @@ export default function FuneralMyServiceRequestsScreen({ navigation }: any) {
                   <RemainingBalancePaymentCard request={paymentRequest} />
                 ) : null}
 
-                {String(paymentRequest.status || "").toLowerCase() === "awaiting_payment" ? (
-                  <TouchableOpacity
-                    style={[styles.receiptActionButtonPrimary, { marginTop: 18 }]}
-                    onPress={() => setXenditRequest(paymentRequest)}
-                  >
-                    <Ionicons name="flash" size={18} color="#ffffff" />
-                    <Text style={styles.receiptActionButtonPrimaryText}>Pay Online (GCash, Cards & Maya)</Text>
-                  </TouchableOpacity>
+                {paymentRequest.requesterId === auth.currentUser?.uid && paymentRequest.status === "awaiting_payment" ? (
+                  <RequestPaymentActions
+                    key={paymentRequest.id}
+                    requestId={paymentRequest.id}
+                    shopName={paymentRequest.shopName}
+                    cashStatus={paymentRequest.cashBookingStatus}
+                    total={Number(paymentRequest.productFullPrice ?? paymentRequest.productPrice ?? paymentRequest.paymentAmount) || 0}
+                    downpayment={Number(paymentRequest.downpaymentPercentageSnapshot) > 0 ? Number(paymentRequest.downpaymentAmountSnapshot) : 0}
+                    savedPaymentAmount={Number(paymentRequest.paymentAmount) || 0}
+                    onPaymentChanged={() => { void loadRequests(true); }}
+                  />
                 ) : null}
 
               </View>
@@ -2048,24 +2055,6 @@ export default function FuneralMyServiceRequestsScreen({ navigation }: any) {
         </TouchableOpacity>
       </Modal>
 
-      <ServiceXenditSheet
-        visible={Boolean(xenditRequest)}
-        request={xenditRequest}
-        onClose={() => setXenditRequest(null)}
-        onChanged={async () => {
-          await loadRequests();
-          if (!xenditRequest) return;
-          const { data } = await supabase
-            .from("funeral_service_requests")
-            .select('status, "paymentProvider", "providerPaymentMethod"')
-            .eq("id", xenditRequest.id)
-            .maybeSingle();
-          if (data?.status === "payment_verified") {
-            setXenditRequest(null);
-            setPaymentRequest((current) => current?.id === xenditRequest.id ? { ...current, ...data } : current);
-          }
-        }}
-      />
     </SafeAreaView>
   );
 }

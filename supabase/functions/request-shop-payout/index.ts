@@ -99,6 +99,7 @@ function computeSaleShopShare(sale: any): number {
 }
 
 function isPaidSaleRow(sale: any): boolean {
+  if (sale.cashBookingStatus) return false;
   const status = String(sale.status || '').toLowerCase();
   const provider = String(sale.paymentProvider || '').toLowerCase();
   const isSettled = ['payment_verified', 'awaiting_customer_confirmation', 'completed'].includes(status);
@@ -210,7 +211,7 @@ Deno.serve(async (request) => {
     const [salesRes, withdrawalsRes] = await Promise.all([
       admin
         .from('funeral_service_requests')
-        .select('id, status, "paymentOption", "paymentAmount", "downpaymentAmountSnapshot", "productPrice", "productFullPrice", "paymentVerifiedAt", "paymentProvider", "providerPaymentCompletedAt", "payoutStatus", "payoutId", "shopNetAmount", "payoutAmount"')
+        .select('id, status, "paymentOption", "paymentAmount", "downpaymentAmountSnapshot", "productPrice", "productFullPrice", "paymentVerifiedAt", "paymentProvider", "providerPaymentCompletedAt", "payoutStatus", "payoutId", "shopNetAmount", "payoutAmount", "cashBookingStatus"')
         .eq('shopId', userData.user.id),
       admin
         .from('shop_withdrawals')
@@ -343,7 +344,7 @@ Deno.serve(async (request) => {
 
   const { data: sale, error: saleError } = await admin
     .from('funeral_service_requests')
-    .select('id, "shopId", status, "paymentOption", "paymentAmount", "downpaymentAmountSnapshot", "productPrice", "productFullPrice", "paymentVerifiedAt", "paymentProvider", "providerPaymentCompletedAt", "payoutStatus", "payoutId", "shopNetAmount", "payoutAmount"')
+    .select('id, "shopId", status, "paymentOption", "paymentAmount", "downpaymentAmountSnapshot", "productPrice", "productFullPrice", "paymentVerifiedAt", "paymentProvider", "providerPaymentCompletedAt", "payoutStatus", "payoutId", "shopNetAmount", "payoutAmount", "cashBookingStatus"')
     .eq('id', requestId)
     .eq('shopId', userData.user.id)
     .maybeSingle();

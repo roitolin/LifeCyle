@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh'
 import { buildCsv, dateStamp, downloadCsv } from '@/utils/exportCsv'
 import { DashboardSkeleton } from '@/components/ContentSkeleton'
-import './AdminAnalyticsPage.css'
+import AnalyticsDonutChart, { type AnalyticsDonutSegment } from '@/components/analytics/AnalyticsDonutChart'
+import { formatCompact, lineCoordinates, useAnimatedNumber } from '@/components/analytics/analyticsChartUtils'
+import '@/components/analytics/Analytics.css'
 
 type DateRange = '7d' | '30d' | '90d'
 
@@ -80,30 +82,6 @@ const EMPTY_DATA: AnalyticsData = { users: [], shops: [], services: [], payments
 
 /* ── animation helpers ─────────────────────────────────────────────── */
 
-function useAnimatedNumber(target: number, duration = 800) {
-  const [display, setDisplay] = useState(target)
-  const prevRef = useRef(target)
-  const rafRef = useRef(0)
-
-  useEffect(() => {
-    const from = prevRef.current
-    prevRef.current = target
-    if (from === target) return
-
-    const start = performance.now()
-    const tick = (now: number) => {
-      const progress = Math.min((now - start) / duration, 1)
-      const eased = 1 - Math.pow(1 - progress, 3)   // ease-out cubic
-      setDisplay(Math.round(from + (target - from) * eased))
-      if (progress < 1) rafRef.current = requestAnimationFrame(tick)
-    }
-    rafRef.current = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(rafRef.current)
-  }, [target, duration])
-
-  return display
-}
-
 function AnimatedKPI({ label, value, formattedValue, comparison, tone }: {
   label: string
   value: number
@@ -144,10 +122,6 @@ function formatPeso(value: number) {
     currency: 'PHP',
     maximumFractionDigits: 0,
   }).format(value)
-}
-
-function formatCompact(value: number) {
-  return new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(value)
 }
 
 function comparisonLabel(current: number, previous: number) {
@@ -205,91 +179,6 @@ function makeTrend(services: ServiceRow[], users: UserRow[], range: DateRange, e
         .reduce((sum, row) => sum + moneyOf(row.paymentAmount), 0),
     }
   })
-}
-
-function lineCoordinates(values: number[], maxValue: number) {
-  const width = 720
-  const height = 190
-  const left = 22
-  const top = 16
-  const usableWidth = width - left * 2
-  const usableHeight = height - top * 2
-  return values.map((value, index) => {
-    const x = left + (values.length <= 1 ? usableWidth / 2 : (index / (values.length - 1)) * usableWidth)
-    const y = top + usableHeight - (value / Math.max(maxValue, 1)) * usableHeight
-    return { x, y, value }
-  })
-}
-
-type DonutSegment = {
-  label: string
-  value: number
-  color: string
-}
-
-function DonutChart({ segments, total, centreLabel, ariaLabel }: {
-  segments: DonutSegment[]
-  total: number
-  centreLabel: string
-  ariaLabel: string
-}) {
-  const radius = 44
-  const circumference = 2 * Math.PI * radius
-  const visibleSegments = segments.filter((segment) => segment.value > 0)
-  const [progress, setProgress] = useState(0)
-  const animatedTotal = useAnimatedNumber(total, 1000)
-  const segmentKey = visibleSegments.map((s) => `${s.label}:${s.value}`).join('|')
-
-  useEffect(() => {
-    setProgress(0)
-    const start = performance.now()
-    let frame = 0
-    const tick = (now: number) => {
-      const elapsed = Math.min((now - start) / 1000, 1)
-      const eased = elapsed < 0.5
-        ? 4 * elapsed * elapsed * elapsed
-        : 1 - Math.pow(-2 * elapsed + 2, 3) / 2  // ease-in-out cubic
-      setProgress(eased)
-      if (elapsed < 1) frame = requestAnimationFrame(tick)
-    }
-    frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [segmentKey])
-
-  return (
-    <div className="analytics-donut">
-      <svg viewBox="0 0 120 120" role="img" aria-label={ariaLabel}>
-        <circle className="analytics-donut-track" cx="60" cy="60" r={radius} />
-        {visibleSegments.map((segment, index) => {
-          const fraction = total > 0 ? segment.value / total : 0
-          const length = fraction * circumference * progress
-          const elapsed = visibleSegments
-            .slice(0, index)
-            .reduce((sum, previous) => sum + (total > 0 ? previous.value / total : 0), 0)
-          const offset = -elapsed * circumference * progress
-          return (
-            <circle
-              key={segment.label}
-              className="analytics-donut-segment"
-              cx="60"
-              cy="60"
-              r={radius}
-              stroke={segment.color}
-              strokeDasharray={length + ' ' + (circumference - length)}
-              strokeDashoffset={offset}
-              transform="rotate(-90 60 60)"
-              style={{ opacity: Math.min(progress * 4, 1), transition: 'opacity 0.15s ease' }}
-            >
-              <title>{segment.label}: {segment.value}</title>
-            </circle>
-          )
-        })}
-        <text x="60" y="58" textAnchor="middle" className="analytics-donut-number">{formatCompact(animatedTotal)}</text>
-        <text x="60" y="73" textAnchor="middle" className="analytics-donut-label">{centreLabel}</text>
-      </svg>
-    </div>
-  )
 }
 
 export default function AdminAnalyticsPage() {
@@ -427,12 +316,12 @@ export default function AdminAnalyticsPage() {
   const requestCoordinates = lineCoordinates(analytics.trend.map((point) => point.requests), chartMax)
   const userPoints = userCoordinates.map((point) => point.x.toFixed(1) + ',' + point.y.toFixed(1)).join(' ')
   const requestPoints = requestCoordinates.map((point) => point.x.toFixed(1) + ',' + point.y.toFixed(1)).join(' ')
-  const requestSegments: DonutSegment[] = analytics.statuses.map((entry) => ({
+  const requestSegments: AnalyticsDonutSegment[] = analytics.statuses.map((entry) => ({
     label: statusLabel(entry.status),
     value: entry.count,
     color: REQUEST_STATUS_COLORS[entry.status] || '#94a3b8',
   }))
-  const shopSegments: DonutSegment[] = analytics.shopStatuses.map((entry) => ({
+  const shopSegments: AnalyticsDonutSegment[] = analytics.shopStatuses.map((entry) => ({
     label: entry.status.charAt(0).toUpperCase() + entry.status.slice(1),
     value: entry.count,
     color: SHOP_STATUS_COLORS[entry.status] || '#94a3b8',
@@ -573,7 +462,7 @@ export default function AdminAnalyticsPage() {
           </div>
           {analytics.statuses.length ? (
             <div className="analytics-donut-layout">
-              <DonutChart
+              <AnalyticsDonutChart
                 segments={requestSegments}
                 total={analytics.currentServices.length}
                 centreLabel="requests"
@@ -592,7 +481,7 @@ export default function AdminAnalyticsPage() {
             </div>
           ) : (
             <div className="analytics-empty-chart">
-              <DonutChart segments={[]} total={0} centreLabel="requests" ariaLabel="No service request outcomes" />
+              <AnalyticsDonutChart segments={[]} total={0} centreLabel="requests" ariaLabel="No service request outcomes" />
               <p>No service requests in this period.</p>
             </div>
           )}
@@ -630,7 +519,7 @@ export default function AdminAnalyticsPage() {
             <span className="analytics-card-note">{analytics.currentShops.length} new</span>
           </div>
           <div className="analytics-donut-layout compact">
-            <DonutChart
+            <AnalyticsDonutChart
               segments={shopSegments}
               total={analytics.currentShops.length}
               centreLabel="new shops"

@@ -30,7 +30,6 @@ import { formatPhilippinePeso } from "@/utils/funeralCatalog";
 import { summarizeProductRatings } from "@/utils/productRatings";
 import { auth } from "@/services";
 import { supabase } from "@/services/supabaseClient";
-import { createAdminNotification } from "@/utils/createAdminNotification";
 import { addFuneralCartItem } from "@/utils/funeralCart";
 import { hapticMedium } from "@/utils/haptics";
 import { loadFavoriteProductIds, subscribeFavoriteProducts, toggleFavoriteProduct } from "@/utils/favoriteProducts";
@@ -593,13 +592,6 @@ export default function FuneralProductViewScreen({ navigation, route }: any) {
       );
       if (error) throw error;
 
-      await createAdminNotification(
-        "rating_update",
-        "Funeral Product Rating",
-        `${identity.displayName || "A user"} rated ${product.name} ${rating}/5.`,
-        { productId: product.id, shopId: product.shopId || null, rating }
-      );
-
       Alert.alert("Saved", "Your rating has been saved.");
       await loadReviews();
     } catch (error: any) {
@@ -640,13 +632,6 @@ export default function FuneralProductViewScreen({ navigation, route }: any) {
         ratingSnapshot: rating > 0 ? rating : null,
       });
       if (error) throw error;
-
-      await createAdminNotification(
-        "feedback_new",
-        "New Funeral Product Feedback",
-        `${identity.displayName || "A user"} posted feedback for ${product.name}.`,
-        { productId: product.id, shopId: product.shopId || null }
-      );
 
       setFeedbackText("");
       Alert.alert("Posted", "Your feedback has been posted.");

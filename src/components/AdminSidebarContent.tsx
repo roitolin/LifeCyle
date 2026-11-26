@@ -20,7 +20,7 @@ type SidebarItemConfig = {
 };
 
 function formatRole(role: string | null) {
-  if (role === 'super_admin') return 'Super admin';
+  if (role === 'super_admin') return 'System Admin';
   return 'Administrator';
 }
 

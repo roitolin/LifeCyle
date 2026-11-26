@@ -270,11 +270,11 @@ export default function ShopPage() {
         </div>
       </header>
 
-      <main className="sp-container shop-detail-main">
+      <main className={`sp-container shop-detail-main${loading ? '' : ' lc-page-enter'}`}>
         <div className="page-back-row"><PageBackButton fallbackTo="/funeral/shops" /></div>
 
         {loading && <StorefrontSkeleton />}
-        {!loading && shop && <section className="shop-detail-overview lc-content-reveal" id="shop-overview" aria-label={`${shop.shopName} shop information`}>
+        {!loading && shop && <section className="shop-detail-overview" id="shop-overview" aria-label={`${shop.shopName} shop information`}>
           <div
             className={`shop-detail-summary${coverImageUrl ? ' shop-detail-summary-cover' : ''}`}
           >
@@ -342,7 +342,7 @@ export default function ShopPage() {
           {loading ? <ProductGridSkeleton storefront /> : visibleProducts.length === 0 ? (
             <div className="shop-detail-empty">{queryText ? 'No products match your search.' : 'This shop has no active products.'}</div>
           ) : (
-            <div className="shop-detail-grid lc-content-reveal" ref={productGridRef}>
+            <div className="shop-detail-grid" ref={productGridRef}>
               {visibleProducts.map((product, index) => (
                 <Link
                   key={product.id}

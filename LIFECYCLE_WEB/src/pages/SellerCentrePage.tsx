@@ -1,16 +1,21 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type UIEvent } from 'react'
+import PrepaidCommissionBalance from '@/components/PrepaidCommissionBalance'
 import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh'
 import { acceptFuneralServiceRequest } from '@/utils/serviceRequestFlow'
 import type { User } from '@supabase/supabase-js'
 import './SellerCentrePage.css'
+import './SellerCentreShell.css'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useConfirmDialog } from '@/hooks/useConfirmDialog'
 import { addMonths, daysRemaining, formatSubscriptionDate, SUBSCRIPTION_MONTHS } from '@/utils/subscription'
 import { fetchNotificationsForUser } from '@/utils/supabaseNotifications'
 import { getProfileAvatar } from '@/utils/profileAvatar'
-import BrandLogo from '@/components/BrandLogo'
+import { APP_ICON_TRANSPARENT_URL } from '@/assets/appIconAssets'
+import WorkspacePageSearch, { type WorkspaceSearchPage } from '@/components/WorkspacePageSearch'
+import { sellerNavigation, type SellerNavigationPage } from './sellerCentreNavigation'
+import { getSellerRequestMetrics, isCustomCasketRequest, SELLER_REQUEST_LIMIT } from './sellerAnalyticsData'
 import PageBackButton from '@/components/PageBackButton'
 import { DashboardSkeleton } from '@/components/ContentSkeleton'
 import RouteLoading from '@/components/RouteLoading'
@@ -30,6 +35,8 @@ import {
 
 const EmbeddedChat = lazy(() => import('@/components/ChatWidget'))
 const XenditShopPaymentCard = lazy(() => import('@/components/XenditShopPaymentCard'))
+const SellerAnalytics = lazy(() => import('./SellerAnalytics'))
+const MOBILE_NAVIGATION = '(max-width: 700px)'
 
 type ShopInfo = {
   id: string
@@ -361,7 +368,13 @@ type FamilyPaymentReceipt = {
   icon: FamilyPaymentIconName
   source: 'uploaded' | 'provider' | 'missing'
 }
-type SellerCentreTab = 'dashboard' | 'messages' | 'products' | 'packages' | 'orders' | 'customers' | 'calendar' | 'reports' | 'payments' | 'withdrawals' | 'withdraw_funds' | 'withdrawal_details' | 'withdrawal_export_history' | 'payout_accounts' | 'payout_account_setup' | 'admin_payments' | 'settings' | 'registered_information' | 'product_editor'
+type SellerCentreTab = 'dashboard' | 'messages' | 'products' | 'packages' | 'orders' | 'customers' | 'calendar' | 'analytics' | 'payments' | 'withdrawals' | 'withdraw_funds' | 'withdrawal_details' | 'withdrawal_export_history' | 'payout_accounts' | 'payout_account_setup' | 'admin_payments' | 'settings' | 'registered_information' | 'product_editor'
+
+function getRequestedSellerTab(tab: string | null): SellerCentreTab | null {
+  if (tab === 'analytics' || tab === 'reports') return 'analytics'
+  if (tab === 'messages' || tab === 'orders' || tab === 'settings' || tab === 'registered_information' || tab === 'withdrawals') return tab
+  return null
+}
 type WithdrawalExportRecord = {
   id: string
   exportedAt: string
@@ -564,10 +577,6 @@ function formatAmountInputWithCommas(raw: string): string {
     return `${formattedInt || '0'}.${decParts.join('').slice(0, 2)}`
   }
   return formattedInt
-}
-
-function isCustomCasketRequest(request: ServiceRequest): boolean {
-  return request.requestType === 'custom_casket' || request.productId === 'custom_casket_design'
 }
 
 function getRequestImageUrl(request: ServiceRequest): string | null {
@@ -878,13 +887,7 @@ export default function SellerCentrePage() {
   const [requests, setRequests] = useState<ServiceRequest[]>([])
   const [withdrawalSales, setWithdrawalSales] = useState<ServiceRequest[]>([])
   const [customerProfiles, setCustomerProfiles] = useState<Record<string, ServiceCustomerProfile>>({})
-  const [activeTab, setActiveTab] = useState<SellerCentreTab>(() => {
-    const requestedTab = searchParams.get('tab')
-    if (requestedTab === 'messages' || requestedTab === 'orders' || requestedTab === 'settings' || requestedTab === 'registered_information' || requestedTab === 'withdrawals') {
-      return requestedTab
-    }
-    return 'dashboard'
-  })
+  const [activeTab, setActiveTab] = useState<SellerCentreTab>(() => getRequestedSellerTab(searchParams.get('tab')) ?? 'dashboard')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const loadController = useRef<AbortController | null>(null)
@@ -918,8 +921,15 @@ export default function SellerCentrePage() {
   const [payment, setPayment] = useState<ShopPayment | null>(null)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [notifications, setNotifications] = useState<SellerNotification[]>([])
-  const [sidebarExpanded, setSidebarExpanded] = useState<Record<string, boolean>>({ order: true, product: true, finance: true, setting: true })
   const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [isMobile, setIsMobile] = useState(() => window.matchMedia(MOBILE_NAVIGATION).matches)
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const [sidebarScrolled, setSidebarScrolled] = useState(false)
+  const [workspaceScrollDirection, setWorkspaceScrollDirection] = useState<'up' | 'down' | null>(null)
+  const toggleRef = useRef<HTMLButtonElement>(null)
+  const sidebarRef = useRef<HTMLElement>(null)
+  const workspaceRef = useRef<HTMLElement>(null)
+  const lastWorkspaceScrollTop = useRef(0)
   const [paymentVerifyingId, setPaymentVerifyingId] = useState('')
   const [familyPaymentFilter, setFamilyPaymentFilter] = useState<FamilyPaymentFilter>('all')
   const [arrangementFilter, setArrangementFilter] = useState<ArrangementFilter>('all')
@@ -945,39 +955,45 @@ export default function SellerCentrePage() {
   }, [payoutResendCooldown])
 
   useEffect(() => {
-    const requestedTab = searchParams.get('tab')
-    if (requestedTab === 'messages' || requestedTab === 'orders' || requestedTab === 'settings' || requestedTab === 'registered_information' || requestedTab === 'withdrawals') {
-      setActiveTab(requestedTab)
-    }
+    const requestedTab = getRequestedSellerTab(searchParams.get('tab'))
+    if (requestedTab) setActiveTab(requestedTab)
   }, [searchParams])
 
-  const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  useEffect(() => {
+    const viewport = window.matchMedia(MOBILE_NAVIGATION)
+    const updateViewport = (event: MediaQueryListEvent) => {
+      setIsMobile(event.matches)
+      if (!event.matches) setMobileNavOpen(false)
+    }
+    viewport.addEventListener('change', updateViewport)
+    return () => viewport.removeEventListener('change', updateViewport)
+  }, [])
+
+  const closeMobileNav = useCallback(() => {
+    setMobileNavOpen(false)
+    toggleRef.current?.focus()
+  }, [])
 
   useEffect(() => {
     if (!mobileNavOpen) return
-    const previousOverflow = document.body.style.overflow
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMobileNavOpen(false)
+    sidebarRef.current?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true })
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) closeMobileNav()
     }
-    const closeAboveMobile = () => {
-      if (window.innerWidth > 768) setMobileNavOpen(false)
-    }
-    document.body.style.overflow = 'hidden'
-    document.addEventListener('keydown', closeOnEscape)
-    window.addEventListener('resize', closeAboveMobile)
-    return () => {
-      document.body.style.overflow = previousOverflow
-      document.removeEventListener('keydown', closeOnEscape)
-      window.removeEventListener('resize', closeAboveMobile)
-    }
-  }, [mobileNavOpen])
+    document.addEventListener('keydown', handleEscape)
+    return () => document.removeEventListener('keydown', handleEscape)
+  }, [mobileNavOpen, closeMobileNav])
 
-  const toggleSidebarGroup = (group: 'order' | 'product' | 'finance' | 'setting') => {
-    setSidebarExpanded((current) => ({
-      ...current,
-      [group]: sidebarOpen ? !current[group] : true,
-    }))
-    if (!sidebarOpen) setSidebarOpen(true)
+  useEffect(() => {
+    workspaceRef.current?.scrollTo({ top: 0 })
+  }, [activeTab, arrangementFilter])
+
+  const handleWorkspaceScroll = (event: UIEvent<HTMLElement>) => {
+    const { scrollTop, scrollHeight, clientHeight } = event.currentTarget
+    const next = Math.max(0, Math.min(scrollTop, scrollHeight - clientHeight))
+    if (next === lastWorkspaceScrollTop.current) return
+    setWorkspaceScrollDirection(next < lastWorkspaceScrollTop.current ? 'up' : 'down')
+    lastWorkspaceScrollTop.current = next
   }
 
   // Product details viewer
@@ -1880,7 +1896,7 @@ export default function SellerCentrePage() {
           .select('*')
           .eq('shopId', userId)
           .order('createdAt', { ascending: false })
-          .limit(250)
+          .limit(SELLER_REQUEST_LIMIT)
           .abortSignal(signal)
         const orders = dedupeServiceRequests((data ?? []) as ServiceRequest[])
         const requesterIds = [...new Set(orders.map(request => request.requesterId).filter(Boolean))]
@@ -2127,7 +2143,6 @@ export default function SellerCentrePage() {
   const daysLeft = daysRemaining(shop?.paidUntil)
 
   const openAdminPayments = () => {
-    setSidebarExpanded(prev => ({ ...prev, finance: true }))
     setActiveTab('admin_payments')
   }
 
@@ -2718,8 +2733,6 @@ export default function SellerCentrePage() {
   )
 
   const report = useMemo(() => {
-    const successfulStatuses = new Set(['payment_verified', 'awaiting_customer_confirmation', 'completed'])
-    const acceptedStatuses = new Set(['accepted_by_shop', 'awaiting_payment', 'payment_submitted', ...successfulStatuses])
     const monthly = Array.from({ length: 6 }, (_, index) => {
       const date = new Date()
       date.setMonth(date.getMonth() - (5 - index), 1)
@@ -2736,18 +2749,17 @@ export default function SellerCentrePage() {
     let completed = 0
     let accepted = 0
     requests.forEach((request) => {
-      const status = String(request.status || '').toLowerCase()
-      const amount = Number(request.paymentAmount ?? request.productPrice) || 0
-      if (successfulStatuses.has(status)) revenue += amount
-      if (status === 'completed') completed += 1
-      if (acceptedStatuses.has(status)) accepted += 1
+      const metrics = getSellerRequestMetrics(request)
+      revenue += metrics.confirmedValue
+      if (metrics.completed) completed += 1
+      if (metrics.accepted) accepted += 1
       const createdAt = request.createdAt ? new Date(request.createdAt) : null
       if (!createdAt || Number.isNaN(createdAt.getTime())) return
       const key = `${createdAt.getFullYear()}-${String(createdAt.getMonth() + 1).padStart(2, '0')}`
       const bucket = monthly.find((entry) => entry.key === key)
       if (!bucket) return
       bucket.cases += 1
-      if (successfulStatuses.has(status)) bucket.revenue += amount
+      bucket.revenue += metrics.confirmedValue
     })
 
     return {
@@ -2756,11 +2768,9 @@ export default function SellerCentrePage() {
       accepted,
       conversionRate: requests.length ? Math.round((accepted / requests.length) * 100) : 0,
       averageValue: accepted ? revenue / accepted : 0,
-      lowStock: products.filter((product) => product.stock > 0 && product.stock <= 3).length,
-      soldOut: products.filter((product) => !product.active || product.stock <= 0).length,
       monthly,
     }
-  }, [products, requests])
+  }, [requests])
 
   const maxMonthlyCases = Math.max(1, ...report.monthly.map((entry) => entry.cases))
   const maxMonthlyRevenue = Math.max(1, ...report.monthly.map((entry) => entry.revenue))
@@ -3101,26 +3111,65 @@ export default function SellerCentrePage() {
 
   if (!shop) return null
 
+  const selectedPage = activeTab === 'orders'
+    ? arrangementFilter === 'custom_casket' ? 'custom_casket' : 'orders'
+    : activeTab.startsWith('withdraw_') || activeTab.startsWith('withdrawal_') || activeTab.startsWith('payout_')
+      ? 'withdrawals'
+      : activeTab === 'registered_information' ? 'settings' : activeTab === 'product_editor' ? 'products' : activeTab
+  const selectPage = (page: SellerNavigationPage) => {
+    if (!('tab' in page)) return
+    if (page.tab === 'orders') setArrangementFilter(page.id === 'custom_casket' ? 'custom_casket' : 'all')
+    if (page.tab === 'settings') navigate('/seller?tab=settings')
+    setActiveTab(page.tab)
+  }
+  const pageLink = (page: SellerNavigationPage) => {
+    if (page.id === 'storefront') return `/shop/${shop.id}`
+    if (page.id === 'marketplace') return '/funeral'
+    return undefined
+  }
+  const searchPages: WorkspaceSearchPage[] = sellerNavigation.flatMap(group => group.pages.map(page => {
+    const result = {
+      label: page.label,
+      section: group.label,
+      keywords: 'keywords' in page ? page.keywords : undefined,
+    }
+    const to = pageLink(page)
+    return to ? { ...result, to } : { ...result, id: page.id, action: () => selectPage(page) }
+  }))
+  const pageTitle = searchPages.find(page => 'id' in page && page.id === selectedPage)?.label ?? 'Shop Centre'
+  const finishNavigation = () => {
+    if (mobileNavOpen) closeMobileNav()
+  }
+
   return (
-    <div className={`sc-page${sidebarOpen ? '' : ' sidebar-collapsed'}`}>
-      {/* ── Header Bar ── */}
-      <div className="sc-header-bar">
-        <div className="sc-header-left">
+    <div className={`sc-page sc-page--workspace${sidebarOpen ? '' : ' is-sidebar-collapsed'}${mobileNavOpen ? ' is-drawer-open' : ''}`}>
+      <header className="sc-shell-header" data-scroll-direction={workspaceScrollDirection} data-sidebar-scrolled={sidebarScrolled}>
+        <div className="sc-shell-brand">
+          <Link to="/funeral" className="sc-shell-brand-link" aria-label="LifeCycle marketplace">
+            <img src={APP_ICON_TRANSPARENT_URL} alt="" />
+            <span><strong>LifeCycle</strong><small>Shop Centre</small></span>
+          </Link>
           <button
+            ref={toggleRef}
             type="button"
-            className="sc-mobile-menu-trigger"
-            onClick={() => setMobileNavOpen(true)}
-            aria-label="Open navigation menu"
-            aria-haspopup="dialog"
-            aria-expanded={mobileNavOpen}
+            className="sc-shell-toggle"
+            onClick={() => {
+              if (isMobile) setMobileNavOpen(open => !open)
+              else setSidebarOpen(open => !open)
+            }}
+            aria-label="Toggle Shop Centre navigation"
+            aria-controls="seller-centre-sidebar"
+            aria-expanded={isMobile ? mobileNavOpen : sidebarOpen}
+            title="Toggle Shop Centre navigation"
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+              <rect x="3" y="5" width="18" height="14" rx="2.5" />
+              <path d="M9 5v14" />
+            </svg>
           </button>
-          <div className="sc-logo-area">
-            <BrandLogo to="/funeral" compact />
-            <span className="sc-logo-sub">Shop Centre</span>
-          </div>
         </div>
+        <span className="sc-shell-page-title">{pageTitle}</span>
+        <WorkspacePageSearch label="Search Shop Centre pages" pages={searchPages} onSelect={finishNavigation} />
         <div className="sc-header-right">
           <div
             className={`sc-header-store-status ${isShopOnline ? 'is-online' : 'is-offline'}`}
@@ -3182,179 +3231,68 @@ export default function SellerCentrePage() {
               </div>
             ) : null}
           </div>
-          <div className="sc-header-divider" />
-          <div className="sc-header-user">
-            {shop.shopImageUrl ? (
-              <ImageWithSkeleton src={shop.shopImageUrl} alt="" className="sc-header-avatar" deliveryWidth={96} deliveryHeight={96} sizes="32px" />
-            ) : (
-              <span className="sc-header-avatar-ph">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 3c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3zm0 14.2c-2.5 0-4.71-1.28-6-3.22.03-1.99 4-3.08 6-3.08 1.99 0 5.97 1.09 6 3.08-1.29 1.94-3.5 3.22-6 3.22z"/></svg>
-              </span>
-            )}
+          <div className="sc-header-user" title={shop.shopName || 'My Shop'}>
+            <span className="sc-header-avatar" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 3c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3zm0 14.2c-2.5 0-4.71-1.28-6-3.22.03-1.99 4-3.08 6-3.08 1.99 0 5.97 1.09 6 3.08-1.29 1.94-3.5 3.22-6 3.22z"/></svg>
+              {shop.shopImageUrl && (
+                <ImageWithSkeleton src={shop.shopImageUrl} alt="" className="sc-header-avatar-image" deliveryWidth={96} deliveryHeight={96} sizes="32px" />
+              )}
+            </span>
             <span className="sc-header-username">{shop.shopName || 'My Shop'}</span>
           </div>
         </div>
-      </div>
+      </header>
 
-      {/* ── Workspace (Sidebar + Content) ── */}
       <div className="sc-workspace">
-        {mobileNavOpen ? (
-          <button
-            type="button"
-            className="sc-mobile-menu-backdrop"
-            onClick={() => setMobileNavOpen(false)}
-            aria-label="Close navigation menu"
-          />
-        ) : null}
+        {mobileNavOpen && (
+          <button type="button" className="sc-shell-backdrop" onClick={closeMobileNav} aria-label="Close Shop Centre navigation" tabIndex={-1} />
+        )}
         <aside
+          ref={sidebarRef}
           id="seller-centre-sidebar"
-          className={`sc-sidebar${mobileNavOpen ? ' is-mobile-open' : ''}`}
-          onClick={(event) => {
-            const target = event.target as HTMLElement
-            if (target.closest('.sc-sidebar-item, .sc-sidebar-sub-item')) setMobileNavOpen(false)
-          }}
-          {...(mobileNavOpen ? { role: 'dialog', 'aria-modal': true, 'aria-label': 'Navigation menu' } : {})}
+          className="sc-shell-sidebar"
+          onScroll={event => setSidebarScrolled(event.currentTarget.scrollTop > 0)}
         >
-          <div className="sc-mobile-menu-head">
-            <span>Menu</span>
-            <button type="button" className="sc-mobile-menu-close" onClick={() => setMobileNavOpen(false)} aria-label="Close navigation menu">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
-            </button>
-          </div>
-          <div className="sc-mobile-menu-profile">
-            {shop.shopImageUrl ? (
-              <ImageWithSkeleton src={shop.shopImageUrl} alt="" className="sc-mobile-menu-avatar" deliveryWidth={128} deliveryHeight={128} sizes="42px" loading="lazy" />
-            ) : (
-              <span className="sc-mobile-menu-avatar" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" /><path d="M4.5 21a7.5 7.5 0 0 1 15 0" /></svg>
-              </span>
-            )}
-            <div>
-              <strong>{shop.shopName || 'My Shop'}</strong>
-              <span>{user?.email}</span>
-            </div>
-          </div>
-          <nav className="sc-sidebar-nav">
-            <button
-              type="button"
-              className="sc-sidebar-toggle sc-sidebar-toggle-row"
-              onClick={() => setSidebarOpen((current) => !current)}
-              aria-label={sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
-              aria-expanded={sidebarOpen}
-              aria-controls="seller-centre-sidebar"
-              title={sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
-            >
-              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path d="M4 7H20" />
-                <path d="M4 12H20" />
-                <path d="M4 17H20" />
-              </svg>
-              <span className="sc-sidebar-label">Menu</span>
-            </button>
-
-            {/* Dashboard */}
-            <div className={`sc-sidebar-item${activeTab === 'dashboard' ? ' active' : ''}`} onClick={() => setActiveTab('dashboard')} title="Dashboard">
-              <svg className="sc-sidebar-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" /><rect x="14" y="14" width="7" height="7" /><rect x="3" y="14" width="7" height="7" /></svg>
-              <span className="sc-sidebar-label">Dashboard</span>
-            </div>
-
-            <div className={`sc-sidebar-item${activeTab === 'messages' ? ' active' : ''}`} onClick={() => setActiveTab('messages')} title="Messages">
-              <svg className="sc-sidebar-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z" /></svg>
-              <span className="sc-sidebar-label">Messages</span>
-            </div>
-
-            {/* Operations Group */}
-            <div className="sc-sidebar-group">
-              <div className="sc-sidebar-group-header" onClick={() => toggleSidebarGroup('order')} title="Operations">
-                <div className="sc-sidebar-group-title">
-                  <svg className="sc-sidebar-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /></svg>
-                  <span className="sc-sidebar-label">Operations</span>
-                </div>
-                <svg className={`sc-arrow${sidebarExpanded.order ? ' expanded' : ''}`} width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="6 9 12 15 18 9" /></svg>
+          <nav aria-label="Shop Centre navigation">
+            {sellerNavigation.map(group => (
+              <div className="sc-shell-group" key={group.label}>
+                <h2>{group.label}</h2>
+                {group.pages.map(page => {
+                  const active = selectedPage === page.id
+                  const to = pageLink(page)
+                  const content = (
+                    <>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d={page.icon} />
+                      </svg>
+                      <span>{page.label}</span>
+                    </>
+                  )
+                  return to ? (
+                    <Link key={page.id} className="sc-shell-nav-item" to={to} onClick={finishNavigation} aria-label={page.label} title={page.label}>{content}</Link>
+                  ) : (
+                    <button
+                      key={page.id}
+                      type="button"
+                      className="sc-shell-nav-item"
+                      onClick={() => { selectPage(page); finishNavigation() }}
+                      aria-current={active ? 'page' : undefined}
+                      aria-label={page.label}
+                      title={page.label}
+                    >{content}</button>
+                  )
+                })}
               </div>
-              {sidebarExpanded.order && (
-                <div className="sc-sidebar-sub">
-                  <div
-                    className={`sc-sidebar-sub-item${activeTab === 'orders' && arrangementFilter === 'all' ? ' active' : ''}`}
-                    onClick={() => { setArrangementFilter('all'); setActiveTab('orders') }}
-                  >Arrangement Cases</div>
-                  <div
-                    className={`sc-sidebar-sub-item${activeTab === 'orders' && arrangementFilter === 'custom_casket' ? ' active' : ''}`}
-                    onClick={() => { setArrangementFilter('custom_casket'); setActiveTab('orders') }}
-                  >Custom Casket Requests</div>
-                  <div className={`sc-sidebar-sub-item${activeTab === 'customers' ? ' active' : ''}`} onClick={() => setActiveTab('customers')}>Customers</div>
-                  <div className={`sc-sidebar-sub-item${activeTab === 'calendar' ? ' active' : ''}`} onClick={() => setActiveTab('calendar')}>Service Schedule</div>
-                </div>
-              )}
-            </div>
-
-            <div className={`sc-sidebar-item${activeTab === 'reports' ? ' active' : ''}`} onClick={() => setActiveTab('reports')} title="Reports">
-              <span className='sc-sidebar-icon' aria-hidden='true'>R</span>
-              <span className="sc-sidebar-label">Reports</span>
-            </div>
-
-            {/* Product Group */}
-            <div className="sc-sidebar-group">
-              <div className="sc-sidebar-group-header" onClick={() => toggleSidebarGroup('product')} title="Product">
-                <div className="sc-sidebar-group-title">
-                  <svg className="sc-sidebar-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" /></svg>
-                  <span className="sc-sidebar-label">Product</span>
-                </div>
-                <svg className={`sc-arrow${sidebarExpanded.product ? ' expanded' : ''}`} width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="6 9 12 15 18 9" /></svg>
-              </div>
-              {sidebarExpanded.product && (
-                <div className="sc-sidebar-sub">
-                  <div className={`sc-sidebar-sub-item${activeTab === 'products' ? ' active' : ''}`} onClick={() => setActiveTab('products')}>Product Catalog</div>
-                  <div className={`sc-sidebar-sub-item${activeTab === 'packages' ? ' active' : ''}`} onClick={() => setActiveTab('packages')}>Packages</div>
-                </div>
-              )}
-            </div>
-
-            {/* Finance Group */}
-            <div className="sc-sidebar-group">
-              <div className="sc-sidebar-group-header" onClick={() => toggleSidebarGroup('finance')} title="Finance">
-                <div className="sc-sidebar-group-title">
-                  <svg className="sc-sidebar-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="1" x2="12" y2="23" /><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></svg>
-                  <span className="sc-sidebar-label">Finance</span>
-                </div>
-                <svg className={`sc-arrow${sidebarExpanded.finance ? ' expanded' : ''}`} width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="6 9 12 15 18 9" /></svg>
-              </div>
-              {sidebarExpanded.finance && (
-                <div className="sc-sidebar-sub">
-                  <div className={`sc-sidebar-sub-item${activeTab === 'payments' ? ' active' : ''}`} onClick={() => setActiveTab('payments')}>Family Payments</div>
-                  <div className={`sc-sidebar-sub-item${activeTab === 'withdrawals' || activeTab === 'payout_accounts' || activeTab === 'payout_account_setup' ? ' active' : ''}`} onClick={() => setActiveTab('withdrawals')}>Withdrawals</div>
-                  <div className={`sc-sidebar-sub-item${activeTab === 'admin_payments' ? ' active' : ''}`} onClick={openAdminPayments}>LifeCycle Payments</div>
-                </div>
-              )}
-            </div>
-
-            {/* Shop Group */}
-            <div className="sc-sidebar-group">
-              <div className="sc-sidebar-group-header" onClick={() => toggleSidebarGroup('setting')} title="Shop">
-                <div className="sc-sidebar-group-title">
-                  <svg className="sc-sidebar-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>
-                  <span className="sc-sidebar-label">Shop</span>
-                </div>
-                <svg className={`sc-arrow${sidebarExpanded.setting ? ' expanded' : ''}`} width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="6 9 12 15 18 9" /></svg>
-              </div>
-              {sidebarExpanded.setting && (
-                <div className="sc-sidebar-sub">
-                  <div
-                    className={`sc-sidebar-sub-item${activeTab === 'settings' || activeTab === 'registered_information' ? ' active' : ''}`}
-                    onClick={() => navigate('/seller?tab=settings')}
-                  >
-                    Profile &amp; Settings
-                  </div>
-                  <div className='sc-sidebar-sub-item' onClick={() => navigate(`/shop/${shop.id}`)}>View Storefront</div>
-                  <div className="sc-sidebar-sub-item" onClick={() => navigate('/funeral')}>Return to Marketplace</div>
-                </div>
-              )}
-            </div>
+            ))}
           </nav>
         </aside>
 
-        {/* Content */}
-        <main className={`sc-content-area${activeTab === 'messages' ? ' is-messages-tab' : ''}`}>
+        <main
+          ref={workspaceRef}
+          className={`sc-content-area${activeTab === 'messages' ? ' is-messages-tab' : ''}`}
+          onScroll={handleWorkspaceScroll}
+          inert={mobileNavOpen}
+        >
           {error && (
             <div className="sc-state sc-state-error">
               <p>{error}</p>
@@ -3362,16 +3300,38 @@ export default function SellerCentrePage() {
             </div>
           )}
 
-          {loading && !error && (activeTab === 'dashboard' || activeTab === 'reports'
-            ? <DashboardSkeleton kind={activeTab === 'reports' ? 'report' : 'seller'} />
+          {loading && !error && activeTab !== 'analytics' && (activeTab === 'dashboard'
+            ? <DashboardSkeleton kind="seller" />
             : <RouteLoading label="Loading shop data…" />)}
 
-          {!loading && !error && shop && (
-            <div className="sc-content-grid">
+          {activeTab === 'analytics' && !error && (
+            <Suspense fallback={<DashboardSkeleton kind="analytics" />}>
+              <SellerAnalytics
+                requests={requests}
+                products={products}
+                openWork={stats}
+                loading={loading}
+                formatPeso={amount => `₱${formatPesoDecimal(amount)}`}
+                onRefresh={() => void loadData()}
+                onReviewProducts={() => setActiveTab('products')}
+                onOpenCases={() => {
+                  setArrangementFilter('all')
+                  setActiveTab('orders')
+                }}
+                onOpenPayments={filter => {
+                  setFamilyPaymentFilter(filter)
+                  setActiveTab('payments')
+                }}
+              />
+            </Suspense>
+          )}
+
+          {!loading && !error && shop && activeTab !== 'analytics' && (
+            <div key={activeTab} className={`sc-content-grid${activeTab === 'orders' ? '' : ' lc-page-enter'}`}>
               
               {/* DASHBOARD VIEW */}
               {activeTab === 'dashboard' && (
-                <div className="sc-dashboard-overview lc-content-reveal">
+                <div className="sc-dashboard-overview">
                   {/* Shop dashboard header */}
                   <section className="sc-dashboard-hero">
                     <div className="sc-dashboard-hero-main">
@@ -3444,7 +3404,7 @@ export default function SellerCentrePage() {
                   {/* Shop summary */}
                   <section className="sc-dashboard-kpis" aria-label="Shop summary">
                     {/* Revenue Card */}
-                    <article className="sc-kpi-card" onClick={() => setActiveTab('reports')} role="button" tabIndex={0}>
+                    <article className="sc-kpi-card" onClick={() => setActiveTab('analytics')} role="button" tabIndex={0}>
                       <div className="sc-kpi-top">
                         <span className="sc-kpi-label">Revenue</span>
                         <div className="sc-kpi-icon-wrap emerald">
@@ -3541,8 +3501,8 @@ export default function SellerCentrePage() {
                      </div>
                       <div className="sc-performance-actions">
                         <span className="sc-performance-rate"><strong>{report.conversionRate}%</strong> acceptance rate</span>
-                       <button type="button" className="sc-text-link-btn" onClick={() => setActiveTab('reports')}>
-                          View reports
+                       <button type="button" className="sc-text-link-btn" onClick={() => setActiveTab('analytics')}>
+                          View analytics
                           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
                         </button>
                       </div>
@@ -4230,47 +4190,6 @@ export default function SellerCentrePage() {
                 </div>
               )}
 
-              {/* REPORTS VIEW */}
-              {activeTab === 'reports' && (
-                <div className='sc-ops-page lc-content-reveal'>
-                  <div className='sc-section-head'>
-                    <div>
-                      <h2>Reports</h2>
-                      <p className='sc-card-subtitle'>A simple view of sales, cases, and inventory health.</p>
-                    </div>
-                    <button className='sc-btn' onClick={() => void loadData()} disabled={loading}>Refresh</button>
-                  </div>
-                  <div className='sc-report-grid'>
-                    <article><span>Confirmed revenue</span><strong>{formatPeso(report.revenue)}</strong></article>
-                    <article><span>Accepted cases</span><strong>{report.accepted}</strong></article>
-                    <article><span>Completed cases</span><strong>{report.completed}</strong></article>
-                    <article><span>Acceptance rate</span><strong>{report.conversionRate}%</strong></article>
-                    <article><span>Average case value</span><strong>{formatPeso(report.averageValue)}</strong></article>
-                    <article><span>Stock attention</span><strong>{report.lowStock + report.soldOut}</strong></article>
-                  </div>
-                  <div className='sc-report-panel'>
-                    <div className='sc-card-header'>
-                      <h3>Cases received - last 6 months</h3>
-                      <span className='sc-card-subtitle'>Based on arrangement creation date</span>
-                    </div>
-                    <div className='sc-simple-chart'>
-                      {report.monthly.map((entry) => (
-                        <div className='sc-chart-column' key={entry.key}>
-                          <strong>{entry.cases}</strong>
-                          <div className='sc-chart-track'><span style={{ height: `${Math.max(4, Math.round((entry.cases / maxMonthlyCases) * 100))}%` }} /></div>
-                          <small>{entry.label}</small>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                  <div className='sc-report-note'>
-                    <strong>Inventory check</strong>
-                    <span>{report.lowStock} low-stock product{report.lowStock === 1 ? '' : 's'} and {report.soldOut} unavailable product{report.soldOut === 1 ? '' : 's'}.</span>
-                    <button type='button' className='sc-btn sc-btn-sm' onClick={() => setActiveTab('products')}>Review products</button>
-                  </div>
-                </div>
-              )}
-
               {/* PRODUCTS VIEW */}
               {activeTab === 'products' && (
                 <div className="sc-products-layout">
@@ -4495,14 +4414,14 @@ export default function SellerCentrePage() {
               {/* ORDERS VIEW */}
               {activeTab === 'orders' && (
                 <div className="sc-orders-layout">
-                  <div className='sc-section-head'>
+                  <div className="sc-section-head lc-page-enter">
                     <div>
                       <h2>Arrangement Cases</h2>
                       <p className='sc-card-subtitle'>Track each family from request through payment, preparation, and completion.</p>
                     </div>
                     <span className='sc-count-label'>{visibleArrangementRequests.length} cases</span>
                   </div>
-                  <div className="sc-tabs" role="tablist" aria-label="Arrangement case filters">
+                  <div className="sc-tabs lc-page-enter" role="tablist" aria-label="Arrangement case filters">
                     <button
                       type="button"
                       role="tab"
@@ -4519,9 +4438,9 @@ export default function SellerCentrePage() {
                     >Custom Casket Requests ({customCasketRequests.length})</button>
                   </div>
                   {visibleArrangementRequests.length === 0 ? (
-                    <div className="sc-empty"><p>{arrangementFilter === 'custom_casket' ? 'No custom casket requests yet.' : 'No service requests yet.'}</p></div>
+                    <div key={arrangementFilter} className="sc-empty lc-page-enter"><p>{arrangementFilter === 'custom_casket' ? 'No custom casket requests yet.' : 'No service requests yet.'}</p></div>
                   ) : (
-                    <div className="sc-table-wrap">
+                    <div key={arrangementFilter} className="sc-table-wrap lc-page-enter">
                       <table className="sc-table">
                         <thead>
                           <tr>
@@ -5846,6 +5765,7 @@ export default function SellerCentrePage() {
               {/* PAYMENTS TO ADMIN VIEW */}
               {activeTab === 'admin_payments' && (
                 <div className="sc-payment-layout sc-admin-payments-layout">
+                  <PrepaidCommissionBalance />
                   <Suspense fallback={<div className="sc-state" role="status">Loading payments…</div>}>
                     <XenditShopPaymentCard
                       className="sc-lifecycle-payment-card"

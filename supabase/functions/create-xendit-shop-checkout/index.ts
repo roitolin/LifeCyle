@@ -2,6 +2,7 @@
 // eslint-disable-next-line import/no-unresolved
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { consumeUserRateLimit } from '../_shared/security.ts';
+import { matchesAllowedPaymentChannels } from '../_shared/shopCheckoutChannels.ts';
 
 const CREATE_SESSION_URL = 'https://api.xendit.co/sessions';
 const SHOP_PAYMENT_SETTING_KEY = 'shop_payment_settings';
@@ -27,7 +28,7 @@ type PendingPayment = {
   providerChannelSelection: string | null;
 };
 
-const PAYMENT_CHANNELS: Record<string, string[] | null> = {
+const PAYMENT_CHANNELS: Record<string, readonly string[]> = {
   all: ['GCASH', 'GRABPAY', 'SHOPEEPAY', 'CARDS', 'BANK_TRANSFER'],
   gcash: ['GCASH'],
   ewallets: ['GRABPAY', 'SHOPEEPAY'],
@@ -193,6 +194,28 @@ async function getXenditSession(secretKey: string, checkoutId: string) {
   });
 }
 
+async function cancelXenditSession(secretKey: string, checkoutId: string) {
+  return fetch(`${CREATE_SESSION_URL}/${encodeURIComponent(checkoutId)}/cancel`, {
+    method: 'POST',
+    headers: { Authorization: basicAuth(secretKey), Accept: 'application/json' },
+  });
+}
+
+function matchesShopPayment(
+  session: Record<string, unknown> | null,
+  pending: PendingPayment,
+  checkoutId: string,
+  businessId: string,
+) {
+  const amountCents = Math.round(Number(session?.amount) * 100);
+  return session?.payment_session_id === checkoutId &&
+    session.reference_id === pending.referenceNumber &&
+    session.currency === 'PHP' &&
+    session.business_id === businessId &&
+    Number.isSafeInteger(amountCents) &&
+    amountCents === Math.round(Number(pending.amount) * 100);
+}
+
 async function rejectPending(
   admin: any,
   paymentId: string,
@@ -289,7 +312,7 @@ Deno.serve(async (request: Request) => {
   }
 
   const selectedPaymentMethod = String(payload.paymentMethod || 'all').trim().toLowerCase();
-  if (!(selectedPaymentMethod in PAYMENT_CHANNELS)) {
+  if (!Object.hasOwn(PAYMENT_CHANNELS, selectedPaymentMethod)) {
     return jsonResponse(request, { error: 'Choose a supported payment method.' }, 400);
   }
   if (selectedPaymentMethod === 'gcash' && (!user.phone || !user.phone_confirmed_at)) {
@@ -345,15 +368,8 @@ Deno.serve(async (request: Request) => {
     }
 
     const status = String(session?.status || '').toUpperCase();
-    const sessionAmountCents = Math.round(Number(session?.amount) * 100);
-    const pendingAmountCents = Math.round(Number(pending.amount) * 100);
-    const validSession = String(session?.payment_session_id || '') === checkoutId &&
-      String(session?.reference_id || '') === pending.referenceNumber &&
-      String(session?.currency || '') === 'PHP' &&
-      String(session?.business_id || '') === masterBusinessId &&
-      Number.isSafeInteger(sessionAmountCents) &&
-      sessionAmountCents === pendingAmountCents &&
-      ['ACTIVE', 'COMPLETED', 'EXPIRED'].includes(status);
+    const validSession = matchesShopPayment(session, pending, checkoutId, masterBusinessId) &&
+      ['ACTIVE', 'COMPLETED', 'EXPIRED', 'CANCELED'].includes(status);
     if (!validSession) {
       return jsonResponse(request, { error: 'The payment provider returned an invalid payment status.' }, 502);
     }
@@ -406,7 +422,7 @@ Deno.serve(async (request: Request) => {
       synced: true,
       paid: syncResult?.status === 'verified',
       paymentId: pending.id,
-      status: syncResult?.status || (status === 'EXPIRED' ? 'pending' : 'verified'),
+      status: syncResult?.status || (status === 'COMPLETED' ? 'verified' : 'pending'),
       providerStatus: syncResult?.providerStatus || null,
       testMode: true,
       livemode: false,
@@ -418,6 +434,7 @@ Deno.serve(async (request: Request) => {
   }
 
   if (pending?.paymentProvider === 'xendit') {
+    const checkoutId = String(pending.providerCheckoutId || '').trim();
     const createdAt = new Date(pending.createdAt).getTime();
     const ageMs = Date.now() - createdAt;
     const fresh = Number.isFinite(ageMs) && ageMs >= 0 && ageMs < 30 * 60 * 1000;
@@ -425,19 +442,39 @@ Deno.serve(async (request: Request) => {
     if (
       fresh &&
       active &&
-      String(pending.providerChannelSelection || 'all') === selectedPaymentMethod &&
-      validProviderId(String(pending.providerCheckoutId || '')) &&
+      validProviderId(checkoutId) &&
+      checkoutId.startsWith('ps-') &&
       isTestCheckoutUrl(String(pending.providerCheckoutUrl || '')) &&
       pending.providerLivemode === false
     ) {
-      return jsonResponse(request, {
-        checkoutUrl: pending.providerCheckoutUrl,
-        paymentId: pending.id,
-        referenceNumber: pending.referenceNumber,
-        reused: true,
-        testMode: true,
-        livemode: false,
-      });
+      const response = await getXenditSession(xenditSecretKey, checkoutId).catch(() => null);
+      const session = response?.ok ? await response.json().catch(() => null) : null;
+      if (!matchesShopPayment(session, pending, checkoutId, masterBusinessId)) {
+        return jsonResponse(request, { error: 'Unable to verify the existing checkout. Please try again.' }, 502);
+      }
+      const status = String(session.status || '').toUpperCase();
+      if (status === 'COMPLETED') {
+        return jsonResponse(request, { error: 'This checkout has been paid. Check the payment status to refresh your record.' }, 409);
+      }
+      if (status === 'ACTIVE') {
+        if (String(pending.providerChannelSelection || 'all') === selectedPaymentMethod &&
+          matchesAllowedPaymentChannels(session.allowed_payment_channels, allowedPaymentChannels)) {
+          return jsonResponse(request, {
+            checkoutUrl: pending.providerCheckoutUrl,
+            paymentId: pending.id,
+            referenceNumber: pending.referenceNumber,
+            reused: true,
+            testMode: true,
+            livemode: false,
+          });
+        }
+        const canceled = await cancelXenditSession(xenditSecretKey, checkoutId).catch(() => null);
+        if (!canceled?.ok) {
+          return jsonResponse(request, { error: 'Unable to replace the previous checkout. Check its status and try again.' }, 409);
+        }
+      } else if (!['EXPIRED', 'CANCELED'].includes(status)) {
+        return jsonResponse(request, { error: 'The existing checkout status could not be verified.' }, 502);
+      }
     }
     if (fresh && !pending.providerCheckoutId && !pending.providerCheckoutUrl) {
       return jsonResponse(request, { error: 'Your Xendit checkout is still being prepared. Try again in a moment.' }, 409);
@@ -495,7 +532,7 @@ Deno.serve(async (request: Request) => {
       lifecycle_payment_id: paymentId,
       selected_payment_method: selectedPaymentMethod,
     },
-    ...(allowedPaymentChannels ? { allowed_payment_channels: allowedPaymentChannels } : {}),
+    allowed_payment_channels: allowedPaymentChannels,
     ...returnUrls,
   };
 

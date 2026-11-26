@@ -124,6 +124,8 @@ const SearchIcon = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
 )
 
+const CART_SUCCESS_DURATION_MS = 1800
+
 export default function ProductDetailPage() {
   const { productId } = useParams<{ productId: string }>()
   const navigate = useNavigate()
@@ -165,7 +167,7 @@ export default function ProductDetailPage() {
   const announceCartUpdate = (id: string, success: boolean) => {
     window.clearTimeout(cartNoticeTimer.current)
     setCartNotice({ productId: id, revision: ++cartNoticeRevision.current, success })
-    cartNoticeTimer.current = window.setTimeout(() => setCartNotice(null), 3400)
+    cartNoticeTimer.current = window.setTimeout(() => setCartNotice(null), success ? CART_SUCCESS_DURATION_MS : 3400)
   }
   const [showVariationToast, setShowVariationToast] = useState(false)
   const [showShareToast, setShowShareToast] = useState(false)
@@ -286,6 +288,7 @@ export default function ProductDetailPage() {
     if (!productId) return
     const controller = new AbortController()
     const { signal } = controller
+    setCartNotice(null)
     setResult(null)
     setRelatedProducts([])
     void (async () => {
@@ -932,13 +935,19 @@ export default function ProductDetailPage() {
         </div>
       )}
 
-      <div className="pd-cart-notice-region" role="status" aria-live="polite" aria-atomic="true">
-        {currentCartNotice && (
-          <div className={`pd-cart-notice${currentCartNotice.success ? '' : ' pd-cart-notice--error'}`} key={currentCartNotice.revision}>
-            {currentCartNotice.success && <CartCheckIcon />}
-            <span>{currentCartNotice.success ? 'Added to cart' : 'Could not add this item. Try again.'}</span>
+      <div role="status" aria-live="polite" aria-atomic="true">
+        {currentCartNotice?.success ? (
+          <div className="pd-cart-success" key={currentCartNotice.revision}>
+            <div className="pd-cart-success-card">
+              <span className="pd-cart-success-icon" aria-hidden="true"><CartCheckIcon /></span>
+              <strong>Added to cart</strong>
+            </div>
           </div>
-        )}
+        ) : currentCartNotice ? (
+          <div className="pd-cart-notice pd-cart-notice--error" key={currentCartNotice.revision}>
+            Could not add this item. Try again.
+          </div>
+        ) : null}
       </div>
 
       {showShareToast && (

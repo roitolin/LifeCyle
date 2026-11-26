@@ -109,6 +109,7 @@ export default function FuneralLifeCyclePaymentsScreen({ navigation }: any) {
   const { user } = useAuth();
   const shopId = user?.uid;
   const [history, setHistory] = useState<PaymentHistory | null>(null);
+  const [commissionBalance, setCommissionBalance] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -123,10 +124,11 @@ export default function FuneralLifeCyclePaymentsScreen({ navigation }: any) {
     }
     if (showRefresh) setRefreshing(true);
     try {
-      const [shop, setting, payments] = await Promise.all([
+      const [shop, setting, payments, commission] = await Promise.all([
         supabase.from("funeral_shops").select("shopName, paidUntil").eq("id", shopId).maybeSingle(),
         supabase.from("settings").select("value").eq("key", "shop_payment_settings").maybeSingle(),
         fetchShopPayments(shopId),
+        supabase.rpc("get_prepaid_commission_balance"),
       ]);
       if (request !== requestNumber.current) return;
       if (shop.error) throw shop.error;
@@ -134,6 +136,7 @@ export default function FuneralLifeCyclePaymentsScreen({ navigation }: any) {
         setError("This account does not have a funeral shop.");
         return;
       }
+      setCommissionBalance(commission.error ? null : Number(commission.data));
       setHistory({
         shopId,
         shopName: shop.data.shopName || "Funeral shop",
@@ -219,6 +222,13 @@ export default function FuneralLifeCyclePaymentsScreen({ navigation }: any) {
           onRefresh={() => void load(true)}
           ListHeaderComponent={
             <View>
+              {commissionBalance != null && (
+                <View style={styles.card}>
+                  <Text style={styles.sectionTitle}>Cash booking commission balance</Text>
+                  <DetailLine label="Available" value={formatPhilippinePeso(commissionBalance)} />
+                  <Text style={styles.muted}>Contact LifeCycle for top-up instructions.</Text>
+                </View>
+              )}
               <View style={styles.card}>
                 <View style={styles.summaryTop}>
                   <View style={styles.rowCopy}>

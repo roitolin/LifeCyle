@@ -15,6 +15,38 @@
   font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  html[data-welcome-transition]::view-transition-group(root) {
+    animation-duration: 300ms;
+  }
+
+  html[data-welcome-transition]::view-transition-old(root) {
+    animation: welcome-marketplace-leave 280ms ease-out both;
+  }
+
+  html[data-welcome-transition]::view-transition-new(root) {
+    animation: welcome-marketplace-arrive 300ms ease-out both;
+  }
+
+  .marketplace-welcome-entry {
+    animation: welcome-marketplace-arrive 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-welcome-transition]::view-transition-group(root) {
+    animation-duration: 0s;
+  }
+}
+
+@keyframes welcome-marketplace-leave {
+  to { opacity: 0; }
+}
+
+@keyframes welcome-marketplace-arrive {
+  from { opacity: 0; }
+}
+
 /* ── Section 1: Full-Viewport Welcoming Hero ──────────── */
 .welcome-hero-section {
   position: relative;

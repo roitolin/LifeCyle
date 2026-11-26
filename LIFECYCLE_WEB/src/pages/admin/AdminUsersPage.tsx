@@ -321,7 +321,7 @@ function AdminUsersPage() {
                 <tr key={item.id}>
                   <td data-label="Name">{item.fullName || '-'}</td>
                   <td data-label="Email">{item.email || '-'}</td>
-                  <td data-label="Role">{item.role || 'user'}</td>
+                  <td data-label="Role">{normalize(item.role) === 'super_admin' ? 'System Admin' : item.role || 'user'}</td>
                   <td data-label="Status">
                     <div className="user-account-status-cell">
                       <span className={`user-account-status is-${accountStatus.tone}`}>

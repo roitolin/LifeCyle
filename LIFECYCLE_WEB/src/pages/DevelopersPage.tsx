@@ -8,15 +8,35 @@ type Developer = {
   name: string
   portrait: string
   color: string
+  email: string
+  phone: string
 }
 
 const developers: Developer[] = [
-  { name: 'Ezra M. Baguhin', portrait: 'ezra-baguhin', color: '#ffe7ad' },
-  { name: 'Jared M. Cuerbo', portrait: 'jared-cuerbo', color: '#f8edf1' },
-  { name: 'Daisy Y. Derial', portrait: 'daisy-derial', color: '#dfe8f8' },
-  { name: 'Elenne Antonette P. Garbo', portrait: 'elenne-garbo', color: '#f8d9c5' },
-  { name: 'Princess Mecca P. Quijano', portrait: 'princess-quijano', color: '#dcefdc' },
-  { name: 'Roi Veinze A. Tolin', portrait: 'roi-tolin', color: '#e6dcf4' },
+  {
+    name: 'Ezra M. Baguhin', portrait: 'ezra-baguhin', color: '#ffe7ad',
+    email: 'ezzrabaguhin@gmail.com', phone: '09935047062',
+  },
+  {
+    name: 'Jared M. Cuerbo', portrait: 'jared-cuerbo', color: '#f8edf1',
+    email: 'jaredcuerbo2004@gmail.com', phone: '09945238714',
+  },
+  {
+    name: 'Daisy Y. Derial', portrait: 'daisy-derial', color: '#dfe8f8',
+    email: 'derialdaisy6@gmail.com', phone: '09945935029',
+  },
+  {
+    name: 'Elenne Antonette P. Garbo', portrait: 'elenne-garbo', color: '#f8d9c5',
+    email: '03garboelenne@gmail.com', phone: '09632700208',
+  },
+  {
+    name: 'Princess Mecca P. Quijano', portrait: 'princess-quijano', color: '#dcefdc',
+    email: 'quijanoprincess09@gmail.com', phone: '09754472854',
+  },
+  {
+    name: 'Roi Veinze A. Tolin', portrait: 'roi-tolin', color: '#e6dcf4',
+    email: 'tolinroi0@gmail.com', phone: '09959281914',
+  },
 ]
 
 const cardSizes = '(max-width: 380px) 82vw, (max-width: 768px) min(78vw, 330px), (max-width: 1099px) calc((100vw - 76px) / 3), (max-width: 1480px) calc((100vw - 98px) / 6), 231px'
@@ -24,14 +44,11 @@ const profileSizes = '(max-width: 768px) 100vw, (max-width: 978px) calc(100vw - 
 const portraitUrl = (developer: Developer, width: number) => `/developers/${developer.portrait}-${width}.webp`
 const portraitSet = (developer: Developer, widths: number[]) => widths.map(width => `${portraitUrl(developer, width)} ${width}w`).join(', ')
 
-function ContactMark({ kind }: { kind: 'email' | 'phone' | 'facebook' }) {
+function ContactMark({ kind }: { kind: 'email' | 'phone' }) {
   if (kind === 'email') {
     return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m4 7 8 6 8-6" /></svg>
   }
-  if (kind === 'phone') {
-    return <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.6 2.8 9.4 2a1.7 1.7 0 0 1 2 1l1.2 3.1a1.7 1.7 0 0 1-.4 1.8l-1.8 1.5a14.8 14.8 0 0 0 4.2 4.2l1.5-1.8a1.7 1.7 0 0 1 1.8-.4l3.1 1.2a1.7 1.7 0 0 1 1 2l-.8 2.8a2.2 2.2 0 0 1-2.3 1.6A18.8 18.8 0 0 1 3 5.1a2.2 2.2 0 0 1 1.6-2.3Z" /></svg>
-  }
-  return <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M24 12.07C24 5.4 18.63 0 12 0S0 5.4 0 12.07c0 6.02 4.39 11 10.13 11.93v-8.43H7.08v-3.5h3.05V9.4c0-3.03 1.79-4.7 4.54-4.7 1.31 0 2.68.24 2.68.24v2.96h-1.51c-1.49 0-1.95.93-1.95 1.88v2.29h3.32l-.53 3.5h-2.79V24C19.61 23.07 24 18.09 24 12.07Z" /></svg>
+  return <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.6 2.8 9.4 2a1.7 1.7 0 0 1 2 1l1.2 3.1a1.7 1.7 0 0 1-.4 1.8l-1.8 1.5a14.8 14.8 0 0 0 4.2 4.2l1.5-1.8a1.7 1.7 0 0 1 1.8-.4l3.1 1.2a1.7 1.7 0 0 1 1 2l-.8 2.8a2.2 2.2 0 0 1-2.3 1.6A18.8 18.8 0 0 1 3 5.1a2.2 2.2 0 0 1 1.6-2.3Z" /></svg>
 }
 
 export default function DevelopersPage() {
@@ -75,11 +92,6 @@ export default function DevelopersPage() {
     const cards = trackRef.current?.querySelectorAll<HTMLElement>('.developers-card')
     const target = cards?.[Math.max(0, Math.min(developers.length - 1, index))]
     target?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' })
-  }
-
-  const showUnavailableContact = (channel: string) => {
-    if (!selectedDeveloper) return
-    window.alert(`${selectedDeveloper.name}'s ${channel} has not been added yet.`)
   }
 
   return (
@@ -196,11 +208,15 @@ export default function DevelopersPage() {
               <p>Part of the team designing and building the LifeCycle experience.</p>
               <h3>Contact</h3>
               <div className="developer-contact-actions">
-                <button type="button" onClick={() => showUnavailableContact('Gmail')} aria-label={`Contact ${selectedDeveloper.name} through Gmail`}><span className="is-email"><ContactMark kind="email" /></span><small>Gmail</small></button>
-                <button type="button" onClick={() => showUnavailableContact('phone number')} aria-label={`Call ${selectedDeveloper.name}`}><span className="is-phone"><ContactMark kind="phone" /></span><small>Phone</small></button>
-                <button type="button" onClick={() => showUnavailableContact('Facebook profile')} aria-label={`Open ${selectedDeveloper.name}'s Facebook profile`}><span className="is-facebook"><ContactMark kind="facebook" /></span><small>Facebook</small></button>
+                <a href={`mailto:${selectedDeveloper.email}`}>
+                  <span className="developer-contact-icon is-email"><ContactMark kind="email" /></span>
+                  <span className="developer-contact-detail"><small>Email</small>{selectedDeveloper.email}</span>
+                </a>
+                <a href={`tel:+63${selectedDeveloper.phone.slice(1)}`}>
+                  <span className="developer-contact-icon is-phone"><ContactMark kind="phone" /></span>
+                  <span className="developer-contact-detail"><small>Phone</small>{selectedDeveloper.phone}</span>
+                </a>
               </div>
-              <small className="developer-contact-note">Contact links will be connected when team details are available.</small>
             </div>
           </section>
         </div>

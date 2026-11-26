@@ -2187,16 +2187,82 @@
   animation: pd-cart-notice-in 210ms cubic-bezier(.2, .8, .2, 1) both;
 }
 
-.pd-cart-notice-region {
+.pd-cart-success {
+  position: fixed;
+  z-index: 1201;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  pointer-events: none;
+  background: rgb(18 31 26 / 23%);
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+  animation: pd-cart-success-fade 1800ms ease both;
+}
+
+.pd-cart-success-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  box-sizing: border-box;
+  width: min(208px, 100%);
+  aspect-ratio: 1;
+  padding: 20px;
+  border: 1px solid rgb(194 233 211 / 28%);
+  border-radius: 20px;
+  background: #223a31;
+  color: #fff;
+  box-shadow: 0 18px 44px rgb(18 31 26 / 30%);
+  font-size: 17px;
+  text-align: center;
+  animation: pd-cart-success-enter 260ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.pd-cart-success-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  background: #d8f4e4;
+  color: #23754e;
+}
+
+.pd-cart-success-icon svg {
+  width: 33px;
+  height: 33px;
+}
+
+.pd-cart-success-icon path {
+  stroke-dasharray: 24;
+  animation: pd-cart-success-check 320ms ease-out 100ms both;
+}
+
+@keyframes pd-cart-success-fade {
+  0%, 100% { opacity: 0; }
+  12%, 86% { opacity: 1; }
+}
+
+@keyframes pd-cart-success-enter {
+  from { transform: translateY(8px) scale(.92); }
+}
+
+@keyframes pd-cart-success-check {
+  from { stroke-dashoffset: 24; }
+  to { stroke-dashoffset: 0; }
+}
+
+.pd-cart-notice {
   position: fixed;
   z-index: 1100;
   left: max(16px, calc((100vw - 1200px) / 2));
   bottom: max(20px, env(safe-area-inset-bottom));
   max-width: calc(100vw - 32px);
   pointer-events: none;
-}
-
-.pd-cart-notice {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -2217,13 +2283,8 @@
   background: #fff7f5;
 }
 
-.pd-cart-notice svg {
-  flex: none;
-  color: var(--pd-brand);
-}
-
 @media (max-width: 620px) {
-  .pd-cart-notice-region { bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .pd-cart-notice { bottom: calc(76px + env(safe-area-inset-bottom)); }
 }
 
 @keyframes pd-cart-notice-in {
@@ -2237,7 +2298,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .pd-cart-notice,
-  .pd-cart-check {
+  .pd-cart-check,
+  .pd-cart-success,
+  .pd-cart-success-card,
+  .pd-cart-success-icon path {
     animation: none;
   }
 }

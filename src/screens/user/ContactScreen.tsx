@@ -114,7 +114,6 @@ export default function ContactScreen({ navigation }: any) {
       const { conversationId, adminUserId } = await ensureSupportConversation();
       const messageText = `${safeSubject}\n\n${safeMessage}`;
       const previewText = `${safeSubject}: ${safeMessage.substring(0, 50)}${safeMessage.length > 50 ? "..." : ""}`;
-      const notificationBody = `${safeSubject}: ${safeMessage.substring(0, 100)}${safeMessage.length > 100 ? "..." : ""}`;
 
       const { data: sentMessage, error: messageError } = await supabase
         .from("messages")
@@ -133,34 +132,21 @@ export default function ContactScreen({ navigation }: any) {
       if (!Array.isArray(currentHiddenFor)) currentHiddenFor = [];
       const updatedHiddenFor = currentHiddenFor.filter((id: string) => id !== user.uid && id !== adminUserId);
 
-      const settled = await Promise.allSettled([
-        supabase.from("conversations").update({
-          lastMessage: {
-            id: sentMessage.id,
-            text: previewText,
-            senderId: user.uid,
-            timestamp: new Date().toISOString(),
-            readBy: [user.uid],
-          },
-          hiddenFor: updatedHiddenFor,
-          updatedAt: new Date().toISOString(),
-        }).eq("id", conversationId),
-        
-        supabase.from("notifications").insert({
-          userId: adminUserId,
-          type: "support_message",
-          title: `New Support Message from ${user?.email}`,
-          body: notificationBody,
-          read: false,
-          data: { conversationId, otherUserId: user.uid },
-        }),
-      ]);
+      const { error: followUpError } = await supabase.from("conversations").update({
+        lastMessage: {
+          id: sentMessage.id,
+          text: previewText,
+          senderId: user.uid,
+          timestamp: new Date().toISOString(),
+          readBy: [user.uid],
+        },
+        hiddenFor: updatedHiddenFor,
+        updatedAt: new Date().toISOString(),
+      }).eq("id", conversationId);
 
-      settled.forEach((result) => {
-        if (result.status === "rejected" && !isPermissionDeniedError(result.reason)) {
-          console.warn("Support follow-up write failed:", result.reason);
-        }
-      });
+      if (followUpError && !isPermissionDeniedError(followUpError)) {
+        console.warn("Support conversation update failed:", followUpError);
+      }
 
       setSubject("");
       setMessage("");

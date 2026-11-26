@@ -127,7 +127,7 @@ export default function AdminUserDetailScreen({ route, navigation }: any) {
         <Title style={styles.name}>{user.fullName || "No name"}</Title>
         <Text style={styles.email}>{user.email}</Text>
         <Text selectable style={styles.uid}>UID: {user.id}</Text>
-        <Text style={styles.role}>Role: {user.role || "user"}</Text>
+        <Text style={styles.role}>Role: {user.role?.trim().toLowerCase() === "super_admin" ? "System Admin" : user.role || "user"}</Text>
         <Text style={styles.status}>
           Status: {user.disabled ? "Disabled" : "Active"}
         </Text>

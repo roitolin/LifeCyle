@@ -4,10 +4,12 @@ import { LinearGradient } from 'expo-linear-gradient';
 import {
   Alert,
   Animated,
+  Linking,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -21,18 +23,46 @@ type Developer = {
   name: string;
   image: number;
   color: string;
+  email: string;
+  phone: string;
 };
 
 const CARD_GAP = 16;
 
 const developers: Developer[] = [
-  { name: 'Ezra M. Baguhin', image: require('../../../assets/Members/ezra-baguhin.jpg'), color: '#ffe7ad' },
-  { name: 'Jared M. Cuerbo', image: require('../../../assets/Members/jared-cuerbo.jpg'), color: '#f8edf1' },
-  { name: 'Daisy Y. Derial', image: require('../../../assets/Members/daisy-derial.jpg'), color: '#dfe8f8' },
-  { name: 'Elenne Antonette P. Garbo', image: require('../../../assets/Members/elenne-garbo.jpg'), color: '#f8d9c5' },
-  { name: 'Princess Mecca P. Quijano', image: require('../../../assets/Members/princess-quijano.jpg'), color: '#dcefdc' },
-  { name: 'Roi Veinze A. Tolin', image: require('../../../assets/Members/roi-tolin.jpg'), color: '#e6dcf4' },
+  {
+    name: 'Ezra M. Baguhin', image: require('../../../assets/Members/ezra-baguhin.jpg'), color: '#ffe7ad',
+    email: 'ezzrabaguhin@gmail.com', phone: '09935047062',
+  },
+  {
+    name: 'Jared M. Cuerbo', image: require('../../../assets/Members/jared-cuerbo.jpg'), color: '#f8edf1',
+    email: 'jaredcuerbo2004@gmail.com', phone: '09945238714',
+  },
+  {
+    name: 'Daisy Y. Derial', image: require('../../../assets/Members/daisy-derial.jpg'), color: '#dfe8f8',
+    email: 'derialdaisy6@gmail.com', phone: '09945935029',
+  },
+  {
+    name: 'Elenne Antonette P. Garbo', image: require('../../../assets/Members/elenne-garbo.jpg'), color: '#f8d9c5',
+    email: '03garboelenne@gmail.com', phone: '09632700208',
+  },
+  {
+    name: 'Princess Mecca P. Quijano', image: require('../../../assets/Members/princess-quijano.jpg'), color: '#dcefdc',
+    email: 'quijanoprincess09@gmail.com', phone: '09754472854',
+  },
+  {
+    name: 'Roi Veinze A. Tolin', image: require('../../../assets/Members/roi-tolin.jpg'), color: '#e6dcf4',
+    email: 'tolinroi0@gmail.com', phone: '09959281914',
+  },
 ];
+
+async function openContact(url: string, details: string) {
+  try {
+    await Linking.openURL(url);
+  } catch {
+    Alert.alert('Could not open contact link', details);
+  }
+}
 
 export default function DevelopersScreen() {
   const { width, height } = useWindowDimensions();
@@ -48,14 +78,6 @@ export default function DevelopersScreen() {
   const handleScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const nextIndex = Math.round(event.nativeEvent.contentOffset.x / snapInterval);
     setActiveIndex(Math.max(0, Math.min(developers.length - 1, nextIndex)));
-  };
-
-  const showUnavailableContact = (channel: 'Gmail' | 'phone number' | 'Facebook profile') => {
-    if (!selectedDeveloper) return;
-    Alert.alert(
-      'Contact details coming soon',
-      `${selectedDeveloper.name}'s ${channel} has not been added yet.`,
-    );
   };
 
   return (
@@ -198,7 +220,7 @@ export default function DevelopersScreen() {
                   </Pressable>
                 </View>
 
-                <View style={styles.profileContent}>
+                <ScrollView contentContainerStyle={styles.profileContent}>
                   <Text style={styles.profileRole}>LIFECYCLE DEVELOPER</Text>
                   <Text accessibilityRole='header' style={styles.profileName}>{selectedDeveloper.name}</Text>
                   <Text style={styles.profileDescription}>Part of the team designing and building the LifeCycle experience.</Text>
@@ -206,41 +228,33 @@ export default function DevelopersScreen() {
                   <Text style={styles.contactHeading}>Contact</Text>
                   <View style={styles.contactActions}>
                     <Pressable
-                      accessibilityRole='button'
-                      accessibilityLabel={`Contact ${selectedDeveloper.name} through Gmail`}
-                      onPress={() => showUnavailableContact('Gmail')}
+                      accessibilityRole='link'
+                      onPress={() => openContact(`mailto:${selectedDeveloper.email}`, selectedDeveloper.email)}
                       style={({ pressed }) => [styles.contactButton, pressed && styles.contactButtonPressed]}
                     >
                       <View style={styles.contactIconWrap}>
                         <Ionicons name='mail' size={22} color='#EA4335' />
                       </View>
-                      <Text style={styles.contactLabel}>Gmail</Text>
+                      <View style={styles.contactDetail}>
+                        <Text style={styles.contactLabel}>Email</Text>
+                        <Text style={styles.contactValue}>{selectedDeveloper.email}</Text>
+                      </View>
                     </Pressable>
                     <Pressable
-                      accessibilityRole='button'
-                      accessibilityLabel={`Call ${selectedDeveloper.name}`}
-                      onPress={() => showUnavailableContact('phone number')}
+                      accessibilityRole='link'
+                      onPress={() => openContact(`tel:+63${selectedDeveloper.phone.slice(1)}`, selectedDeveloper.phone)}
                       style={({ pressed }) => [styles.contactButton, pressed && styles.contactButtonPressed]}
                     >
                       <View style={styles.contactIconWrap}>
                         <Ionicons name='call' size={22} color='#34A853' />
                       </View>
-                      <Text style={styles.contactLabel}>Phone</Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole='button'
-                      accessibilityLabel={`Open ${selectedDeveloper.name}'s Facebook profile`}
-                      onPress={() => showUnavailableContact('Facebook profile')}
-                      style={({ pressed }) => [styles.contactButton, pressed && styles.contactButtonPressed]}
-                    >
-                      <View style={styles.contactIconWrap}>
-                        <Ionicons name='logo-facebook' size={23} color='#1877F2' />
+                      <View style={styles.contactDetail}>
+                        <Text style={styles.contactLabel}>Phone</Text>
+                        <Text style={styles.contactValue}>{selectedDeveloper.phone}</Text>
                       </View>
-                      <Text style={styles.contactLabel}>Facebook</Text>
                     </Pressable>
                   </View>
-                  <Text style={styles.contactNote}>Contact links will be connected when the team details are available.</Text>
-                </View>
+                </ScrollView>
               </SafeAreaView>
             </>
           ) : null}
@@ -281,15 +295,16 @@ const styles = StyleSheet.create({
   profileBadge: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 7, borderRadius: 999, backgroundColor: 'rgba(22,27,23,0.68)', paddingHorizontal: 12 },
   profileBadgeText: { color: '#ffffff', fontSize: 10, fontWeight: '900', letterSpacing: 0.8 },
   closeButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(22,27,23,0.68)' },
-  profileContent: { marginTop: 'auto', paddingBottom: 22 },
+  profileContent: { flexGrow: 1, justifyContent: 'flex-end', paddingTop: 16, paddingBottom: 22 },
   profileRole: { color: '#cbd7d0', fontSize: 10, fontWeight: '900', letterSpacing: 1.4 },
   profileName: { maxWidth: 330, color: '#ffffff', fontSize: 38, lineHeight: 43, fontWeight: '900', marginTop: 7 },
   profileDescription: { maxWidth: 360, color: '#e1e7e3', fontSize: 13, lineHeight: 20, marginTop: 9 },
   contactHeading: { color: '#ffffff', fontSize: 13, fontWeight: '900', marginTop: 22, marginBottom: 10 },
-  contactActions: { flexDirection: 'row', gap: 9 },
-  contactButton: { flex: 1, minHeight: 82, alignItems: 'center', justifyContent: 'center', gap: 7, borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)', borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.12)' },
+  contactActions: { gap: 8, maxWidth: 360 },
+  contactButton: { flexDirection: 'row', alignItems: 'center', minHeight: 54, gap: 10, paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)', borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.12)' },
   contactButtonPressed: { backgroundColor: 'rgba(255,255,255,0.2)', transform: [{ scale: 0.97 }] },
   contactIconWrap: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: '#ffffff' },
-  contactLabel: { color: '#ffffff', fontSize: 11, fontWeight: '800' },
-  contactNote: { color: '#b9c3bd', fontSize: 10, lineHeight: 15, marginTop: 10 },
+  contactDetail: { flex: 1, minWidth: 0, gap: 2 },
+  contactLabel: { color: '#e1e7e3', fontSize: 11 },
+  contactValue: { color: '#ffffff', fontSize: 13, fontWeight: '600' },
 });

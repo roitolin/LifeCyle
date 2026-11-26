@@ -1,0 +1,152 @@
+.switch-account-card.auth-card {
+  z-index: 1;
+  width: min(100%, 560px);
+  box-sizing: border-box;
+  gap: 18px;
+  overflow: hidden;
+  border: 1px solid #e1e9e4;
+  border-radius: 22px;
+  box-shadow: 0 20px 52px rgba(34, 49, 45, 0.12);
+}
+
+.switch-account-card .auth-page-back {
+  margin: 0;
+}
+
+.switch-account-row,
+.switch-account-select {
+  display: grid;
+  align-items: center;
+  min-width: 0;
+  gap: 12px;
+}
+
+.switch-account-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 10px 12px;
+  border: 1px solid #dce4e0;
+  border-radius: 14px;
+  background: #f8faf9;
+}
+
+.switch-account-select {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-height: 44px;
+  padding: 4px 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.switch-account-select:not(:disabled):hover .switch-account-identity strong {
+  color: #315f50;
+  text-decoration: underline;
+}
+
+.switch-account-select:disabled,
+.switch-account-remove:disabled {
+  cursor: default;
+}
+
+.switch-account-identity {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  color: #22312d;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.switch-account-identity small {
+  color: #53615d;
+}
+
+.switch-account-status {
+  justify-self: start;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #e7f0eb;
+  color: #315f50;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+.switch-account-remove {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff0f0;
+  color: #b4232c;
+  cursor: pointer;
+}
+
+.switch-account-remove:not(:disabled):hover {
+  background: #ffe2e2;
+}
+
+.switch-account-remove svg {
+  width: 18px;
+  height: 18px;
+}
+
+.switch-account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.switch-account-actions > button {
+  flex: 1 1 190px;
+  min-height: 44px;
+}
+
+.switch-account-actions > .solid-btn {
+  box-shadow: 0 5px 14px rgba(49, 95, 80, 0.18);
+}
+
+.switch-account-actions > .ghost-btn {
+  border-color: #bccfc5;
+}
+
+.switch-account-card button:focus-visible {
+  outline: 2px solid #315f50;
+  outline-offset: 3px;
+}
+
+@media (max-width: 520px) {
+  .switch-account-card.auth-card {
+    gap: 16px;
+    border-radius: 16px;
+  }
+
+  .switch-account-row,
+  .switch-account-select {
+    gap: 8px;
+  }
+
+  .switch-account-row {
+    padding: 8px;
+  }
+
+  .switch-account-select {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .switch-account-select > :first-child {
+    grid-area: 1 / 1 / span 2 / 2;
+  }
+
+  .switch-account-status {
+    grid-column: 2;
+  }
+
+  .switch-account-actions {
+    display: grid;
+  }
+}

@@ -496,6 +496,16 @@
   margin-top: 18px;
 }
 
+.sxm-cancel-booking-btn {
+  margin-top: 0.75rem;
+  border: 0;
+  background: transparent;
+  color: #92372e;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .sxm-pay-btn {
   width: 100%;
   min-height: 50px;

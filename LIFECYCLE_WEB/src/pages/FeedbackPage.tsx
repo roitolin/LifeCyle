@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { supabase } from '@/lib/supabase'
 import { FeedbackSkeleton, SkeletonBlock } from '@/components/ContentSkeleton'
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh'
-import { MAX_FEEDBACK_LENGTH, editFeedbackEntry, feedbackSources, fetchFeedbackBoard, notifyFeedbackAdmins, removeFeedbackEntry, saveFeedbackRating, saveFeedbackReaction, submitFeedbackPost, submitFeedbackReply, type FeedbackPost, type FeedbackReply, type RatingDoc } from '@/utils/feedbackBoard'
+import { MAX_FEEDBACK_LENGTH, editFeedbackEntry, feedbackSources, fetchFeedbackBoard, removeFeedbackEntry, saveFeedbackRating, saveFeedbackReaction, submitFeedbackPost, submitFeedbackReply, type FeedbackPost, type FeedbackReply, type RatingDoc } from '@/utils/feedbackBoard'
 import ProfileLayout from './ProfileLayout'
 import FeedbackBoard, { FeedbackRatingBreakdown } from './feedback/FeedbackBoard'
 import FeedbackThread, { FeedbackAvatar } from './feedback/FeedbackThread'
@@ -152,7 +152,6 @@ export default function FeedbackPage({ adminMode = false }: { adminMode?: boolea
         setRatingAnonymous(false)
       }
       showSnack(value === 0 ? 'Rating removed.' : 'Rating saved.')
-      void notifyFeedbackAdmins('rating_update')
       await loadBoard()
     } finally { setSavingRating(false) }
   })
@@ -162,11 +161,10 @@ export default function FeedbackPage({ adminMode = false }: { adminMode?: boolea
     if (!viewerId || !text) return
     setPostingFeedback(true)
     try {
-      const post = await submitFeedbackPost(viewerId, text, postAnonymous)
+      await submitFeedbackPost(viewerId, text, postAnonymous)
       setFeedbackText('')
       setPostAnonymous(false)
       showSnack('Feedback posted.')
-      void notifyFeedbackAdmins('feedback_new', post.id)
       await loadBoard()
     } finally { setPostingFeedback(false) }
   })

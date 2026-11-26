@@ -1,7 +1,7 @@
 @reference "tailwindcss";
 
 .admin-console-shell {
-  @apply [--admin-brand:#315f50] [--admin-brand-strong:#22312d] [--admin-brand-light:#eef4f1] [--admin-brand-soft:#eef4f1] [--admin-accent:#315f50] [--admin-accent-strong:#274c40] [--admin-bg:#f4f6f5] [--admin-surface:#ffffff] [--admin-ink:#22312d] [--admin-text:#22312d] [--admin-muted:#62706b] [--admin-border:#d8e0dc] h-screen grid-cols-[240px_minmax(0,1fr)] overflow-hidden [background:var(--admin-bg)] text-[color:var(--admin-text)] transition-[grid-template-columns] duration-[180ms] ease-[ease];
+  @apply [--admin-brand:#315f50] [--admin-brand-strong:#22312d] [--admin-brand-light:#eef4f1] [--admin-brand-soft:#eef4f1] [--admin-accent:#315f50] [--admin-accent-strong:#274c40] [--admin-bg:#f3f5f7] [--admin-surface:#ffffff] [--admin-ink:#22312d] [--admin-text:#22312d] [--admin-muted:#62706b] [--admin-border:#d8e0dc] h-screen grid-cols-[240px_minmax(0,1fr)] overflow-hidden [background:var(--admin-bg)] text-[color:var(--admin-text)] transition-[grid-template-columns] duration-[180ms] ease-[ease];
 }
 
 /* Shop workspace: use the super-admin shell instead of nesting the seller console. */
@@ -304,15 +304,12 @@
 .admin-console-shell .user-content {
   @apply w-[min(100%,1248px)] mx-auto my-0 pt-[16px] pb-[40px] px-[24px];
 }
-.admin-console-shell .user-content.admin-content-full-bleed {
-  @apply w-full max-w-none min-h-[calc(100vh_-_60px)] [background:#fff] m-0 p-0;
-}
 .admin-console-shell .admin-content-full-bleed > .panel {
-  @apply min-h-[calc(100vh_-_60px)] shadow-none rounded-none border-0;
+  @apply shadow-none rounded-none border-0;
 }
 .admin-console-shell .admin-content-full-bleed > .sc-page,
 .admin-console-shell .admin-content-full-bleed > .feedback-board {
-  @apply w-full min-h-[calc(100vh_-_60px)] m-0;
+  @apply w-full m-0;
 }
 .admin-console-shell .panel {
   @apply border border-[color:var(--admin-border)] [background:#fff] shadow-[0_1px_2px_rgba(15,23,42,0.02)] p-[24px] rounded-[4px] border-solid;
@@ -452,7 +449,7 @@
 
 /* Refined admin console */
 .admin-console-shell {
-  @apply [--admin-brand:#315f50] [--admin-brand-strong:#22312d] [--admin-brand-soft:#eef4f1] [--admin-bg:#f4f6f5] [--admin-text:#22312d] [--admin-muted:#62706b] [--admin-border:#d8e0dc] [--admin-border-soft:#e9eeeb] grid-cols-[248px_minmax(0,1fr)] [background:var(--admin-bg)];
+  @apply [--admin-brand:#315f50] [--admin-brand-strong:#22312d] [--admin-brand-soft:#eef4f1] [--admin-text:#22312d] [--admin-muted:#62706b] [--admin-border:#d8e0dc] [--admin-border-soft:#e9eeeb] grid-cols-[248px_minmax(0,1fr)] [background:var(--admin-bg)];
 }
 .admin-console-shell.sidebar-collapsed {
   @apply grid-cols-[72px_minmax(0,1fr)];
@@ -518,14 +515,11 @@
 .admin-console-shell .admin-notification-btn {
   @apply rounded-[8px];
 }
-.admin-console-shell .user-content.admin-content-full-bleed {
-  @apply min-h-[calc(100vh_-_64px)] [background:var(--admin-bg)] p-[28px];
-}
 .admin-console-shell .admin-content-full-bleed > .panel,
 .admin-console-shell .admin-content-full-bleed > .analytics-page,
 .admin-console-shell .admin-content-full-bleed > .sc-page,
 .admin-console-shell .admin-content-full-bleed > .feedback-board {
-  @apply w-[min(100%,1440px)] min-h-0 mx-auto my-0;
+  @apply w-full min-h-0 m-0;
 }
 .admin-console-shell .admin-content-full-bleed > .panel {
   @apply [background:transparent] shadow-none p-0 rounded-none border-0;
@@ -614,10 +608,10 @@
 
 /* Dashboard */
 .admin-console-shell .admin-dashboard-page {
-  @apply ![background:transparent] !shadow-none !p-0 !border-0 !border-none !border-current grid gap-[24px];
+  @apply ![background:transparent] !shadow-none !p-0 !border-0 !border-none !border-current grid content-start gap-[16px];
 }
 .admin-console-shell .dashboard-intro {
-  @apply flex items-start justify-between gap-[20px] border-b-[color:var(--admin-border-soft)] pb-[22px] border-b border-solid;
+  @apply flex items-start justify-between gap-[16px] border-b-[color:var(--admin-border-soft)] pb-[14px] border-b border-solid;
 }
 .admin-console-shell .dashboard-intro .panel-sub {
   @apply mt-[5px];
@@ -629,7 +623,7 @@
   @apply grid grid-cols-5 border border-[color:var(--admin-border)] [background:#fff] rounded-[4px] border-solid;
 }
 .admin-console-shell .dashboard-metric {
-  @apply min-w-0 grid gap-[5px] border-r-[color:var(--admin-border)] p-[20px] border-r border-solid last:border-r-0;
+  @apply min-w-0 grid gap-[4px] border-r-[color:var(--admin-border)] p-[16px] border-r border-solid last:border-r-0;
 }
 .admin-console-shell .dashboard-metric > span {
   @apply text-[#626e7f] text-[12px] font-[650];
@@ -647,7 +641,7 @@
   @apply min-w-0 border border-[color:var(--admin-border)] [background:#fff] rounded-[4px] border-solid;
 }
 .admin-console-shell .dashboard-section-head {
-  @apply min-h-[68px] flex items-center justify-between gap-[16px] border-b-[color:var(--admin-border-soft)] px-[18px] py-[15px] border-b border-solid;
+  @apply min-h-[56px] flex items-center justify-between gap-[12px] border-b-[color:var(--admin-border-soft)] px-[16px] py-[11px] border-b border-solid;
 }
 .admin-console-shell .dashboard-section-head h3 {
   @apply text-[14px];
@@ -662,7 +656,7 @@
   @apply grid;
 }
 .admin-console-shell .dashboard-queue-row {
-  @apply min-h-[64px] flex items-center justify-between gap-[16px] border-b-[color:var(--admin-border-soft)] text-[color:var(--admin-text)] no-underline px-[18px] py-[11px] border-b border-solid last:border-b-0 hover:[background:#fafbfc];
+  @apply min-h-[54px] flex items-center justify-between gap-[12px] border-b-[color:var(--admin-border-soft)] text-[color:var(--admin-text)] no-underline px-[16px] py-[9px] border-b border-solid last:border-b-0 hover:[background:#fafbfc];
 }
 .admin-console-shell .dashboard-queue-row > span {
   @apply min-w-0 grid gap-[3px];
@@ -794,9 +788,6 @@
   .admin-console-shell .user-main {
     @apply pt-0;
   }
-  .admin-console-shell .user-content.admin-content-full-bleed {
-    @apply min-h-[calc(100vh_-_110px)] p-[22px];
-  }
 }
 @media (max-width: 700px) {
   .admin-console-shell .user-header,
@@ -805,9 +796,6 @@
   }
   .admin-console-shell .user-header-right {
     @apply gap-[5px];
-  }
-  .admin-console-shell .user-content.admin-content-full-bleed {
-    @apply p-[14px];
   }
   .admin-console-shell .admin-content-full-bleed > .panel {
     @apply p-0 rounded-none;
@@ -977,11 +965,6 @@
   .admin-console-shell .user-header,
   .admin-console-shell.sidebar-collapsed .user-header {
     left: 58px;
-    padding-right: 10px;
-    padding-left: 10px;
-  }
-
-  .admin-console-shell .user-content.admin-content-full-bleed {
     padding-right: 10px;
     padding-left: 10px;
   }
@@ -1364,12 +1347,7 @@
   }
 
   .admin-console-shell .user-content.admin-content-full-bleed {
-    box-sizing: border-box;
-    width: 100%;
-    min-width: 0;
-    max-width: 100%;
     overflow-x: hidden;
-    padding: 12px;
   }
 
   .admin-console-shell .admin-content-full-bleed > *,
@@ -1651,10 +1629,6 @@
 }
 
 @media (max-width: 480px) {
-  .admin-console-shell .user-content.admin-content-full-bleed {
-    padding: 10px;
-  }
-
   .admin-console-shell .user-header,
   .admin-console-shell.sidebar-collapsed .user-header {
     padding-right: 8px;

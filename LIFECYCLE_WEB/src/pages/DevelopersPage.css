@@ -162,7 +162,7 @@
 .developers-arrow:focus-visible,
 .developers-pagination button:focus-visible,
 .developer-profile-close:focus-visible,
-.developer-contact-actions button:focus-visible {
+.developer-contact-actions a:focus-visible {
   outline: 3px solid #315f50;
   outline-offset: 3px;
 }
@@ -417,37 +417,37 @@
 }
 
 .developer-contact-actions {
+  max-width: 360px;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 9px;
+  gap: 8px;
 }
 
-.developer-contact-actions button {
-  min-height: 76px;
+.developer-contact-actions a {
+  min-height: 54px;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
+  gap: 10px;
+  padding: 8px 12px;
   color: #fff;
+  text-decoration: none;
   background: rgba(255, 255, 255, 0.13);
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 14px;
-  cursor: pointer;
   transition: transform 160ms ease, background-color 160ms ease, border-color 160ms ease;
 }
 
-.developer-contact-actions button:hover {
+.developer-contact-actions a:hover {
   transform: translateY(-2px);
   background: rgba(255, 255, 255, 0.2);
   border-color: rgba(255, 255, 255, 0.36);
 }
 
-.developer-contact-actions button:active {
+.developer-contact-actions a:active {
   transform: scale(0.97);
 }
 
-.developer-contact-actions button > span {
+.developer-contact-icon {
+  flex: none;
   width: 34px;
   height: 34px;
   display: grid;
@@ -464,19 +464,18 @@
 
 .developer-contact-actions .is-email { color: #ea4335; }
 .developer-contact-actions .is-phone { color: #34a853; }
-.developer-contact-actions .is-facebook { color: #1877f2; }
-
-.developer-contact-actions small {
-  font-size: 10px;
-  font-weight: 800;
+.developer-contact-detail {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
-.developer-contact-note {
+.developer-contact-detail small {
   display: block;
-  margin-top: 9px;
-  color: #c5cec8;
-  font-size: 10px;
-  line-height: 1.45;
+  margin-bottom: 2px;
+  color: #e1e7e3;
+  font-size: 11px;
 }
 
 @keyframes developer-overlay-in {
@@ -664,7 +663,7 @@
   .developers-card-hint,
   .developers-pagination button,
   .developer-profile-close,
-  .developer-contact-actions button {
+  .developer-contact-actions a {
     transition: none;
   }
 
