@@ -1,15 +1,16 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh'
 import { useConfirmDialog } from '@/hooks/useConfirmDialog'
 import {
   approveShopCashBalancePayment, balanceChannelLabel, canPayRemainingBalance, getBalanceReceiptUrl,
   loadBalancePayments, reviewBalancePayment, submitBalancePayment, submitOnlineBalancePayment, syncOnlineBalancePayment,
-  type BalancePayment, type BalanceReceiver, type BalanceRequest,
+  type BalancePayment, type BalanceRequest,
 } from '@/utils/remainingBalancePayments'
-import './ServiceXenditModal.css'
+import RequestPaymentLayout from './RequestPaymentLayout'
 import './RemainingBalancePaymentCard.css'
 
-type Props = { request: BalanceRequest; role?: 'customer' | 'shop' }
+type Props = { request: BalanceRequest; role?: 'customer' | 'shop'; checkoutPage?: boolean }
 
 const SUBMITTED_METHOD_LABELS: Record<string, string> = {
   cash: 'Cash',
@@ -32,16 +33,13 @@ export default function RemainingBalancePaymentCard(props: Props) {
   return canPayRemainingBalance(props.request) ? <BalancePanel key={props.request.id} {...props} /> : null
 }
 
-function BalancePanel({ request, role = 'customer' }: Props) {
+function BalancePanel({ request, role = 'customer', checkoutPage = false }: Props) {
   const headingId = useId()
   const [payments, setPayments] = useState<BalancePayment[]>([])
-  const [receivers, setReceivers] = useState<BalanceReceiver[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [actionError, setActionError] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)
-  const [onlineModalOpen, setOnlineModalOpen] = useState(false)
-  const [receiverId, setReceiverId] = useState('')
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
   const loadLiveBalance = useRef<(() => Promise<void>) | null>(null)
@@ -53,8 +51,9 @@ function BalancePanel({ request, role = 'customer' }: Props) {
   const [openingReceipt, setOpeningReceipt] = useState(false)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const { openConfirm, confirmDialog } = useConfirmDialog()
-  const { id: requestId, shopId } = request
+  const { id: requestId } = request
   const checkoutStorageKey = `lifecycle-balance-checkout:${requestId}`
+  const checkoutPath = `/user/requests/${requestId}/payment?balance=1`
 
   useEffect(() => {
     let active = true
@@ -67,22 +66,26 @@ function BalancePanel({ request, role = 'customer' }: Props) {
         setLoadError('')
       }
       try {
-        const data = await loadBalancePayments({ id: requestId, shopId })
-        if (active && sequence === version) { setPayments(data.payments); setReceivers(data.receivers) }
+        const data = await loadBalancePayments(requestId)
+        if (active && sequence === version) setPayments(data)
       } catch (error) { if (active && sequence === version) setLoadError(message(error)) }
       finally { if (active && sequence === version) setLoading(false) }
     }
     loadLiveBalance.current = () => load(true)
     const synchronizeAfterCheckout = async () => {
-      const checkoutWasOpened = checkoutOpenedRef.current
-        || window.sessionStorage.getItem(checkoutStorageKey) === '1'
+      let checkoutWasOpened = checkoutOpenedRef.current
+      checkoutOpenedRef.current = false
+      try {
+        checkoutWasOpened ||= window.sessionStorage.getItem(checkoutStorageKey) === '1'
+        if (checkoutWasOpened) window.sessionStorage.removeItem(checkoutStorageKey)
+      } catch {
+        // The restored page can still sync using the in-memory flag.
+      }
       if (!checkoutWasOpened) {
         await load()
         return
       }
 
-      checkoutOpenedRef.current = false
-      window.sessionStorage.removeItem(checkoutStorageKey)
       try {
         await syncOnlineBalancePayment(requestId)
       } catch (error) {
@@ -93,14 +96,16 @@ function BalancePanel({ request, role = 'customer' }: Props) {
     const onFocus = () => { if (!document.hidden) void synchronizeAfterCheckout() }
     void synchronizeAfterCheckout()
     window.addEventListener('focus', onFocus)
+    window.addEventListener('pageshow', onFocus)
     document.addEventListener('visibilitychange', onFocus)
     return () => {
       active = false
       loadLiveBalance.current = null
       window.removeEventListener('focus', onFocus)
+      window.removeEventListener('pageshow', onFocus)
       document.removeEventListener('visibilitychange', onFocus)
     }
-  }, [checkoutStorageKey, requestId, shopId, refreshKey])
+  }, [checkoutStorageKey, requestId, refreshKey])
 
   useRealtimeRefresh([{ table: 'funeral_balance_payments', filter: `request_id=eq.${requestId}` }], () => loadLiveBalance.current?.(), Boolean(requestId) && !loading)
 
@@ -122,7 +127,8 @@ function BalancePanel({ request, role = 'customer' }: Props) {
   const formatPaymentType = (payment: BalancePayment) => {
     if (payment.method === 'cash') return 'Cash'
     if (payment.provider_reference_id) {
-      return `Online · ${balanceChannelLabel(payment.provider_payment_method || payment.receiver_channel || '')}`
+      const channel = payment.provider_payment_method
+      return channel && channel !== 'ANY' ? `Online · ${balanceChannelLabel(channel)}` : 'Online payment'
     }
     const base = SUBMITTED_METHOD_LABELS[payment.method] || payment.method
     return payment.receiver_channel ? `${base} (${balanceChannelLabel(payment.receiver_channel)})` : base
@@ -157,33 +163,6 @@ function BalancePanel({ request, role = 'customer' }: Props) {
     return events
   }, [payments, downpaymentAmount, totalOrderAmount])
 
-  const selectedReceiver = receivers.find(account => account.id === receiverId) || (receivers.length > 0 ? receivers[0] : undefined)
-
-  const openOnlineModal = () => {
-    if (!receiverId && receivers.length > 0) {
-      setReceiverId(receivers[0].id)
-    }
-    setActionError('')
-    setOnlineModalOpen(true)
-  }
-
-  const closeOnlineModal = () => {
-    if (busyRef.current) return
-    setOnlineModalOpen(false)
-    setActionError('')
-  }
-
-  const openCheckout = (checkoutUrl: string, checkoutWindow: Window | null) => {
-    checkoutOpenedRef.current = true
-    window.sessionStorage.setItem(checkoutStorageKey, '1')
-    if (checkoutWindow) {
-      checkoutWindow.opener = null
-      checkoutWindow.location.replace(checkoutUrl)
-      return
-    }
-    window.location.assign(checkoutUrl)
-  }
-
   const openReceipt = async (path?: string | null, showSummary = true) => {
     if (openingReceipt) return
     setActionError('')
@@ -214,30 +193,23 @@ function BalancePanel({ request, role = 'customer' }: Props) {
   }
 
   const submitOnline = async () => {
-    if (receivers.length === 0 || busyRef.current || current) return
-    const checkoutWindow = window.open('about:blank', '_blank')
+    if (busyRef.current || paid || (current && !providerBacked)) return
     busyRef.current = true; setBusy(true); setActionError('')
     try {
-      const saved = await submitOnlineBalancePayment({
-        requestId,
-        receiver: selectedReceiver,
-      })
-      if (saved.paymentMethod) {
-        const savedReceiver = receivers.find(account => account.channelCode === saved.paymentMethod)
-        if (savedReceiver) setReceiverId(savedReceiver.id)
-      }
-      setOnlineModalOpen(false)
+      const saved = await submitOnlineBalancePayment({ requestId })
       if (saved.paid) {
-        checkoutWindow?.close()
         setRefreshKey(key => key + 1)
         return
       }
       if (!saved.checkoutUrl) throw new Error('Checkout link is unavailable.')
-      openCheckout(saved.checkoutUrl, checkoutWindow)
-    } catch (error) {
-      checkoutWindow?.close()
-      setActionError(message(error))
-    }
+      checkoutOpenedRef.current = true
+      try {
+        window.sessionStorage.setItem(checkoutStorageKey, '1')
+      } catch {
+        // Storage may be unavailable in private browsing.
+      }
+      window.location.assign(saved.checkoutUrl)
+    } catch (error) { setActionError(message(error)) }
     finally { busyRef.current = false; setBusy(false) }
   }
 
@@ -269,6 +241,38 @@ function BalancePanel({ request, role = 'customer' }: Props) {
     ? (current.reference_number || current.provider_reference_id || (current.method === 'cash' ? `#CASH-${current.id.slice(0, 8).toUpperCase()}` : `#BAL-${current.id.slice(0, 8).toUpperCase()}`))
     : ''
 
+  if (checkoutPage) {
+    const paymentPendingReview = current && !providerBacked && !paid
+    const canCheckout = !loading && !loadError && !paid && !paymentPendingReview
+    return (
+      <RequestPaymentLayout
+        requestId={requestId}
+        shopName={request.shopName}
+        productName={request.productName}
+        productImageUrl={request.productImageUrl}
+        variationName={request.variationName}
+        packageItems={request.packageItems}
+        amounts={[
+          { label: 'Service price', value: totalOrderAmount },
+          { label: 'Down payment paid', value: -downpaymentAmount },
+        ]}
+        due={{ label: 'Remaining balance due', value: paid ? 0 : remainingBalanceAmount }}
+        action={canCheckout && (
+          <button type="button" className="request-payment-submit" disabled={busy} onClick={() => void submitOnline()}>
+            {busy ? 'Opening checkout…' : current ? 'Resume Xendit checkout' : 'Continue to Xendit'}
+          </button>
+        )}
+      >
+        <div className="request-payment-heading" role="status">
+          <h3>{paid ? 'Balance paid' : paymentPendingReview ? 'Awaiting shop confirmation' : 'Online payment'}</h3>
+          <p>{loading ? 'Checking payment status…' : paid ? 'Your remaining balance has been received.' : paymentPendingReview
+            ? 'The shop is reviewing your balance payment.' : 'Choose your payment method in Xendit.'}</p>
+        </div>
+        {(loadError || actionError) && <p className="request-payment-error" role="alert">{loadError || actionError}</p>}
+      </RequestPaymentLayout>
+    )
+  }
+
   return (
     <section className="rb-payment" aria-labelledby={headingId} aria-busy={loading || busy}>
       <header className="rbp-header">
@@ -297,15 +301,8 @@ function BalancePanel({ request, role = 'customer' }: Props) {
             <button type="button" className="rbp-secondary" disabled={openingReceipt} onClick={() => void openReceipt(current.proof_image_path, true)}>
               {openingReceipt ? 'Opening…' : 'View balance receipt'}
             </button>
-            {!isShop && !paid && providerBacked && current.provider_checkout_url ? (
-              <button
-                type="button"
-                className="rbp-primary"
-                disabled={busy}
-                onClick={() => openCheckout(current.provider_checkout_url!, window.open('about:blank', '_blank'))}
-              >
-                Continue secure checkout
-              </button>
+            {!isShop && !paid && providerBacked ? (
+              <Link className="rbp-primary" to={checkoutPath}>Continue secure checkout</Link>
             ) : null}
             {isShop && !paid && !providerBacked ? (
               <>
@@ -363,17 +360,12 @@ function BalancePanel({ request, role = 'customer' }: Props) {
               </svg>
               <span>Cash</span>
             </button>
-            <button
-              type="button"
-              className="rbp-primary"
-              disabled={busy}
-              onClick={openOnlineModal}
-            >
+            <Link className="rbp-primary" to={checkoutPath} aria-disabled={busy} onClick={event => { if (busy) event.preventDefault() }}>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
                 <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" />
               </svg>
               <span>Pay Online</span>
-            </button>
+            </Link>
           </div>
         </div>
       )}
@@ -392,119 +384,7 @@ function BalancePanel({ request, role = 'customer' }: Props) {
         </div>
       ) : null}
 
-      {actionError && !onlineModalOpen ? <p className="rbp-error" role="alert">{actionError}</p> : null}
-
-      {/* Online Payment Modal — identical layout to ServiceXenditModal */}
-      {onlineModalOpen ? (
-        <div className="sxm-overlay" onClick={closeOnlineModal} role="dialog" aria-modal="true" aria-labelledby={`${headingId}-online-title`}>
-          <div className="sxm-modal" onClick={event => event.stopPropagation()}>
-            <div className="sxm-sheet-handle" aria-hidden="true" />
-
-            <div className="sxm-header">
-              <div className="sxm-header-copy">
-                <h2 id={`${headingId}-online-title`} className="sxm-header-title">Online Payment</h2>
-                <p className="sxm-header-subtitle">Review amount and continue to secure checkout</p>
-              </div>
-              <button
-                type="button"
-                className="sxm-close-btn"
-                onClick={closeOnlineModal}
-                disabled={busy}
-                aria-label="Close payment"
-              >
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                  <path d="M18 6 6 18M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-
-            <div className="sxm-summary-banner">
-              <div className="sxm-product-row">
-                {request.productImageUrl ? (
-                  <img
-                    src={request.productImageUrl}
-                    alt={request.productName || 'Service'}
-                    className="sxm-product-img"
-                  />
-                ) : (
-                  <div className="sxm-product-fallback" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-                      <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" />
-                      <path d="m12 12 8-4.5M12 12v9M12 12 4 7.5" />
-                    </svg>
-                  </div>
-                )}
-                <div className="sxm-product-info">
-                  <h3 className="sxm-product-name">{request.productName || 'Funeral Service'}</h3>
-                  <p className="sxm-product-shop">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                      <path d="M4 10v10h16V10M3 10l2-6h14l2 6" />
-                      <path d="M9 20v-6h6v6" />
-                    </svg>
-                    <span>{request.shopName || 'Funeral Shop'}</span>
-                  </p>
-                  {request.variationName ? (
-                    <span className="sxm-variation-pill">{request.variationName}</span>
-                  ) : null}
-                </div>
-              </div>
-
-              <div className="sxm-banner-divider" />
-
-              <div className="sxm-breakdown">
-                {totalOrderAmount > 0 ? (
-                  <div className="sxm-breakdown-row">
-                    <span>Total service price</span>
-                    <strong>{peso(totalOrderAmount)}</strong>
-                  </div>
-                ) : null}
-                {downpaymentAmount > 0 ? (
-                  <div className="sxm-breakdown-row">
-                    <span>Downpayment paid</span>
-                    <strong>-{peso(downpaymentAmount)}</strong>
-                  </div>
-                ) : null}
-                <div className="sxm-due-row">
-                  <span>Remaining balance due</span>
-                  <strong>{peso(remainingBalanceAmount)}</strong>
-                </div>
-              </div>
-            </div>
-
-            {receivers.length === 0 ? (
-              <div className="sxm-banner-notice warning" role="status">
-                Online checkout is unavailable for this shop right now.
-              </div>
-            ) : null}
-
-            {actionError ? (
-              <div className="sxm-banner-notice warning" role="alert">
-                {actionError}
-              </div>
-            ) : null}
-
-            <div className="sxm-actions">
-              <button
-                type="button"
-                className="sxm-pay-btn"
-                disabled={busy || receivers.length === 0}
-                onClick={() => void submitOnline()}
-              >
-                {busy ? (
-                  <>
-                    <div className="sxm-spinner" />
-                    <span>Opening secure checkout…</span>
-                  </>
-                ) : (
-                  <span>
-                    Pay {peso(remainingBalanceAmount)} online
-                  </span>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      {actionError ? <p className="rbp-error" role="alert">{actionError}</p> : null}
 
       <dialog ref={dialogRef} className="rbp-viewer" aria-label="Balance payment receipt" onClose={() => { setViewerUrl(''); setReceiptOpen(false) }} onClick={event => { if (event.target === event.currentTarget) dialogRef.current?.close() }}>
         <div className="rbp-viewer-inner">

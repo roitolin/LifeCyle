@@ -239,10 +239,11 @@
   cursor: pointer;
 }
 .rb-payment .rbp-primary { background: #22312d; color: #ffffff; }
+.rb-payment a.rbp-primary { text-decoration: none; }
 .rb-payment .rbp-primary:hover:not(:disabled) { background: #182421; }
 .rb-payment .rbp-secondary { background: #ffffff; color: #22312d; border-color: #cfd8d3; }
 .rb-payment .rbp-secondary:hover:not(:disabled) { background: #f6f8f7; }
-.rb-payment button:disabled { opacity: .5; cursor: not-allowed; }
+.rb-payment button:disabled, .rb-payment a[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
 
 .rbp-details {
   display: grid;

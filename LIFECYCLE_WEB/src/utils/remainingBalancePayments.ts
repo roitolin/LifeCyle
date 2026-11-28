@@ -13,19 +13,13 @@ export type BalanceRequest = {
   productName?: string | null
   productImageUrl?: string | null
   variationName?: string | null
+  packageItems?: string[] | null
   productPrice?: number | string | null
   productFullPrice?: number | string | null
   paymentAmount?: number | string | null
   downpaymentAmountSnapshot?: number | string | null
   downpaymentPercentageSnapshot?: number | string | null
 }
-export type BalanceReceiver = {
-  id: string
-  channelCode: string
-  accountName: string
-  accountNumber: string
-}
-export type BalanceReceiverType = 'wallet' | 'bank' | 'card'
 export type BalancePayment = {
   id: string
   request_id: string
@@ -84,16 +78,6 @@ export function canPayRemainingBalance(request: BalanceRequest): boolean {
     && Number.isFinite(amount) && amount > 0
 }
 
-export function balanceReceiverType(receiver: BalanceReceiver): BalanceReceiverType {
-  if (receiver.channelCode === 'PH_CARDS') return 'card'
-  return ['PH_GCASH', 'PH_MAYA'].includes(receiver.channelCode) ? 'wallet' : 'bank'
-}
-
-const SUPPORTED_RECEIVER_CHANNELS = new Set([
-  'PH_GCASH', 'PH_MAYA', 'PH_BDO', 'PH_BPI', 'PH_UBP', 'PH_METROBANK',
-  'PH_LANDBANK', 'PH_PNB', 'PH_RCBC', 'PH_CHINABANK', 'PH_SECURITYBANK',
-])
-
 export function balanceChannelLabel(code: string): string {
   const labels: Record<string, string> = {
     PH_CARDS: 'Cards (Visa, Mastercard, JCB)', CARDS: 'Cards (Visa, Mastercard, JCB)',
@@ -106,28 +90,11 @@ export function balanceChannelLabel(code: string): string {
   return labels[code] || code.replace(/^PH_/, '').replace(/_/g, ' ')
 }
 
-const DEFAULT_PLATFORM_BALANCE_RECEIVERS: BalanceReceiver[] = [
-  { id: 'platform-gcash', channelCode: 'PH_GCASH', accountName: 'LifeCycle Platform', accountNumber: 'Xendit Checkout' },
-  { id: 'platform-maya', channelCode: 'PH_MAYA', accountName: 'LifeCycle Platform', accountNumber: 'Xendit Checkout' },
-  { id: 'platform-bdo', channelCode: 'PH_BDO', accountName: 'LifeCycle Platform', accountNumber: 'Xendit Checkout' },
-  { id: 'platform-bpi', channelCode: 'PH_BPI', accountName: 'LifeCycle Platform', accountNumber: 'Xendit Checkout' },
-  { id: 'platform-ubp', channelCode: 'PH_UBP', accountName: 'LifeCycle Platform', accountNumber: 'Xendit Checkout' },
-]
-
-export async function loadBalancePayments(request: Pick<BalanceRequest, 'id' | 'shopId'>) {
-  const [payments, receivers] = await Promise.all([
-    supabase.from('funeral_balance_payments').select('*')
-      .eq('request_id', request.id).order('submitted_at', { ascending: false }),
-    supabase.from('funeral_shop_payout_accounts').select('id,channelCode,accountName,accountNumber')
-      .eq('shopId', request.shopId).eq('active', true).eq('verifiedByAdmin', true),
-  ])
-  if (payments.error) throw payments.error
-  const supportedReceivers = ((receivers.data || []) as BalanceReceiver[])
-    .filter(receiver => SUPPORTED_RECEIVER_CHANNELS.has(receiver.channelCode.toUpperCase()))
-  return {
-    payments: (payments.data || []) as BalancePayment[],
-    receivers: supportedReceivers.length > 0 ? supportedReceivers : DEFAULT_PLATFORM_BALANCE_RECEIVERS,
-  }
+export async function loadBalancePayments(requestId: string): Promise<BalancePayment[]> {
+  const { data, error } = await supabase.from('funeral_balance_payments').select('*')
+    .eq('request_id', requestId).order('submitted_at', { ascending: false })
+  if (error) throw error
+  return (data || []) as BalancePayment[]
 }
 
 export async function submitBalancePayment(input: {
@@ -155,12 +122,11 @@ export async function submitBalancePayment(input: {
 
 export async function submitOnlineBalancePayment(input: {
   requestId: string
-  receiver?: BalanceReceiver
 }): Promise<BalanceCheckoutResult> {
   const { data, error } = await supabase.functions.invoke('create-balance-xendit-checkout', {
     body: {
       requestId: input.requestId,
-      paymentMethod: input.receiver?.channelCode || 'ANY',
+      paymentMethod: 'ANY',
       platform: 'web',
     },
   })

@@ -7,6 +7,7 @@ import { useAlertDialog } from '@/hooks/useAlertDialog'
 import BrandLogo from '@/components/BrandLogo'
 import RequestPaymentActions from '@/components/RequestPaymentActions'
 import RemainingBalancePaymentCard from '@/components/RemainingBalancePaymentCard'
+import { canPayRemainingBalance } from '@/utils/remainingBalancePayments'
 import DeathCertificateVaultCard from '@/components/DeathCertificateVaultCard'
 import PageBackButton from '@/components/PageBackButton'
 import AccountTaskHeader from '@/components/AccountTaskHeader'
@@ -311,7 +312,7 @@ type MyServiceRequestsPageProps = {
 
 export default function MyServiceRequestsPage({ detailRequestId = '', showPayment = false }: MyServiceRequestsPageProps) {
   const navigate = useNavigate()
-  const { hash } = useLocation()
+  const { hash, search } = useLocation()
   const { openAlert, alertDialog } = useAlertDialog()
   const [profile, setProfile] = useState<ViewerProfile | null>(null)
   const [viewerId, setViewerId] = useState<string | null>(null)
@@ -646,12 +647,14 @@ export default function MyServiceRequestsPage({ detailRequestId = '', showPaymen
 
   if (showPayment) {
     const request = detailsRequest?.id === detailRequestId && detailsRequest?.requesterId === viewerId ? detailsRequest : null
+    const balanceCheckout = new URLSearchParams(search).get('balance') === '1'
     const status = String(request?.status || '').toLowerCase()
-    const ready = request && status === 'awaiting_payment' && canShowPaymentSection(request)
+    const ready = !balanceCheckout && request && status === 'awaiting_payment' && canShowPaymentSection(request)
     const verified = Boolean(request?.paymentVerifiedAt)
       || ['payment_verified', 'awaiting_customer_confirmation', 'completed'].includes(status)
     const stateTitle = loading || reconnecting ? 'Loading payment…'
       : !request ? 'Request not found'
+      : balanceCheckout ? 'Balance payment unavailable'
       : verified ? 'Payment received'
       : status === 'awaiting_payment' ? 'Payment amount unavailable'
       : statusMeta(status, request.paymentOption).label
@@ -659,12 +662,14 @@ export default function MyServiceRequestsPage({ detailRequestId = '', showPaymen
 
     return (
       <div className="requests-shop-page requests-shop-page-detail">
-        <AccountTaskHeader title="Payment" profile={profile} />
+        <AccountTaskHeader title={balanceCheckout ? 'Balance Payment' : 'Payment'} profile={profile} />
         <main className="request-payment-page">
           <Link className="request-payment-back" to={backTo}>
             <span aria-hidden="true">←</span> {request ? 'Back to request' : 'Back to requests'}
           </Link>
-          {ready ? (
+          {balanceCheckout && request && canPayRemainingBalance(request) ? (
+            <RemainingBalancePaymentCard request={request} checkoutPage />
+          ) : ready ? (
             <RequestPaymentActions
               key={request.id}
               requestId={request.id}
@@ -683,7 +688,7 @@ export default function MyServiceRequestsPage({ detailRequestId = '', showPaymen
           ) : (
             <section className="request-payment-page-state" role="status">
               <h2>{stateTitle}</h2>
-              {verified && request && <p>{request.paymentOption === 'downpayment' ? 'Down payment confirmed.' : 'Full payment confirmed.'}</p>}
+              {!balanceCheckout && verified && request && <p>{request.paymentOption === 'downpayment' ? 'Down payment confirmed.' : 'Full payment confirmed.'}</p>}
             </section>
           )}
         </main>
