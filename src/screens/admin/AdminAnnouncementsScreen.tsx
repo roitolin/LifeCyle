@@ -5,6 +5,7 @@ import { supabase } from "@/services/supabaseClient";
 import { auth } from "../../services/supabaseAuth";
 import { useResponsive } from "../../utils/responsive";
 import { createAnnouncement } from "../../utils/announcements";
+import { useConfirmation } from '@/providers/ConfirmationProvider';
 
 type AnnouncementDuration = "1d" | "7d" | "30d" | "none";
 
@@ -19,6 +20,7 @@ type Announcement = {
 };
 
 export default function AdminAnnouncementsScreen() {
+  const showConfirmation = useConfirmation();
   const { isDesktop } = useResponsive();
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -104,7 +106,7 @@ export default function AdminAnnouncementsScreen() {
   };
 
   const deleteAnnouncement = (item: Announcement) => {
-    Alert.alert(
+    showConfirmation(
       "Delete Announcement",
       `Delete "${item.title}" permanently? This cannot be undone.`,
       [

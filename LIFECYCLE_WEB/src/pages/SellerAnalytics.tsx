@@ -39,9 +39,9 @@ export default function SellerAnalytics({
     const csv = buildCsv(analytics.trend, [
       { header: 'Period', value: row => row.label },
       { header: 'Requests received', value: row => row.cases },
-      { header: 'Completed cases', value: row => row.completed },
+      { header: 'Completed requests', value: row => row.completed },
       { header: 'Confirmed payments (PHP)', value: row => row.confirmedValue },
-      { header: 'Accepted cases', value: row => row.accepted },
+      { header: 'Accepted requests', value: row => row.accepted },
     ])
     downloadCsv(`shop-analytics-${range.id}-${dateStamp()}.csv`, csv)
   }
@@ -77,8 +77,8 @@ export default function SellerAnalytics({
           {requests.length >= SELLER_REQUEST_LIMIT && <p className="analytics-empty">Based on the latest {SELLER_REQUEST_LIMIT} service requests.</p>}
           <div className="analytics-kpis">
             <article><span>Confirmed payments</span><strong title={formatPeso(analytics.confirmedValue)}>{formatPeso(analytics.confirmedValue)}</strong><small>For requests in this period</small></article>
-            <article><span>Accepted cases</span><strong>{analytics.accepted}</strong><small>{analytics.acceptanceRate.toFixed(1)}% acceptance rate</small></article>
-            <article><span>Completed cases</span><strong>{analytics.completed}</strong><small>Of requests received</small></article>
+            <article><span>Accepted requests</span><strong>{analytics.accepted}</strong><small>{analytics.acceptanceRate.toFixed(1)}% acceptance rate</small></article>
+            <article><span>Completed requests</span><strong>{analytics.completed}</strong><small>Of requests received</small></article>
             <article>
               <span>Service requests</span><strong>{analytics.total}</strong>
               <small>{analytics.customRequests} custom casket · {analytics.total - analytics.customRequests} other</small>
@@ -168,7 +168,7 @@ export default function SellerAnalytics({
                 {paymentBreakdown.map(payment => (
                   <div key={payment.label}><dt>{payment.label} ({payment.count})</dt><dd>{formatPeso(payment.amount)}</dd></div>
                 ))}
-                <div><dt>Average per accepted case</dt><dd>{formatPeso(analytics.averageCaseValue)}</dd></div>
+                <div><dt>Average per accepted request</dt><dd>{formatPeso(analytics.averageCaseValue)}</dd></div>
               </dl>
               <button type="button" className="analytics-button secondary seller-analytics-review" onClick={() => onOpenPayments('all')}>Open Family Payments</button>
             </article>
@@ -187,7 +187,7 @@ export default function SellerAnalytics({
                 <div><dt>Payment verified</dt><dd>{openWork.toProcessShipment}</dd></div>
                 <div><dt>Awaiting family confirmation</dt><dd>{openWork.awaitingFamilyConfirmation}</dd></div>
               </dl>
-              <button type="button" className="analytics-button secondary seller-analytics-review" onClick={onOpenCases}>View arrangement cases</button>
+              <button type="button" className="analytics-button secondary seller-analytics-review" onClick={onOpenCases}>View service requests</button>
             </article>
           </div>
 

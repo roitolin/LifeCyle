@@ -50,6 +50,7 @@ import {
 } from '@/utils/servicePreparationChecklist';
 import { formatServiceDate, formatServiceTime } from "@/utils/serviceRequestSchedule";
 import { getProfileImageSource } from "@/utils/defaultProfileImage";
+import { useConfirmation } from '@/providers/ConfirmationProvider';
 
 type FuneralServiceRequest = {
   id: string;
@@ -157,12 +158,12 @@ const parseCustomCasketPrice = (value: string) => {
   return Number.isFinite(amount) ? amount : 0;
 };
 
-const getStatusMeta = (status: string, paymentOption?: string | null) => {
+const getStatusMeta = (status: string, paymentOption: string | null | undefined, requesterView: boolean) => {
   const normalized = String(status || "").toLowerCase();
   const isDownpayment = String(paymentOption || "").toLowerCase() === "downpayment";
   if (normalized === "accepted_by_shop") {
     return {
-      label: "Accepted",
+      label: requesterView ? "Accepted by Shop" : "Accepted",
       background: "#e7f5ec",
       text: "#166534",
       icon: "checkmark-circle-outline" as IoniconName,
@@ -181,8 +182,9 @@ const getStatusMeta = (status: string, paymentOption?: string | null) => {
     };
   }
   if (normalized === "payment_submitted") {
+    const paymentLabel = isDownpayment ? "Downpayment" : "Payment";
     return {
-      label: isDownpayment ? "Downpayment Submitted" : "Payment Submitted",
+      label: `${paymentLabel} ${requesterView ? "Under Review" : "Submitted"}`,
       background: "#e0eefa",
       text: "#1c4f7e",
       icon: "receipt-outline" as IoniconName,
@@ -226,7 +228,7 @@ const getStatusMeta = (status: string, paymentOption?: string | null) => {
   }
   if (normalized === "awaiting_customer_confirmation") {
     return {
-      label: "Awaiting Confirmation",
+      label: requesterView ? "Awaiting Your Confirmation" : "Awaiting Family Confirmation",
       background: "#fef3c7",
       text: "#86654a",
       icon: "hourglass-outline" as IoniconName,
@@ -254,18 +256,18 @@ const getStatusMeta = (status: string, paymentOption?: string | null) => {
       shopMessage: "This request was declined and no further action is needed.",
     };
   }
-  if (normalized === "cancelled_by_requester") {
+  if (normalized === "cancelled" || normalized === "cancelled_by_requester") {
     return {
       label: "Cancelled",
       background: "#eef1ec",
       text: "#4c5b57",
       icon: "ban-outline" as IoniconName,
-      message: "You cancelled this service request.",
-      shopMessage: "The family cancelled this service request.",
+      message: normalized === "cancelled_by_requester" ? "You cancelled this service request." : "This service request was cancelled.",
+      shopMessage: normalized === "cancelled_by_requester" ? "The family cancelled this service request." : "This service request was cancelled.",
     };
   }
   return {
-    label: "Waiting for Shop",
+    label: requesterView ? "Waiting for Shop" : "Needs Response",
     background: "#fef3c7",
     text: "#86654a",
     icon: "time-outline" as IoniconName,
@@ -588,6 +590,7 @@ function PhotoFrame({
 }
 
 export default function FuneralServiceRequestDetailsScreen({ navigation, route }: any) {
+  const showConfirmation = useConfirmation();
   const insets = useSafeAreaInsets();
   const initialRequest = route.params?.request as FuneralServiceRequest;
   const requesterView = Boolean(route.params?.requesterView);
@@ -691,7 +694,7 @@ export default function FuneralServiceRequestDetailsScreen({ navigation, route }
         0
     );
     const amount = explicitAmount > 0 ? explicitAmount : Math.round(grossPaid * 0.7 * 100) / 100;
-    Alert.alert(
+    showConfirmation(
       "Withdraw this sale?",
       `Request an Xendit test withdrawal of ${formatCurrency(amount)} (your 70% share) to your verified payout account.`,
       [
@@ -724,7 +727,7 @@ export default function FuneralServiceRequestDetailsScreen({ navigation, route }
         },
       ]
     );
-  }, [request, requesterView, withdrawingPayout]);
+  }, [showConfirmation, request, requesterView, withdrawingPayout]);
 
   useEffect(() => {
     let active = true;
@@ -991,7 +994,7 @@ export default function FuneralServiceRequestDetailsScreen({ navigation, route }
     const user = auth.currentUser;
     if (!user || updatingRequestId || !isCancellable(request.status)) return;
 
-    Alert.alert("Cancel Request", "Are you sure you want to cancel this service request?", [
+    showConfirmation("Cancel Request", "Are you sure you want to cancel this service request?", [
       { text: "Keep Request", style: "cancel" },
       {
         text: "Cancel Request",
@@ -1024,7 +1027,7 @@ export default function FuneralServiceRequestDetailsScreen({ navigation, route }
         },
       },
     ]);
-  }, [request, updatingRequestId]);
+  }, [showConfirmation, request, updatingRequestId]);
 
   const updateRequestStatus = useCallback(
     async (requestItem: FuneralServiceRequest, nextStatus: "accepted_by_shop" | "declined_by_shop") => {
@@ -1233,7 +1236,7 @@ export default function FuneralServiceRequestDetailsScreen({ navigation, route }
         return;
       }
 
-      Alert.alert("Mark as Completed", "Attach the completion proof and confirm this request has been delivered? The family will review the photo and confirm the request as done.", [
+      showConfirmation("Mark as Completed", "Attach the completion proof and confirm this request has been delivered? The family will review the photo and confirm the request as done.", [
         { text: "Not Yet", style: "cancel" },
         {
           text: "Mark Completed",
@@ -1279,7 +1282,7 @@ export default function FuneralServiceRequestDetailsScreen({ navigation, route }
         },
       ]);
     },
-    [completionProofUrl]
+    [showConfirmation, completionProofUrl]
   );
 
   const confirmRequestDone = useCallback(
@@ -1287,7 +1290,7 @@ export default function FuneralServiceRequestDetailsScreen({ navigation, route }
       const user = auth.currentUser;
       if (!user || updatingRequestId) return;
 
-      Alert.alert("Mark as Done", "Confirm this request has been fully delivered and completed?", [
+      showConfirmation("Mark as Done", "Confirm this request has been fully delivered and completed?", [
         { text: "Not Yet", style: "cancel" },
         {
           text: "Mark as Done",
@@ -1332,10 +1335,10 @@ export default function FuneralServiceRequestDetailsScreen({ navigation, route }
         },
       ]);
     },
-    [updatingRequestId]
+    [showConfirmation, updatingRequestId]
   );
 
-  const statusMeta = getStatusMeta(request.status, request.paymentOption);
+  const statusMeta = getStatusMeta(request.status, request.paymentOption, requesterView);
   const normalizedRequestStatus = String(request.status || '').toLowerCase();
   const isPaidXenditSale =
     ["payment_verified", "awaiting_customer_confirmation", "completed"].includes(normalizedRequestStatus) ||

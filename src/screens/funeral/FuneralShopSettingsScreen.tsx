@@ -21,6 +21,7 @@ import LoadingStatus from "@/components/LoadingStatus";
 import { auth, uploadShopImage } from "@/services";
 import { supabase } from "@/services/supabaseClient";
 import { sanitizePlainText } from "@/utils/inputSecurity";
+import { useConfirmation } from '@/providers/ConfirmationProvider';
 
 type ShopStatus = "none" | "pending" | "verified" | "live" | "offline" | "rejected";
 type ShopRecord = {
@@ -252,6 +253,7 @@ function ProfileDetail({ label, value, wide }: { label: string; value?: string |
 }
 
 export default function FuneralShopSettingsScreen({ navigation }: any) {
+  const showConfirmation = useConfirmation();
   const [loading, setLoading] = useState(true);
   const [shop, setShop] = useState<ShopRecord | null>(null);
   const [payment, setPayment] = useState<ShopPayment | null>(null);
@@ -358,7 +360,7 @@ export default function FuneralShopSettingsScreen({ navigation }: any) {
     if (!user || savingAvailability) return;
     if (!isVerified) { Alert.alert("Shop Approval Required", "Your shop must be approved before it can go live."); return; }
     if (nextLive && !latestPaymentVerified) {
-      Alert.alert(
+      showConfirmation(
         "Payment Required",
         payment?.status === "pending" && payment.paymentProvider === "xendit"
           ? "Complete your online payment before making the shop live."
@@ -371,7 +373,7 @@ export default function FuneralShopSettingsScreen({ navigation }: any) {
       return;
     }
     if (nextLive && subscriptionExpired) {
-      Alert.alert(
+      showConfirmation(
         "Subscription Expired",
         "Renew your LifeCycle registration online before making the shop live.",
         [
@@ -381,7 +383,7 @@ export default function FuneralShopSettingsScreen({ navigation }: any) {
       );
       return;
     }
-    Alert.alert(nextLive ? "Make shop live?" : "Take shop offline?",
+    showConfirmation(nextLive ? "Make shop live?" : "Take shop offline?",
       nextLive ? "Families will be able to find your storefront and available products." : "Your storefront will be hidden, but your subscription time will continue.", [
       { text: "Cancel", style: "cancel" },
       { text: nextLive ? "Go Live" : "Go Offline", style: nextLive ? "default" : "destructive", onPress: async () => {

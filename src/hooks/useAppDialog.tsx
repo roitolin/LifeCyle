@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState } from "react";
-import { View } from 'react-native';
+import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Dialog, Portal, Text, Button } from "react-native-paper";
 import { colors } from '@/theme';
 
@@ -17,6 +17,9 @@ type DialogConfig = {
   message: string;
   tone?: DialogTone;
   actions?: DialogAction[];
+  confirmation?: boolean;
+  dismissable?: boolean;
+  details?: ReactNode;
 };
 
 const toneColors: Record<DialogTone, string> = {
@@ -27,7 +30,8 @@ const toneColors: Record<DialogTone, string> = {
   session: colors.primary,
 };
 
-export function useAppDialog() {
+export function useAppDialog(inline = false) {
+  const { width, fontScale } = useWindowDimensions();
   const [config, setConfig] = useState<DialogConfig | null>(null);
   const [submittingAction, setSubmittingAction] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
@@ -38,7 +42,7 @@ export function useAppDialog() {
     setActionError('');
   }, [submittingAction]);
 
-  const showDialog = (nextConfig: DialogConfig) => {
+  const showDialog = useCallback((nextConfig: DialogConfig) => {
     setSubmittingAction(null);
     setActionError('');
     setConfig({
@@ -46,45 +50,33 @@ export function useAppDialog() {
       actions: [{ label: "OK", mode: "contained" }],
       ...nextConfig,
     });
-  };
+  }, []);
 
   const dialog = useMemo(
     () => {
       const tone = config?.tone || 'default';
       const isSessionDialog = tone === 'session';
-      const accentColor = toneColors[tone];
+      const isConfirmation = isSessionDialog || config?.confirmation;
+      const accentColor = isConfirmation && tone === 'default' ? colors.primary : toneColors[tone];
+      const stackButtons = isConfirmation && (
+        width < 340 || fontScale > 1.2 ||
+        config?.actions?.some(({ label }) => label.length > 15)
+      );
 
-      return <Portal>
+      const content = (
         <Dialog
           visible={!!config}
-          dismissable={!submittingAction}
+          dismissable={!submittingAction && config?.dismissable !== false}
           onDismiss={closeDialog}
-          style={{
-            width: isSessionDialog ? '88%' : undefined,
-            maxWidth: isSessionDialog ? 390 : undefined,
-            alignSelf: isSessionDialog ? 'center' : undefined,
-            borderRadius: isSessionDialog ? 16 : 22,
-            backgroundColor: isSessionDialog ? '#ffffff' : '#fffaf9',
-            borderWidth: 1,
-            borderColor: isSessionDialog ? '#d9dfe7' : '#fecaca',
-          }}
+          style={isConfirmation ? confirmationStyles.card : styles.alertCard}
         >
-          <Dialog.Title style={{
-            color: isSessionDialog ? '#22312d' : accentColor,
-            fontWeight: '800',
-            fontSize: isSessionDialog ? 16 : undefined,
-            textAlign: isSessionDialog ? 'center' : undefined,
-            paddingBottom: isSessionDialog ? 12 : undefined,
-          }}>
+          <Dialog.Title style={isConfirmation ? confirmationStyles.title : { color: accentColor, fontWeight: '800' }}>
             {config?.title}
           </Dialog.Title>
-          {isSessionDialog ? <View style={{ height: 1, marginHorizontal: 20, backgroundColor: colors.border }} /> : null}
-          <Dialog.Content style={{ paddingTop: isSessionDialog ? 18 : undefined }}>
-            <Text style={{
-              color: isSessionDialog ? colors.textMuted : '#4b5563',
-              lineHeight: 22,
-              textAlign: isSessionDialog ? 'center' : undefined,
-            }}>{config?.message}</Text>
+          {isConfirmation ? <View style={confirmationStyles.divider} /> : null}
+          <Dialog.Content style={isConfirmation ? styles.confirmationContent : undefined}>
+            <Text style={isConfirmation ? confirmationStyles.message : styles.alertMessage}>{config?.message}</Text>
+            {config?.details}
             {isSessionDialog && actionError ? (
               <Text
                 accessibilityRole="alert"
@@ -106,12 +98,11 @@ export function useAppDialog() {
               </Text>
             ) : null}
           </Dialog.Content>
-          <Dialog.Actions style={{
-            paddingHorizontal: 20,
-            paddingBottom: 20,
-            gap: 10,
-            justifyContent: isSessionDialog ? 'center' : undefined,
-          }}>
+          <Dialog.Actions style={[
+            styles.actions,
+            isConfirmation ? styles.confirmationActions : undefined,
+            stackButtons ? styles.stackedActions : undefined,
+          ]}>
             {(config?.actions || []).map((action) => {
               const isPending = submittingAction === action.label;
               return (
@@ -119,7 +110,7 @@ export function useAppDialog() {
                   key={action.label}
                   mode={action.mode || 'text'}
                   buttonColor={action.mode === 'contained' ? accentColor : undefined}
-                  textColor={action.mode === 'contained' ? '#fff' : accentColor}
+                  textColor={action.mode === 'contained' ? '#fff' : isConfirmation ? colors.primary : accentColor}
                   disabled={Boolean(submittingAction)}
                   loading={isPending}
                   onPress={async () => {
@@ -143,16 +134,15 @@ export function useAppDialog() {
                       setSubmittingAction(null);
                     }
                   }}
-                  style={{
-                    flex: isSessionDialog ? 1 : undefined,
-                    maxWidth: isSessionDialog ? 140 : undefined,
-                    borderRadius: isSessionDialog ? 8 : 12,
-                    borderColor: isSessionDialog
-                      ? action.mode === 'contained' ? colors.primary : '#b8c7c1'
-                      : undefined,
-                  }}
-                  contentStyle={isSessionDialog ? { minHeight: 40 } : undefined}
-                  labelStyle={isSessionDialog ? { fontSize: 14, fontWeight: '700' } : undefined}
+                  style={isConfirmation
+                    ? [
+                        styles.confirmationButton,
+                        stackButtons ? styles.stackedButton : styles.rowButton,
+                        action.mode === 'outlined' ? styles.outlinedButton : undefined,
+                      ]
+                    : styles.alertButton}
+                  contentStyle={isConfirmation ? styles.buttonContent : undefined}
+                  labelStyle={isConfirmation ? styles.buttonLabel : undefined}
                 >
                   {isPending ? action.pendingLabel || action.label : action.label}
                 </Button>
@@ -160,10 +150,48 @@ export function useAppDialog() {
             })}
           </Dialog.Actions>
         </Dialog>
-      </Portal>;
+      );
+      return inline ? content : <Portal>{content}</Portal>;
     },
-    [actionError, closeDialog, config, submittingAction]
+    [actionError, closeDialog, config, fontScale, inline, submittingAction, width]
   );
 
-  return { showDialog, closeDialog, dialog };
+  return { showDialog, closeDialog, dialog, isOpen: Boolean(config) };
 }
+
+export const confirmationStyles = StyleSheet.create({
+  card: {
+    width: '88%',
+    maxWidth: 390,
+    alignSelf: 'center',
+    borderRadius: 16,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#d9dfe7',
+  },
+  title: {
+    color: '#22312d',
+    fontWeight: '800',
+    fontSize: 16,
+    textAlign: 'center',
+    paddingBottom: 12,
+  },
+  divider: { height: 1, marginHorizontal: 20, backgroundColor: colors.border },
+  message: { color: colors.textMuted, lineHeight: 22, textAlign: 'center' },
+});
+
+const styles = StyleSheet.create({
+  alertCard: { borderRadius: 22, backgroundColor: '#fffaf9', borderWidth: 1, borderColor: '#fecaca' },
+  alertMessage: { color: '#4b5563', lineHeight: 22 },
+  alertButton: { borderRadius: 12 },
+  confirmationContent: { paddingTop: 18 },
+  actions: { paddingHorizontal: 20, paddingBottom: 20, gap: 10 },
+  confirmationActions: { justifyContent: 'center' },
+  stackedActions: { flexDirection: 'column' },
+  confirmationButton: { borderRadius: 8, minWidth: 0 },
+  rowButton: { flex: 1, maxWidth: 140 },
+  stackedButton: { alignSelf: 'stretch' },
+  outlinedButton: { borderColor: '#b8c7c1' },
+  buttonContent: { minHeight: 40 },
+  buttonLabel: { fontSize: 14, fontWeight: '700' },
+});

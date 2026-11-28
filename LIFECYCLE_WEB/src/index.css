@@ -1514,124 +1514,68 @@ textarea {
 .info-modal-overlay {
   @apply fixed z-[12000] [background:rgba(15,23,42,0.48)] backdrop-blur-sm [-webkit-backdrop-filter:blur(4px)] grid place-items-center animate-[modal-fade-in_220ms_ease] p-[16px] inset-0;
 }
+.confirm-modal-overlay {
+  @apply grid-rows-[minmax(0,1fr)];
+}
 .info-modal-card {
   @apply w-[min(520px,100%)] [background:#fff] border shadow-[0_28px_60px_rgba(17,24,39,0.22),0_8px_24px_rgba(17,24,39,0.08)] animate-[modal-slide-up_260ms_ease] origin-[center_bottom] rounded-[22px] border-solid border-[#eceff3];
 }
 .info-modal-card.confirm-modal-card {
-  @apply [--confirm-accent:var(--accent)] [--confirm-tint:#fdeaea] box-border w-[min(460px,calc(100vw_-_32px))] border [background:#ffffff] shadow-[0_18px_48px_rgba(15,23,42,0.22)] text-left relative overflow-hidden rounded-[16px] border-solid border-[#d9dfe7] !p-[24px] before:content-none;
-}
-.confirm-modal-card.primary {
-  @apply [--confirm-accent:var(--accent)] [--confirm-tint:#fdeaea];
+  @apply [--confirm-accent:#315f50] box-border w-[min(390px,100%)] max-h-full min-h-0 overflow-y-auto [overflow-wrap:anywhere] border [background:#ffffff] shadow-[0_18px_48px_rgba(15,23,42,0.22)] text-center relative rounded-[16px] border-solid border-[#d9dfe7] !p-[20px] before:content-none;
 }
 .confirm-modal-card.success {
-  @apply [--confirm-accent:#16a34a] [--confirm-tint:#dcfce7];
+  @apply [--confirm-accent:#166534];
 }
 .confirm-modal-card.warning {
-  @apply [--confirm-accent:#d97706] [--confirm-tint:#fef3c7];
+  @apply [--confirm-accent:#92400e];
 }
 .confirm-modal-card.danger {
-  @apply [--confirm-accent:#dc2626] [--confirm-tint:#fee2e2];
-}
-.confirm-modal-card.session {
-  @apply [--confirm-accent:#315f50] [--confirm-tint:#eef1ec] w-[min(390px,calc(100vw_-_32px))] !p-[20px];
-}
-.confirm-session-copy {
-  @apply text-center;
-}
-.confirm-modal-card.session .confirm-modal-title {
-  @apply text-[#22312d] text-base;
-}
-.confirm-modal-card.session .confirm-modal-message {
-  @apply text-[#62706b] mt-[12px] pt-[18px] border-t-[#d8e0e8] border-t border-solid;
-}
-.confirm-modal-card.session .confirm-modal-cancel {
-  @apply text-[#315f50] border-[#b8c7c1];
-}
-.confirm-modal-card.session .confirm-modal-cancel:not(:disabled){
-  @apply hover:[background:#eef1ec] hover:border-[#315f50];
-}
-.confirm-modal-card.session .confirm-modal-actions {
-  @apply !grid !mt-[20px] grid-cols-[1fr_1fr];
-}
-.confirm-modal-card.session .confirm-modal-cancel,
-.confirm-modal-card.session .confirm-modal-confirm {
-  @apply !w-full !min-w-0;
-}
-.confirm-modal-header {
-  @apply flex items-start gap-[14px];
-}
-.confirm-modal-heading {
-  @apply min-w-0 flex-1;
-}
-.confirm-modal-icon {
-  @apply w-[40px] h-[40px] flex-[0_0_40px] grid place-items-center text-[color:var(--confirm-accent)] [background:var(--confirm-tint)] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--confirm-accent)_16%,transparent)] m-0 rounded-[10px];
-}
-.confirm-modal-icon svg {
-  @apply w-[21px] h-[21px];
+  @apply [--confirm-accent:#b91c1c];
 }
 .confirm-modal-title {
-  @apply [font-family:"Sora",sans-serif] text-gray-900 text-[1.05rem] font-bold leading-[1.35] m-0;
+  @apply [font-family:"Sora",sans-serif] text-[#22312d] text-base font-bold leading-[1.35] m-0;
 }
 .confirm-modal-message {
-  @apply text-[#647084] text-sm leading-normal mt-[5px] mb-0 mx-0;
+  @apply text-[#62706b] text-sm leading-normal mt-[12px] mb-0 mx-0 pt-[18px] border-t-[#d8e0e8] border-t border-solid;
 }
 .confirm-modal-list {
-  @apply [list-style:none] text-[#4b5565] text-left grid gap-[10px] max-w-none text-[0.84rem] leading-normal mt-[18px] mb-0 mx-0 pt-[16px] pb-0 px-0 border-t-[#e7ebf0] border-t border-solid;
+  @apply [list-style:none] text-[#4b5565] text-left grid gap-[10px] text-[0.84rem] leading-normal mt-[18px] mb-0 mx-0 pt-[16px] pb-0 px-0 border-t-[#e7ebf0] border-t border-solid;
 }
 .confirm-modal-list li {
   @apply relative pl-[17px] before:content-[""] before:absolute before:w-[5px] before:h-[5px] before:[background:var(--confirm-accent)] before:rounded-[50%] before:left-px before:top-[7px];
 }
 .confirm-modal-actions {
-  @apply flex justify-end gap-[10px] mt-[22px];
+  @apply flex justify-center gap-[10px] mt-[20px];
 }
 .confirm-modal-cancel,
 .confirm-modal-confirm {
-  @apply appearance-none box-border min-w-[112px] min-h-[40px] [font:inherit] cursor-pointer inline-flex items-center justify-center gap-[8px] [transition:background-color_120ms_ease,border-color_120ms_ease,color_120ms_ease] m-0 px-[16px] py-0 rounded-[8px];
-  font-size: 0.875rem;
-  font-weight: 700;
-  line-height: 1;
+  @apply appearance-none box-border flex-[1_1_0] min-w-0 max-w-[140px] min-h-[40px] cursor-pointer inline-flex items-center justify-center gap-[8px] [transition:background-color_120ms_ease,border-color_120ms_ease,color_120ms_ease] m-0 px-[12px] py-[6px] rounded-[8px] text-sm font-bold leading-[1.2];
 }
 .confirm-modal-cancel {
-  @apply border [background:#ffffff] text-[#344054] border-solid border-[#cfd6df];
+  @apply border [background:#ffffff] text-[#315f50] border-solid border-[#b8c7c1];
 }
-.confirm-modal-cancel:not(:disabled){
-  @apply hover:[background:#f7f8fa] hover:border-[#aeb8c5];
+.confirm-modal-cancel:not(:disabled) {
+  @apply hover:[background:#eef1ec] hover:border-[#315f50];
 }
 .confirm-modal-confirm {
   @apply border border-[color:var(--confirm-accent)] [background:var(--confirm-accent)] text-white border-solid;
 }
-.confirm-modal-confirm:not(:disabled){
+.confirm-modal-confirm:not(:disabled) {
   @apply hover:brightness-[0.92];
 }
 .confirm-modal-cancel:disabled,
 .confirm-modal-confirm:disabled {
   @apply cursor-not-allowed opacity-[0.58];
 }
-.info-modal-card.confirm-modal-card > .confirm-modal-header {
-  @apply !m-0 !p-0;
-}
-.info-modal-card.confirm-modal-card > .confirm-modal-list {
-  @apply !mt-[18px] !mb-0 !mx-0 !pt-[16px] !pb-0 !px-0;
-}
-.info-modal-card.confirm-modal-card > .confirm-modal-actions {
-  @apply !flex !justify-end !gap-[10px] !mt-[22px] !mb-0 !mx-0 !p-0;
-}
-.info-modal-card.confirm-modal-card .confirm-modal-cancel,
-.info-modal-card.confirm-modal-card .confirm-modal-confirm {
-  @apply !w-auto !min-w-[112px] !min-h-[40px] !inline-flex !m-0 !px-[16px] !py-0;
-}
-.info-modal-card.confirm-modal-card.session > .confirm-modal-actions {
-  @apply !flex !justify-center;
-}
-.info-modal-card.confirm-modal-card.session .confirm-modal-cancel,
-.info-modal-card.confirm-modal-card.session .confirm-modal-confirm {
-  @apply !flex-[1_1_0] !w-auto !min-w-0 max-w-[140px];
+.confirm-modal-cancel:focus-visible,
+.confirm-modal-confirm:focus-visible {
+  @apply outline-2 outline-offset-2 outline-[#315f50];
 }
 .confirm-modal-error {
   @apply border border-red-200 [background:#fff7f7] text-red-800 text-[0.8rem] leading-[1.45] text-center mt-[14px] mb-0 mx-0 px-[11px] py-[9px] rounded-[8px] border-solid;
 }
 .confirm-modal-spinner {
-  @apply w-[15px] h-[15px] animate-[modal-spin_700ms_linear_infinite] rounded-[50%] border-t-white border-2 border-solid border-[rgba(255,255,255,0.4)];
+  @apply w-[15px] h-[15px] shrink-0 animate-[modal-spin_700ms_linear_infinite] rounded-[50%] border-t-white border-2 border-solid border-[rgba(255,255,255,0.4)];
 }
 @keyframes modal-spin {
   to {

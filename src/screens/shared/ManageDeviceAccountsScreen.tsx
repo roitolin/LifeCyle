@@ -18,8 +18,10 @@ import {
   getRememberedAccounts,
   type RememberedAccount,
 } from '@/services/deviceAccounts';
+import { useConfirmation } from '@/providers/ConfirmationProvider';
 
 export default function ManageDeviceAccountsScreen({ navigation }: any) {
+  const showConfirmation = useConfirmation();
   const { user, logout, switchAccount } = useAuth();
   const [accounts, setAccounts] = useState<RememberedAccount[]>([]);
   const [loading, setLoading] = useState(true);
@@ -59,7 +61,7 @@ export default function ManageDeviceAccountsScreen({ navigation }: any) {
 
   const confirmRemove = (account: RememberedAccount) => {
     const isCurrent = account.id === user?.id;
-    Alert.alert(
+    showConfirmation(
       'Remove account from this device?',
       isCurrent
         ? 'The current account will be signed out. Other devices will remain signed in.'

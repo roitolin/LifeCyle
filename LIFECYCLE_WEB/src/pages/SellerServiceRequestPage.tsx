@@ -80,12 +80,15 @@ type ServiceRequest = {
 }
 
 const STATUS_META: Record<string, { label: string; detail: string; tone: string }> = {
-  pending_shop_acceptance: { label: 'Needs response', detail: 'Review the case and respond to the family.', tone: 'warning' },
-  awaiting_payment: { label: 'Awaiting payment', detail: 'The family can now view your payment instructions.', tone: 'neutral' },
-  payment_submitted: { label: 'Payment to review', detail: 'Check the submitted payment details and proof.', tone: 'warning' },
-  payment_verified: { label: 'In service', detail: 'Payment is verified. Complete the service when ready.', tone: 'success' },
-  awaiting_customer_confirmation: { label: 'Family confirmation', detail: 'The completion proof was sent to the family.', tone: 'info' },
-  completed: { label: 'Completed', detail: 'This arrangement case has been completed.', tone: 'success' },
+  pending_shop_acceptance: { label: 'Needs Response', detail: 'Review the request and respond to the family.', tone: 'warning' },
+  accepted_by_shop: { label: 'Accepted', detail: 'This service request was accepted by your shop.', tone: 'neutral' },
+  awaiting_payment: { label: 'Awaiting Payment', detail: 'The family can now view your payment instructions.', tone: 'neutral' },
+  payment_submitted: { label: 'Payment Submitted', detail: 'Check the submitted payment details and proof.', tone: 'warning' },
+  paid_waiting_for_split: { label: 'Payment Confirmed', detail: 'The family payment has been confirmed.', tone: 'success' },
+  payment_verified: { label: 'Payment Confirmed', detail: 'Payment is verified. Complete the service when ready.', tone: 'success' },
+  commission_failed: { label: 'Payout Review', detail: 'The family payment was received. The shop payout is under review.', tone: 'warning' },
+  awaiting_customer_confirmation: { label: 'Awaiting Family Confirmation', detail: 'The completion proof was sent to the family.', tone: 'info' },
+  completed: { label: 'Completed', detail: 'This service request has been completed.', tone: 'success' },
   declined_by_shop: { label: 'Declined', detail: 'The shop declined this request.', tone: 'danger' },
   cancelled: { label: 'Cancelled', detail: 'This request was cancelled.', tone: 'danger' },
   cancelled_by_requester: { label: 'Cancelled', detail: 'The family cancelled this request.', tone: 'danger' },
@@ -207,7 +210,7 @@ export default function SellerServiceRequestPage() {
 
   const loadRequest = useCallback(async (background = false) => {
     if (!requestId) {
-      setError('This arrangement case does not have a valid request ID.')
+      setError('This service request does not have a valid request ID.')
       setLoading(false)
       return
     }
@@ -242,9 +245,9 @@ export default function SellerServiceRequestPage() {
       if (requestResult.error) throw requestResult.error
       setShop((shopResult.data as ShopSummary | null) ?? null)
       setRequest((requestResult.data as ServiceRequest | null) ?? null)
-      setError(requestResult.data ? '' : 'This arrangement case was not found or is not assigned to your shop.')
+      setError(requestResult.data ? '' : 'This service request was not found or is not assigned to your shop.')
     } catch (loadError: unknown) {
-      if (!background) setError(loadError instanceof Error ? loadError.message : 'Unable to load this arrangement case.')
+      if (!background) setError(loadError instanceof Error ? loadError.message : 'Unable to load this service request.')
     } finally {
       setLoading(false)
     }
@@ -613,15 +616,15 @@ export default function SellerServiceRequestPage() {
           {loading ? (
             <>
               <span className="sr-spinner" aria-hidden="true" />
-              <h1>Loading arrangement case</h1>
+              <h1>Loading service request</h1>
               <p>Getting the latest request and payment information.</p>
             </>
           ) : (
             <>
               <span className="sr-state-icon" aria-hidden="true">!</span>
-              <h1>Arrangement case unavailable</h1>
+              <h1>Service request unavailable</h1>
               <p>{error || 'This service request could not be found.'}</p>
-              <Link to="/seller?tab=orders" className="sr-button sr-button-primary">View arrangement cases</Link>
+              <Link to="/seller?tab=orders" className="sr-button sr-button-primary">View service requests</Link>
             </>
           )}
         </main>
@@ -635,13 +638,13 @@ export default function SellerServiceRequestPage() {
   const isDownpayment = String(request.paymentOption || '').toLowerCase() === 'downpayment'
   const baseMeta = STATUS_META[normalizedStatus] || {
     label: titleCase(normalizedStatus || 'pending'),
-    detail: 'Review the latest information for this case.',
+    detail: 'Review the latest information for this service request.',
     tone: 'neutral',
   }
-  const meta = normalizedStatus === 'payment_verified'
+  const meta = isDownpayment && ['paid_waiting_for_split', 'payment_verified'].includes(normalizedStatus)
     ? {
         ...baseMeta,
-        label: isDownpayment ? 'Downpayment Confirmed' : 'Payment Confirmed',
+        label: 'Downpayment Confirmed',
       }
     : normalizedStatus === 'payment_submitted' && isDownpayment
       ? {
@@ -698,7 +701,7 @@ export default function SellerServiceRequestPage() {
           <div>
             <span className="sr-document-kicker">LifeCycle Funeral Services</span>
             <h1>Service Request Record</h1>
-            <p>Arrangement case #{request.id.slice(0, 8).toUpperCase()} · Filed {formatTimestamp(request.createdAt)}</p>
+            <p>Service request #{request.id.slice(0, 8).toUpperCase()} · Filed {formatTimestamp(request.createdAt)}</p>
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
             <div className={`sr-status sr-status-${meta.tone}`} role="status">

@@ -29,6 +29,7 @@ import {
   validateServiceSchedule,
 } from "@/utils/serviceRequestSchedule";
 import { CommonActions } from "@react-navigation/native";
+import { useConfirmation } from '@/providers/ConfirmationProvider';
 type CheckoutSuccessState = {
   requestId: string;
   shopName: string;
@@ -52,6 +53,7 @@ const computeAgeFromDates = (dob: Date | null, dop: Date | null) => {
 };
 
 export default function FuneralCheckoutScreen({ navigation, route }: any) {
+  const showConfirmation = useConfirmation();
   const cartItem = (route?.params?.cartItem || null) as FuneralCartItem | null;
 
   const [memorialPhotoUrl, setMemorialPhotoUrl] = useState<string | null>(null);
@@ -359,7 +361,7 @@ export default function FuneralCheckoutScreen({ navigation, route }: any) {
   ]);
 
   const confirmSubmitRequest = useCallback(() => {
-    Alert.alert(
+    showConfirmation(
       "Confirm Request",
       "Are you sure you want to send this service request?",
       [
@@ -373,7 +375,7 @@ export default function FuneralCheckoutScreen({ navigation, route }: any) {
         },
       ]
     );
-  }, [submitRequest]);
+  }, [showConfirmation, submitRequest]);
 
   if (!cartItem) {
     return (

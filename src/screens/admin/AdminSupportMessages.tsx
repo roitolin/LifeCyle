@@ -15,6 +15,7 @@ import { markChatMessagesSeen } from "../../utils/chatHelpers";
 import { saveConversationPreference } from "../../utils/conversationPreferences";
 import { useResponsive } from "../../utils/responsive";
 import { getDefaultProfileImage } from "../../utils/defaultProfileImage";
+import { useConfirmation } from '@/providers/ConfirmationProvider';
 
 type Conversation = {
   id: string;
@@ -38,6 +39,7 @@ type UserInfoMap = Record<
 type UnreadCounts = Record<string, number>;
 
 export default function AdminSupportMessages({ navigation }: any) {
+  const showConfirmation = useConfirmation();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -245,7 +247,7 @@ export default function AdminSupportMessages({ navigation }: any) {
   const removeConversation = async (conversationId: string) => {
     if (!currentUserId) return;
 
-    Alert.alert("Remove conversation", "Remove this conversation from your support list? New messages will make it visible again.", [
+    showConfirmation("Remove conversation", "Remove this conversation from your support list? New messages will make it visible again.", [
       { text: "Cancel", style: "cancel" },
       {
         text: "Remove",

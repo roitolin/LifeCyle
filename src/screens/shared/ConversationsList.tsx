@@ -26,6 +26,7 @@ import {
   type ConversationPreference,
 } from "../../utils/conversationPreferences";
 import { useFocusEffect } from "@react-navigation/native";
+import { useConfirmation } from '@/providers/ConfirmationProvider';
 
 let nextChatListChannelId = 0;
 
@@ -143,6 +144,7 @@ function ConversationActionRow({
 }
 
 export default function ConversationsList({ navigation, route }: any) {
+  const showConfirmation = useConfirmation();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [isShopAccount, setIsShopAccount] = useState(false);
   const [inboxMode, setInboxMode] = useState<"personal" | "shop">(
@@ -218,7 +220,7 @@ export default function ConversationsList({ navigation, route }: any) {
 
   useLayoutEffect(() => {
     navigation.setOptions({
-      title: isShopAccount && inboxMode === "shop" ? "Shop inbox" : "Chats",
+      title: "Messages",
       headerBackVisible: false,
       headerLeft: () => (
         <AppHeaderBackButton onPress={() => navigation.goBack()} accessibilityLabel="Back" />
@@ -226,7 +228,7 @@ export default function ConversationsList({ navigation, route }: any) {
       headerStyle: { backgroundColor: "#ffffff" },
       headerTintColor: "#26332e",
     });
-  }, [inboxMode, isShopAccount, navigation]);
+  }, [navigation]);
 
   useEffect(() => {
     let active = true;
@@ -578,7 +580,7 @@ export default function ConversationsList({ navigation, route }: any) {
 
   const removeConversation = async (conversationId: string) => {
     if (!userId) return;
-    Alert.alert("Delete conversation", "Delete this conversation from your chat list? New messages will make it visible again.", [
+    showConfirmation("Delete conversation", "Delete this conversation from your chat list? New messages will make it visible again.", [
       { text: "Cancel", style: "cancel" },
       {
         text: "Delete",

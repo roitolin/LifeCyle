@@ -70,7 +70,7 @@ export default function HeaderAccountMenu({ profile, fallbackName, task = false,
         className={task ? 'account-task-menu-links' : 'sp-user-dropdown'}
       >
         <Link to="/user/profile" onClick={close}>My account</Link>
-        <Link to="/user/requests" onClick={close}>Service requests</Link>
+        <Link to="/user/requests" onClick={close}>My Service Requests</Link>
         {showNotifications && pathname !== '/user/notifications' && (
           <Link to="/user/notifications" onClick={close}>Notifications</Link>
         )}

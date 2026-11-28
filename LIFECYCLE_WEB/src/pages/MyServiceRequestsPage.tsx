@@ -186,13 +186,16 @@ function statusMeta(status?: string | null, paymentOption?: string | null): { la
     case 'pending_shop_acceptance':
       return { label: 'Waiting for Shop', tone: 'pending' }
     case 'accepted_by_shop':
-      return { label: 'Accepted', tone: 'pending' }
+      return { label: 'Accepted by Shop', tone: 'pending' }
     case 'awaiting_payment':
       return { label: 'Awaiting Payment', tone: 'pending' }
     case 'payment_submitted':
-      return { label: isDownpayment ? 'Downpayment Submitted' : 'Payment Submitted', tone: 'submitted' }
+      return { label: isDownpayment ? 'Downpayment Under Review' : 'Payment Under Review', tone: 'submitted' }
+    case 'paid_waiting_for_split':
     case 'payment_verified':
       return { label: isDownpayment ? 'Downpayment Confirmed' : 'Payment Confirmed', tone: 'verified' }
+    case 'commission_failed':
+      return { label: 'Payout Review', tone: 'rejected' }
     case 'awaiting_customer_confirmation':
       return { label: 'Awaiting Your Confirmation', tone: 'pending' }
     case 'completed':
@@ -239,6 +242,7 @@ function statusDetail(status?: string | null, paymentOption?: string | null): {
         message: 'Your payment details are under review by the shop.',
         icon: 'clock',
       }
+    case 'paid_waiting_for_split':
     case 'payment_verified':
       return {
         label: isDownpayment ? 'Downpayment Confirmed' : 'Payment Confirmed',
@@ -248,6 +252,14 @@ function statusDetail(status?: string | null, paymentOption?: string | null): {
           ? 'Your downpayment is confirmed. The shop is preparing your service.'
           : 'Your payment is confirmed. The shop is preparing your casket.',
         icon: 'check',
+      }
+    case 'commission_failed':
+      return {
+        label: 'Payout Review',
+        background: '#fde8e8',
+        text: '#991b1b',
+        message: 'Your payment was received. The shop payout is under review.',
+        icon: 'alert',
       }
     case 'awaiting_customer_confirmation':
       return {
@@ -681,7 +693,7 @@ export default function MyServiceRequestsPage({ detailRequestId = '', showPaymen
 
   return (
     <div className={`requests-shop-page${detailRequestId ? ' requests-shop-page-detail' : ''}`}>
-      <AccountTaskHeader title={detailRequestId ? 'Request details' : 'My service requests'} profile={profile} />
+      <AccountTaskHeader title={detailRequestId ? 'Request Details' : 'My Service Requests'} profile={profile} />
 
       {!detailRequestId ? <main className="requests-main">
         <div className="page-back-row"><PageBackButton fallbackTo="/user/profile" /></div>

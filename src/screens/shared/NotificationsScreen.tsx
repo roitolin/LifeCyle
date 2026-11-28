@@ -33,6 +33,7 @@ import {
   subscribeNotificationPreferences,
   type NotificationPreferences,
 } from "../../utils/notificationPreferences";
+import { useConfirmation, useConfirmationDialog } from '@/providers/ConfirmationProvider';
 
 type Notification = {
   id: string;
@@ -127,6 +128,8 @@ const isDateToday = (date: Date | null) => {
 };
 
 export default function NotificationsScreen({ navigation, route }: any) {
+  const showConfirmation = useConfirmation();
+  const { showConfirmation: showModalConfirmation, dialog: modalConfirmation, isOpen: isModalConfirmationOpen, closeDialog: closeModalConfirmation } = useConfirmationDialog(true);
   const [allNotifications, setAllNotifications] = useState<Notification[]>([]);
   const [preferences, setPreferences] = useState<NotificationPreferences>({
     ...DEFAULT_NOTIFICATION_PREFERENCES,
@@ -625,7 +628,7 @@ export default function NotificationsScreen({ navigation, route }: any) {
 
   const confirmDeleteSelected = () => {
     if (!selectedIds.size) return;
-    Alert.alert(
+    showConfirmation(
       "Delete selected notifications?",
       selectedIds.size + (selectedIds.size === 1 ? " notification will" : " notifications will") + " be permanently removed.",
       [
@@ -638,7 +641,7 @@ export default function NotificationsScreen({ navigation, route }: any) {
   const confirmDeleteRead = () => {
     const readCount = notifications.filter((item) => item.read).length;
     if (!readCount) return;
-    Alert.alert(
+    showModalConfirmation(
       "Delete all read notifications?",
       readCount + (readCount === 1 ? " read notification will" : " read notifications will") + " be permanently removed.",
       [
@@ -859,7 +862,7 @@ export default function NotificationsScreen({ navigation, route }: any) {
         </View>
       ) : null}
 
-      <Modal visible={manageVisible} transparent animationType="fade" onRequestClose={() => setManageVisible(false)}>
+      <Modal visible={manageVisible} transparent animationType="fade" onRequestClose={isModalConfirmationOpen ? closeModalConfirmation : () => setManageVisible(false)}>
         <TouchableOpacity style={styles.manageOverlay} activeOpacity={1} onPress={() => setManageVisible(false)}>
           <TouchableOpacity style={[styles.manageSheet, { paddingBottom: Math.max(insets.bottom, 24) }]} activeOpacity={1}>
             <View style={styles.manageHeader}>
@@ -931,6 +934,7 @@ export default function NotificationsScreen({ navigation, route }: any) {
             </TouchableOpacity>
           </TouchableOpacity>
         </TouchableOpacity>
+        {modalConfirmation}
       </Modal>
     </View>
   );

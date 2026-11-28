@@ -8,6 +8,9 @@ import { KeyboardAwareScrollView } from '@/components';
 import { forgetRememberedAccount } from '@/services/deviceAccounts';
 import { auth } from '@/services/supabaseAuth';
 import { supabase } from '@/services/supabaseClient';
+import { useConfirmationDialog } from '@/providers/ConfirmationProvider';
+import { confirmationStyles } from '@/hooks/useAppDialog';
+import { colors } from '@/theme';
 
 const escapeHtml = (value: string) => value
   .replace(/&/g, '&amp;')
@@ -26,6 +29,7 @@ const readFunctionError = async (error: any, fallback: string) => {
 };
 
 export default function PrivacyDataScreen() {
+  const { showConfirmation: showModalConfirmation, dialog: modalConfirmation, isOpen: isModalConfirmationOpen, closeDialog: closeModalConfirmation } = useConfirmationDialog(true);
   const [exporting, setExporting] = useState(false);
   const [deletionModalVisible, setDeletionModalVisible] = useState(false);
   const [deletionConfirmation, setDeletionConfirmation] = useState('');
@@ -160,7 +164,7 @@ export default function PrivacyDataScreen() {
       return;
     }
 
-    Alert.alert(
+    showModalConfirmation(
       'Permanently delete your account?',
       'This cannot be undone. Your account and eligible account data will be permanently deleted without admin approval.',
       [
@@ -229,15 +233,13 @@ export default function PrivacyDataScreen() {
         </View>
       </KeyboardAwareScrollView>
 
-      <Modal visible={deletionModalVisible} transparent animationType='fade' onRequestClose={() => setDeletionModalVisible(false)}>
+      <Modal visible={deletionModalVisible} transparent animationType='fade' onRequestClose={isModalConfirmationOpen ? closeModalConfirmation : () => setDeletionModalVisible(false)}>
         <View style={styles.modalOverlay}>
           <KeyboardAwareScrollView contentContainerStyle={styles.modalScrollContent}>
-            <View style={styles.modalCard}>
-              <View style={styles.modalIcon}>
-                <Ionicons name='warning-outline' size={27} color='#a52b2b' />
-              </View>
-              <Text style={styles.modalTitle}>Delete your account</Text>
-              <Text style={styles.modalText}>
+            <View style={[confirmationStyles.card, styles.modalCard]}>
+              <Text style={confirmationStyles.title}>Delete your account</Text>
+              <View style={[confirmationStyles.divider, styles.modalDivider]} />
+              <Text style={confirmationStyles.message}>
                 No admin approval is required. This action is permanent. Active services or pending shop payments must be resolved first.
               </Text>
               <Text style={styles.modalLabel}>Type DELETE to continue *</Text>
@@ -250,20 +252,23 @@ export default function PrivacyDataScreen() {
                 autoCapitalize='characters'
                 maxLength={10}
               />
-              <TouchableOpacity
-                style={[styles.submitDeleteButton, deletionConfirmation.trim() !== 'DELETE' && styles.disabledDeleteButton]}
-                onPress={confirmDeletion}
-                disabled={deletionSaving || deletionConfirmation.trim() !== 'DELETE'}
-              >
-                {deletionSaving ? <ActivityIndicator size='small' color='#ffffff' /> : null}
-                <Text style={styles.submitDeleteText}>{deletionSaving ? 'Deleting...' : 'Continue'}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.modalCancelButton} onPress={() => setDeletionModalVisible(false)} disabled={deletionSaving}>
-                <Text style={styles.modalCancelText}>Keep My Account</Text>
-              </TouchableOpacity>
+              <View style={styles.modalActions}>
+                <TouchableOpacity style={styles.modalCancelButton} onPress={() => setDeletionModalVisible(false)} disabled={deletionSaving}>
+                  <Text style={styles.modalCancelText}>Keep My Account</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.submitDeleteButton, (deletionSaving || deletionConfirmation.trim() !== 'DELETE') && styles.disabledDeleteButton]}
+                  onPress={confirmDeletion}
+                  disabled={deletionSaving || deletionConfirmation.trim() !== 'DELETE'}
+                >
+                  {deletionSaving ? <ActivityIndicator size='small' color='#ffffff' /> : null}
+                  <Text style={styles.submitDeleteText}>{deletionSaving ? 'Deleting...' : 'Continue'}</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           </KeyboardAwareScrollView>
         </View>
+        {modalConfirmation}
       </Modal>
     </SafeAreaView>
   );
@@ -321,16 +326,15 @@ const styles = StyleSheet.create({
   notice: { flexDirection: 'row', alignItems: 'center', gap: 9, marginTop: 14, padding: 13, borderRadius: 14, backgroundColor: '#e5efe5' },
   noticeText: { flex: 1, color: '#41514d', fontSize: 11, lineHeight: 17 },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(16, 19, 18, 0.65)', justifyContent: 'center' },
-  modalScrollContent: { flexGrow: 1, justifyContent: 'center', padding: 20 },
-  modalCard: { width: '100%', maxWidth: 520, alignSelf: 'center', borderRadius: 22, backgroundColor: '#ffffff', padding: 20 },
-  modalIcon: { width: 48, height: 48, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff0f0' },
-  modalTitle: { color: '#22312d', fontSize: 20, fontWeight: '900', marginTop: 14 },
-  modalText: { color: '#62706b', fontSize: 12, lineHeight: 19, marginTop: 7 },
+  modalScrollContent: { flexGrow: 1, justifyContent: 'center', paddingVertical: 20 },
+  modalCard: { padding: 20 },
+  modalDivider: { marginHorizontal: 0, marginBottom: 18 },
   modalLabel: { color: '#41514d', fontSize: 12, fontWeight: '800', marginTop: 15, marginBottom: 6 },
-  modalInput: { minHeight: 46, borderWidth: 1, borderColor: '#d9d6cd', borderRadius: 13, backgroundColor: '#fbfaf7', paddingHorizontal: 13, color: '#22312d' },
-  submitDeleteButton: { minHeight: 48, borderRadius: 14, backgroundColor: '#a52b2b', flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', marginTop: 18 },
+  modalInput: { minHeight: 46, borderWidth: 1, borderColor: '#d9d6cd', borderRadius: 8, backgroundColor: '#fbfaf7', paddingHorizontal: 13, color: '#22312d' },
+  modalActions: { gap: 10, marginTop: 20 },
+  submitDeleteButton: { minHeight: 40, borderRadius: 8, backgroundColor: '#b91c1c', flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
   disabledDeleteButton: { opacity: 0.5 },
-  submitDeleteText: { color: '#ffffff', fontSize: 13, fontWeight: '900' },
-  modalCancelButton: { minHeight: 46, borderRadius: 14, backgroundColor: '#eef1ec', alignItems: 'center', justifyContent: 'center', marginTop: 10 },
-  modalCancelText: { color: '#41514d', fontSize: 13, fontWeight: '900' },
+  submitDeleteText: { color: '#ffffff', fontSize: 14, fontWeight: '700' },
+  modalCancelButton: { minHeight: 40, borderRadius: 8, borderWidth: 1, borderColor: '#b8c7c1', alignItems: 'center', justifyContent: 'center' },
+  modalCancelText: { color: colors.primary, fontSize: 14, fontWeight: '700' },
 });

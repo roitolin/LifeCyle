@@ -36,8 +36,9 @@ import {
   type BalanceReceiver,
   type BalanceRequest,
 } from '@/services/remainingBalancePayments';
+import { useConfirmation, type ShowConfirmation } from '@/providers/ConfirmationProvider';
 
-type Props = { request: BalanceRequest; isShop?: boolean };
+type Props = { request: BalanceRequest; isShop?: boolean; showConfirmation?: ShowConfirmation };
 
 const SUBMITTED_METHOD_LABELS: Record<string, string> = {
   cash: 'Cash',
@@ -58,7 +59,9 @@ export default function RemainingBalancePaymentCard(props: Props) {
   return canPayRemainingBalance(props.request) ? <BalancePanel key={props.request.id} {...props} /> : null;
 }
 
-function BalancePanel({ request, isShop = false }: Props) {
+function BalancePanel({ request, isShop = false, showConfirmation: showLocalConfirmation }: Props) {
+  const showScreenConfirmation = useConfirmation();
+  const showConfirmation = showLocalConfirmation ?? showScreenConfirmation;
   const insets = useSafeAreaInsets();
   const [payments, setPayments] = useState<BalancePayment[]>([]);
   const [receivers, setReceivers] = useState<BalanceReceiver[]>([]);
@@ -469,7 +472,7 @@ function BalancePanel({ request, isShop = false }: Props) {
                 disabled={busy}
                 style={[styles.primaryButton, busy && styles.disabled]}
                 accessibilityRole="button"
-                onPress={() => Alert.alert(
+                onPress={() => showConfirmation(
                   current.method === 'cash' ? 'Approve cash payment?' : 'Confirm payment?',
                   `Confirm receiving ${formatPhilippinePeso(Number(current.amount))}${current.method === 'cash' ? ' in cash' : ''}?`,
                   [
@@ -528,7 +531,7 @@ function BalancePanel({ request, isShop = false }: Props) {
             disabled={busy}
             style={[styles.primaryButton, busy && styles.disabled]}
             accessibilityRole="button"
-            onPress={() => Alert.alert(
+            onPress={() => showConfirmation(
               'Approve cash payment?',
               `Mark ${formatPhilippinePeso(remainingBalanceAmount)} as paid in cash?`,
               [
@@ -552,7 +555,7 @@ function BalancePanel({ request, isShop = false }: Props) {
               disabled={paymentActionBusy}
               style={[styles.secondaryButton, styles.methodButton, paymentActionBusy && styles.disabled]}
               accessibilityRole="button"
-              onPress={() => Alert.alert(
+              onPress={() => showConfirmation(
                 'Pay in cash?',
                 `Pay ${formatPhilippinePeso(remainingBalanceAmount)} in cash at the shop.`,
                 [

@@ -184,7 +184,7 @@ export default function FuneralShopCustomersScreen({ navigation }: any) {
                 <Ionicons name={isOpen ? 'chevron-up' : 'chevron-down'} size={18} color='#77827d' />
               </TouchableOpacity>
               <View style={styles.metrics}>
-                <View><Text style={styles.metricValue}>{customer.requests.length}</Text><Text style={styles.metricLabel}>Cases</Text></View>
+                <View><Text style={styles.metricValue}>{customer.requests.length}</Text><Text style={styles.metricLabel}>Requests</Text></View>
                 <View><Text style={styles.metricValue}>{customer.active}</Text><Text style={styles.metricLabel}>Active</Text></View>
                 <View style={styles.value}><Text style={styles.metricValue}>{formatPhilippinePeso(customer.value)}</Text><Text style={styles.metricLabel}>Confirmed value</Text></View>
               </View>
@@ -206,7 +206,7 @@ export default function FuneralShopCustomersScreen({ navigation }: any) {
                 <Text style={styles.historyTitle}>Arrangement history</Text>
                 {customer.requests.map((request) => (
                   <TouchableOpacity key={request.id} style={styles.historyRow} onPress={() => navigation.navigate('ServiceRequestDetails', { request })}>
-                    <View style={styles.grow}><Text style={styles.historyName} numberOfLines={1}>{request.deceasedFullName || request.productName || 'Arrangement case'}</Text><Text style={styles.meta}>{request.productName || 'Custom service'} · {dateLabel(request.createdAt || null)}</Text></View>
+                    <View style={styles.grow}><Text style={styles.historyName} numberOfLines={1}>{request.deceasedFullName || request.productName || 'Service request'}</Text><Text style={styles.meta}>{request.productName || 'Custom service'} · {dateLabel(request.createdAt || null)}</Text></View>
                     <Text style={styles.status}>{statusLabel(request.status)}</Text><Ionicons name='chevron-forward' size={16} color='#8a948f' />
                   </TouchableOpacity>
                 ))}

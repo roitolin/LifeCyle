@@ -12,6 +12,7 @@ import { syncServiceXenditCheckout } from "@/services/serviceXendit";
 import { requestCustomShopWithdrawal } from "@/services/shopPayout";
 import { formatPhilippinePeso } from "@/utils/funeralCatalog";
 import { colors, radii, spacing } from "@/theme";
+import { useConfirmation } from '@/providers/ConfirmationProvider';
 
 type IoniconName = ComponentProps<typeof Ionicons>["name"];
 type PaymentFilter = "all" | "review" | "verified";
@@ -195,6 +196,7 @@ function formatDateGroupHeader(value?: string | null) {
 }
 
 export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
+  const showConfirmation = useConfirmation();
   const withdrawalsOnly = route?.params?.section === "withdrawals";
   const [withdrawalScreenMode, setWithdrawalScreenMode] = useState<WithdrawalScreenMode>("overview");
   const [selectedDetailRowId, setSelectedDetailRowId] = useState<string | null>(null);
@@ -495,7 +497,7 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
   const openWithdrawAmountScreen = useCallback(() => {
     if (!selectedBankAccount) {
       const hasUnverifiedBank = bankPayoutAccounts.length > 0;
-      Alert.alert(
+      showConfirmation(
         hasUnverifiedBank ? "Bank account pending review" : "Bank account required",
         hasUnverifiedBank
           ? "Your saved bank account is currently pending admin verification or disabled. Manage your bank accounts to review its status."
@@ -509,7 +511,7 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
     }
     setWithdrawalAmountDraft("");
     setWithdrawalScreenMode("withdraw");
-  }, [bankPayoutAccounts.length, openBankPayoutScreen, selectedBankAccount]);
+  }, [showConfirmation, bankPayoutAccounts.length, openBankPayoutScreen, selectedBankAccount]);
 
   const confirmCustomWithdrawal = useCallback(() => {
     if (withdrawing) return;
@@ -533,7 +535,7 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
       return;
     }
 
-    Alert.alert(
+    showConfirmation(
       "Confirm withdrawal",
       `Withdraw ₱${formatBalanceNumber(typedWithdrawalAmount)} to ${BANK_PAYOUT_LABELS[selectedBankAccount.channelCode] || "your bank"} (${maskBankAccount(selectedBankAccount.accountNumber)})?`,
       [
@@ -561,6 +563,7 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
       ]
     );
   }, [
+    showConfirmation,
     loadPayments,
     openBankPayoutScreen,
     selectedBankAccount,

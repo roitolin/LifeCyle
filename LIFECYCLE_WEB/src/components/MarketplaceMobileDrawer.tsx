@@ -92,7 +92,7 @@ export default function MarketplaceMobileDrawer({
           <button type='button' onClick={onOpenMessages}><DrawerIcon name='messages' />Messages</button>
           <div className='sp-mobile-menu-announcement'><AnnouncementDropdown menuItem /></div>
           {isLoggedIn && <Link to="/user/notifications" onClick={onClose}><DrawerIcon name="notifications" />Notifications</Link>}
-          <Link to={serviceRequestsPath} onClick={onClose}><DrawerIcon name='requests' />My service request</Link>
+          <Link to={serviceRequestsPath} onClick={onClose}><DrawerIcon name='requests' />My Service Requests</Link>
           <Link to={helpPath} onClick={onClose}><DrawerIcon name='help' />Help Centre</Link>
         </nav>
       </aside>

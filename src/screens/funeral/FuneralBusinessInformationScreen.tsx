@@ -9,6 +9,7 @@ import { KeyboardAwareScrollView } from "@/components";
 import { supabase } from "@/services/supabaseClient";
 import { auth, uploadCertificate } from "@/services";
 import { sanitizePlainText } from "@/utils/inputSecurity";
+import { useConfirmation } from '@/providers/ConfirmationProvider';
 
 const VAT_OPTIONS = ["VAT Registered", "Non Registered"];
 const isPermissionDeniedError = (error: any) =>
@@ -29,6 +30,7 @@ const FIELD_LIMITS = {
 } as const;
 
 export default function FuneralBusinessInformationScreen({ navigation, route }: any) {
+  const showConfirmation = useConfirmation();
   const draft = route.params?.draft || {};
   const [individualRegisteredName, setIndividualRegisteredName] = useState(draft.individualRegisteredName || "");
   const [businessName, setBusinessName] = useState(draft.businessName || draft.shopName || "");
@@ -145,7 +147,7 @@ export default function FuneralBusinessInformationScreen({ navigation, route }: 
       return;
     }
 
-    Alert.alert("Submit registration?", "Are you sure you want to submit your funeral shop registration?", [
+    showConfirmation("Submit registration?", "Are you sure you want to submit your funeral shop registration?", [
       {
         text: "Cancel",
         style: "cancel",

@@ -19,7 +19,7 @@ const STATUS_META: Record<string, StatusMeta> = {
   payment_submitted: { label: 'Payment submitted', detail: 'A payment receipt has been submitted for shop review.', tone: 'warning' },
   payment_verified: { label: 'In service', detail: 'Payment is verified and the arrangement is in progress.', tone: 'success' },
   awaiting_customer_confirmation: { label: 'Family confirmation', detail: 'Completion proof was sent to the family for confirmation.', tone: 'info' },
-  completed: { label: 'Completed', detail: 'This arrangement case has been completed.', tone: 'success' },
+  completed: { label: 'Completed', detail: 'This service request has been completed.', tone: 'success' },
   declined_by_shop: { label: 'Declined', detail: 'The funeral shop declined this request.', tone: 'danger' },
   cancelled: { label: 'Cancelled', detail: 'This arrangement request was cancelled.', tone: 'danger' },
   cancelled_by_requester: { label: 'Cancelled', detail: 'The family cancelled this request.', tone: 'danger' },
@@ -180,7 +180,7 @@ function AdminServiceRequestDetail({ request, onClose }: Props) {
         >
           <header className="admin-order-detail-toolbar">
             <PageBackButton onClick={onClose} label="Back to all service requests" />
-            <span>Arrangement case #{request.id.slice(0, 8).toUpperCase()}</span>
+            <span>Service request #{request.id.slice(0, 8).toUpperCase()}</span>
           </header>
 
           <main className="sr-main">
@@ -188,7 +188,7 @@ function AdminServiceRequestDetail({ request, onClose }: Props) {
               <div>
                 <span className="sr-document-kicker">LifeCycle Funeral Services</span>
                 <h1 id="admin-service-request-title">Service Request Record</h1>
-                <p>Arrangement case #{request.id.slice(0, 8).toUpperCase()} · Filed {formatTimestamp(request.createdAt)}</p>
+                <p>Service request #{request.id.slice(0, 8).toUpperCase()} · Filed {formatTimestamp(request.createdAt)}</p>
               </div>
               <div className={`sr-status sr-status-${meta.tone}`} role="status">
                 <span aria-hidden="true" />
@@ -335,7 +335,7 @@ function AdminServiceRequestDetail({ request, onClose }: Props) {
                   <p className="sr-action-help">{meta.detail}</p>
                   <div className="sr-inline-alert">
                     <strong>Administrator view</strong>
-                    <p>This record mirrors the request details available in the Shop Centre.</p>
+                    <p>This record mirrors the request details available in the Shop Center.</p>
                   </div>
                 </section>
 

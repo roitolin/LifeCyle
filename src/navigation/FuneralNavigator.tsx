@@ -248,7 +248,7 @@ export default function FuneralNavigator() {
       <Stack.Screen name="ProductView" component={FuneralProductViewScreen} />
       <Stack.Screen name="ShopProducts" component={FuneralShopProductsScreen} />
       <Stack.Screen name="ShopChat" component={ChatScreen} options={{ headerShown: true, title: "Shop Chat" }} />
-      <Stack.Screen name="Conversations" component={ConversationsList} options={{ headerShown: true, title: "Chats" }} />
+      <Stack.Screen name="Conversations" component={ConversationsList} options={{ headerShown: true, title: "Messages" }} />
       <Stack.Screen name="Chat" component={ChatScreen} options={{ headerShown: true, title: "Chat" }} />
       <Stack.Screen name="Notifications" component={NotificationsScreen} options={{ headerShown: true, title: "Notifications" }} />
       <Stack.Screen name="NotificationServiceRequestDetails" component={FuneralServiceRequestDetailsScreen} options={{ headerShown: false }} />

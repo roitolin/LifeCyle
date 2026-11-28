@@ -22,6 +22,7 @@ import {
   updateFuneralCartQuantity,
 } from "@/utils/funeralCart";
 import { supabase } from "@/services";
+import { useConfirmation } from '@/providers/ConfirmationProvider';
 
 type ShopGroup = {
   shopId: string;
@@ -80,6 +81,7 @@ function ShopAvatar({ uri }: { uri?: string | null }) {
 }
 
 export default function FuneralCartScreen({ navigation }: any) {
+  const showConfirmation = useConfirmation();
   const insets = useSafeAreaInsets();
   const [items, setItems] = useState<FuneralCartItem[]>([]);
   const [refreshing, setRefreshing] = useState(false);
@@ -252,7 +254,7 @@ export default function FuneralCartScreen({ navigation }: any) {
       const next = await updateFuneralCartQuantity(item.cartId, currentQty - 1);
       setItems(next);
     } else {
-      Alert.alert(
+      showConfirmation(
         "Remove Item",
         `Remove "${item.name}" from your cart?`,
         [
@@ -288,7 +290,7 @@ export default function FuneralCartScreen({ navigation }: any) {
       return;
     }
     const count = selectedIds.size;
-    Alert.alert(
+    showConfirmation(
       "Remove Items",
       `Remove ${count} selected item${count > 1 ? "s" : ""} from your cart?`,
       [
@@ -325,7 +327,7 @@ export default function FuneralCartScreen({ navigation }: any) {
     }
 
     // Funeral service requests are 1:1 since each service requires individual deceased details and schedule.
-    Alert.alert(
+    showConfirmation(
       "Multiple Services Selected",
       `You selected ${selectedList.length} services. Funeral service requests require individual deceased details.\n\nProceed to checkout with "${selectedList[0].name}" first?`,
       [

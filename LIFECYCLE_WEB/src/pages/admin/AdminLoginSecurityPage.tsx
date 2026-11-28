@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
+import { useConfirmDialog } from '@/hooks/useConfirmDialog'
 import { supabase } from '@/lib/supabase'
 import { getWebAdminDeviceInfo, logWebAdminActivity, recordWebAdminLoginActivity, type WebAdminDeviceInfo } from '@/utils/adminActivity'
 import './AdminActivityPages.css'
@@ -39,6 +40,7 @@ function dateParts(value?: string) {
 }
 
 function AdminLoginSecurityPage() {
+  const { openConfirm, confirmDialog } = useConfirmDialog()
   const [user, setUser] = useState<User | null>(null)
   const [role, setRole] = useState<AdminRole>('user')
   const [device, setDevice] = useState<WebAdminDeviceInfo | null>(null)
@@ -79,7 +81,6 @@ function AdminLoginSecurityPage() {
   }), [items])
 
   const signOutOthers = async () => {
-    if (!window.confirm('Sign out every other device? This browser will remain signed in.')) return
     setSecuring(true)
     setNotice('')
     try {
@@ -96,6 +97,17 @@ function AdminLoginSecurityPage() {
     } finally {
       setSecuring(false)
     }
+  }
+
+  const confirmSignOutOthers = () => {
+    openConfirm({
+      title: 'Sign out every other device?',
+      message: 'This browser will remain signed in.',
+      confirmLabel: 'Sign Out Others',
+      pendingLabel: 'Signing out...',
+      tone: 'danger',
+      onConfirm: signOutOthers,
+    })
   }
 
   return (
@@ -135,7 +147,7 @@ function AdminLoginSecurityPage() {
           <span className='admin-section-label'>SECURITY ACTION</span>
           <h3>Unrecognized access?</h3>
           <p>Revoke all other active sessions while keeping this browser signed in.</p>
-          <button type='button' onClick={() => void signOutOthers()} disabled={securing}>{securing ? 'Securing account...' : 'Sign out other devices'}</button>
+          <button type='button' onClick={confirmSignOutOthers} disabled={securing}>{securing ? 'Securing account...' : 'Sign out other devices'}</button>
           <small>You will not be signed out from this browser.</small>
         </aside>
       </div>
@@ -168,6 +180,7 @@ function AdminLoginSecurityPage() {
           </table>
         </div>
       ) : null}
+      {confirmDialog}
     </section>
   )
 }

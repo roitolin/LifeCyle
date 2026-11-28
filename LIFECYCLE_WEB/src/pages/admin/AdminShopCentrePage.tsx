@@ -317,7 +317,7 @@ function AdminShopCentrePage() {
 
       setRequests((requestsRes.data || []) as ServiceRequest[])
     } catch (e: any) {
-      setError(e?.message ?? 'Unable to load shop centre data.')
+      setError(e?.message ?? 'Unable to load shop center data.')
     } finally {
       setLoading(false)
     }
@@ -404,7 +404,7 @@ function AdminShopCentrePage() {
           {loading && (
             <div className="sc-state">
               <div className="sc-spinner" />
-              <p>Loading shop centre…</p>
+              <p>Loading shop center…</p>
             </div>
           )}
 

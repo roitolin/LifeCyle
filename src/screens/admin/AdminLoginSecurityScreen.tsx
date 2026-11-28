@@ -13,6 +13,7 @@ import {
 } from '@/utils/adminLoginActivity';
 import { useResponsive } from '@/utils/responsive';
 import { formatStoredDeviceName } from '@/utils/deviceModelNames';
+import { useConfirmation } from '@/providers/ConfirmationProvider';
 
 type LoginActivityItem = {
   id: string;
@@ -38,6 +39,7 @@ const eventDetails = {
 } as const;
 
 export default function AdminLoginSecurityScreen() {
+  const showConfirmation = useConfirmation();
   const { user, role } = useAuth();
   const { isDesktop } = useResponsive();
   const [activity, setActivity] = useState<LoginActivityItem[]>([]);
@@ -71,7 +73,7 @@ export default function AdminLoginSecurityScreen() {
   }, [loadActivity]);
 
   const secureOtherSessions = () => {
-    Alert.alert(
+    showConfirmation(
       'Sign out other devices?',
       'This keeps this device signed in and revokes your other active sessions.',
       [

@@ -453,6 +453,7 @@
 .payments-receiver-panel > header h4 { margin: 4px 0 0; color: #172b46; font-size: 14px; }
 .payments-receiver-panel > header p { margin: 4px 0 0; color: #7a8798; font-size: 10px; }
 .payments-receiver-saved { display: grid; grid-template-columns: 44px minmax(180px, 1fr) auto auto; align-items: center; gap: 15px; padding: 20px; }
+.payments-receiver-saved + .payments-receiver-saved { border-top: 1px solid #e7ebf0; }
 .payments-receiver-logo { width: 42px; height: 42px; display: grid; place-items: center; color: #395879; font-size: 12px; font-weight: 800; flex: none; }
 .payments-receiver-logo img { width: 100%; height: 100%; object-fit: contain; }
 .payments-receiver-saved-copy { display: grid; gap: 3px; min-width: 0; }
@@ -489,7 +490,6 @@
 .payments-receiver-form label small { color: #8a95a4; font-size: 10px; }
 .payments-receiver-readonly { display: flex; align-items: center; justify-content: space-between; gap: 15px; min-height: 48px; padding: 0 13px; border: 1px solid #e3e8ee; border-radius: 8px; background: #f7f9fb; }
 .payments-receiver-readonly strong { color: #213b58; font-size: 11px; }
-.payments-receiver-replace { padding: 10px 12px; border-radius: 8px; background: #fffaf0; color: #805a16; font-size: 11px; }
 .payments-receiver-form footer { display: flex; justify-content: flex-end; gap: 9px; }
 @media (max-width: 700px) {
   .payments-receiver-saved { grid-template-columns: 44px minmax(0,1fr); }

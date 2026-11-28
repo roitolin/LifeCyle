@@ -16,6 +16,7 @@ import { useFocusEffect } from '@react-navigation/native';
 
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/services/supabaseClient';
+import { useConfirmation } from '@/providers/ConfirmationProvider';
 
 type DeletionStatus = 'pending' | 'in_review' | 'approved' | 'rejected' | 'cancelled' | 'completed';
 
@@ -40,6 +41,7 @@ const statusMeta = (status: DeletionStatus) => {
 };
 
 export default function AdminDeletionRequestsScreen() {
+  const showConfirmation = useConfirmation();
   const { role } = useAuth();
   const [requests, setRequests] = useState<DeletionRequest[]>([]);
   const [loading, setLoading] = useState(true);
@@ -103,7 +105,7 @@ export default function AdminDeletionRequestsScreen() {
 
   const permanentlyDelete = useCallback((request: DeletionRequest) => {
     if (!isRootAdmin || updatingId) return;
-    Alert.alert(
+    showConfirmation(
       'Permanently Delete Account',
       `Delete ${request.email_snapshot}? This cannot be undone. The server will refuse while active services or pending shop payments remain.`,
       [
@@ -130,7 +132,7 @@ export default function AdminDeletionRequestsScreen() {
         },
       ]
     );
-  }, [isRootAdmin, loadRequests, updatingId]);
+  }, [showConfirmation, isRootAdmin, loadRequests, updatingId]);
 
   if (!isRootAdmin) {
     return (

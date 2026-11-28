@@ -26,6 +26,7 @@ import { AppBackButton, KeyboardAwareScrollView } from "@/components";
 import AnimatedRemoteImage from "@/components/AnimatedRemoteImage";
 import { supabase } from "@/services/supabaseClient";
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import * as ImagePicker from "@/utils/permissionImagePicker";
 import { auth, uploadShopImage } from "@/services";
 import { formatPhilippinePeso } from "@/utils/funeralCatalog";
@@ -35,6 +36,7 @@ import {
   type SalesOverview,
 } from "@/utils/salesAnalytics";
 import { hapticSuccess } from "@/utils/haptics";
+import { useConfirmation, useConfirmationDialog } from '@/providers/ConfirmationProvider';
 
 type ShopStatus = "none" | "pending" | "verified" | "live" | "offline" | "rejected";
 
@@ -203,6 +205,7 @@ function AnalyticsAreaChart({
   accessibilityTitle,
   formatValue = (value) => String(Math.round(value)),
 }: AnalyticsAreaChartProps) {
+  const reducedMotion = useReducedMotion();
   const chartData = useMemo<lineDataItem[]>(
     () => data.map((item) => ({ label: item.label, value: item.value })),
     [data]
@@ -236,8 +239,8 @@ function AnalyticsAreaChart({
         areaChart
         curved
         curvature={0.2}
-        isAnimated
-        animateOnDataChange
+        isAnimated={!reducedMotion}
+        animateOnDataChange={!reducedMotion}
         animationDuration={650}
         onDataChangeAnimationDuration={500}
         color={color}
@@ -300,6 +303,7 @@ function AnalyticsDonutChart({
   total: number;
   completionRate: number;
 }) {
+  const reducedMotion = useReducedMotion();
   const chartData = useMemo(
     () => data.map((item) => ({
       value: item.value,
@@ -313,7 +317,7 @@ function AnalyticsDonutChart({
     <View
       accessible
       accessibilityRole="image"
-      accessibilityLabel={`Case status. ${data.map((item) => `${item.label} ${item.value}`).join(", ")}`}
+      accessibilityLabel={`Request status. ${data.map((item) => `${item.label} ${item.value}`).join(", ")}`}
       style={styles.giftedDonutCanvas}
     >
       <PieChart
@@ -328,13 +332,13 @@ function AnalyticsDonutChart({
         focusOnPress
         toggleFocusOnPress
         extraRadius={3}
-        isAnimated
+        isAnimated={!reducedMotion}
         animationDuration={650}
         centerLabelComponent={() => (
           <View style={styles.donutCenterLabel}>
             <Text style={styles.donutCenterValue}>{completionRate}%</Text>
             <Text style={styles.donutCenterCaption}>completed</Text>
-            <Text style={styles.donutCenterDetail}>{total} cases</Text>
+            <Text style={styles.donutCenterDetail}>{total} requests</Text>
           </View>
         )}
       />
@@ -452,9 +456,18 @@ function getDaysRemaining(value?: string | null) {
 }
 
 function getRequestStatusLabel(status?: string) {
-  return String(status || "pending")
-    .replace(/_/g, " ")
-    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+  const normalized = String(status || "pending").toLowerCase();
+  switch (normalized) {
+    case "pending_shop_acceptance": return "Needs Response";
+    case "accepted_by_shop": return "Accepted";
+    case "paid_waiting_for_split":
+    case "payment_verified": return "Payment Confirmed";
+    case "commission_failed": return "Payout Review";
+    case "awaiting_customer_confirmation": return "Awaiting Family Confirmation";
+    case "declined_by_shop": return "Declined";
+    case "cancelled_by_requester": return "Cancelled";
+    default: return normalized.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+  }
 }
 
 function ProductStateBadge({ state }: { state: ProductTab }) {
@@ -540,6 +553,8 @@ function DetailRow({ icon, label, value }: { icon: IoniconName; label: string; v
 }
 
 export default function FuneralShopCenterScreen({ navigation }: any) {
+  const showConfirmation = useConfirmation();
+  const { showConfirmation: showModalConfirmation, dialog: modalConfirmation, isOpen: isModalConfirmationOpen, closeDialog: closeModalConfirmation } = useConfirmationDialog(true);
   const insets = useSafeAreaInsets();
   const { width: viewportWidth } = useWindowDimensions();
   const usesSidebarMenu = Platform.OS !== "web" || viewportWidth < 768;
@@ -971,7 +986,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
   };
 
   const clearGoal = () => {
-    Alert.alert('Clear Goal?', 'The monthly revenue target will be removed.', [
+    showModalConfirmation('Clear Goal?', 'The monthly revenue target will be removed.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Clear', style: 'destructive', onPress: async () => {
@@ -1102,7 +1117,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
     if (!user || shopStatus === "live" || savingStatus) return;
 
     if (!paymentVerified) {
-      Alert.alert(
+      showConfirmation(
         "Payment Required",
         payment?.status === "pending" && payment.paymentProvider === "xendit"
           ? "Complete your online payment before your shop can go live."
@@ -1118,7 +1133,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
     }
 
     if (subscriptionExpired) {
-      Alert.alert(
+      showConfirmation(
         "Subscription Expired",
         "Your subscription expired on " + formatSubscriptionDate(subscriptionEnd) + ". Renew online before going live again.",
         [
@@ -1137,7 +1152,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
     }
     const paidUntil = nextEnd.toISOString();
 
-    Alert.alert(
+    showConfirmation(
       "Go Live?",
       "Buyers will be able to see your shop and products until " + formatSubscriptionDate(paidUntil) + ".",
       [
@@ -1170,7 +1185,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
     const user = auth.currentUser;
     if (!user || shopStatus !== "live" || savingStatus) return;
 
-    Alert.alert(
+    showConfirmation(
       "Go Offline?",
       "Your shop and products will be hidden from buyers. Your subscription time will continue to run.",
       [
@@ -1206,7 +1221,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
     }
 
     const nextActive = !item.active;
-    Alert.alert(
+    showConfirmation(
       nextActive ? "Activate Product?" : "Pause Product?",
       nextActive
         ? item.name + " will be available to buyers while your shop is live."
@@ -1533,7 +1548,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
   };
 
   const removeProduct = (item: ShopProduct) => {
-    Alert.alert("Delete Product", `Remove ${item.name}?`, [
+    showConfirmation("Delete Product", `Remove ${item.name}?`, [
       { text: "Cancel", style: "cancel" },
       {
         text: "Delete",
@@ -1572,7 +1587,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
     },
     {
       key: "requests",
-      label: "Arrangement Cases",
+      label: "Service Requests",
       description: isVerified
         ? todoStats.requestsToReview > 0
           ? `${todoStats.requestsToReview} waiting for review`
@@ -1581,12 +1596,12 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
       icon: isVerified ? "mail-open-outline" : "lock-closed-outline",
       badge: todoStats.requestsToReview,
       urgent: todoStats.requestsToReview > 0,
-      onPress: () => openVerifiedScreen("ServiceRequestsInbox", "arrangement cases"),
+      onPress: () => openVerifiedScreen("ServiceRequestsInbox", "service requests"),
     },
     {
       key: "customers",
       label: "Customers",
-      description: isVerified ? "Family contacts and case history" : "Available after approval",
+      description: isVerified ? "Family contacts and request history" : "Available after approval",
       icon: isVerified ? "people-outline" : "lock-closed-outline",
       badge: 0,
       urgent: false,
@@ -1618,12 +1633,12 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
     },
     {
       key: "reports",
-      label: "Reports",
+      label: "Analytics",
       description: isVerified ? "Sales, cases, and inventory health" : "Available after approval",
       icon: isVerified ? "bar-chart-outline" : "lock-closed-outline",
       badge: 0,
       urgent: false,
-      onPress: () => openVerifiedScreen("ShopReports", "shop reports"),
+      onPress: () => openVerifiedScreen("ShopReports", "shop analytics"),
     },
   ];
 
@@ -1646,12 +1661,12 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
       items: [
         {
           key: "withdrawals",
-          label: "Shop Withdrawals",
+          label: "Withdrawals",
           description: "Withdraw paid service sales to a bank",
           icon: "cash-outline",
           badge: 0,
           urgent: false,
-          onPress: () => openVerifiedScreen("ShopPayments", "shop withdrawals", { section: "withdrawals" }),
+          onPress: () => openVerifiedScreen("ShopPayments", "withdrawals", { section: "withdrawals" }),
         },
         sidebarTool("payments"),
         {
@@ -1718,7 +1733,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
             </ContentSkeleton>
           </View>
           <ContentSkeleton label="Loading shop summary" style={styles.quickStatsStrip}>
-            <View style={styles.quickStatsHeader}><Text style={styles.quickStatsTitle}>Shop snapshot</Text></View>
+            <View style={styles.quickStatsHeader}><Text style={styles.quickStatsTitle}>Shop overview</Text></View>
             <MetricPlaceholders gridStyle={styles.quickStatsGrid} tileStyle={styles.quickStatCell} valueFirst />
           </ContentSkeleton>
           <ContentSkeleton label="Loading shop trends" style={styles.analyticsSection}>
@@ -1765,7 +1780,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
               </TouchableOpacity>
              </View>
 
-            <ContentReveal style={styles.centerProfilePanel}>
+            <ContentReveal style={styles.centerProfilePanel} delayMs={0}>
               <View style={styles.centerProfileAvatarWrap}>
                 {shopImageUrl ? (
                   <AnimatedRemoteImage
@@ -1826,28 +1841,22 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
 
           {/* ── QUICK STATS STRIP ── */}
           {isVerified ? (
-            <ContentReveal style={styles.quickStatsStrip}>
+            <ContentReveal style={styles.quickStatsStrip} delayMs={65}>
               <View style={styles.quickStatsHeader}>
-                <View style={styles.dashboardHeaderIcon}>
-                  <Ionicons name="speedometer-outline" size={18} color="#3e7260" />
-                </View>
-                <View style={styles.sectionHeadingBlock}>
-                  <Text style={styles.quickStatsTitle}>Shop snapshot</Text>
-                  <Text style={styles.quickStatsSubtitle}>The numbers that matter right now</Text>
-                </View>
+                <Text style={styles.quickStatsTitle} accessibilityRole="header">Shop overview</Text>
               </View>
               <View style={styles.quickStatsGrid}>
-                <View style={[styles.quickStatCell, styles.quickStatCellRightBorder, styles.quickStatCellBottomBorder]}>
-                  <Text style={styles.quickStatValue} numberOfLines={1}>
+                <View style={[styles.quickStatCell, styles.quickStatRevenueCell]}>
+                  <Text style={[styles.quickStatValue, styles.quickStatRevenue]} numberOfLines={1} adjustsFontSizeToFit>
                     {analytics ? formatCompactPeso(todayRevenue) : '\u2014'}
                   </Text>
                   <Text style={styles.quickStatLabel}>{"Today's revenue"}</Text>
                 </View>
-                <View style={[styles.quickStatCell, styles.quickStatCellBottomBorder]}>
+                <View style={styles.quickStatCell}>
                   <Text style={styles.quickStatValue}>{analytics?.activeRequests ?? '\u2014'}</Text>
-                  <Text style={styles.quickStatLabel}>Active cases</Text>
+                  <Text style={styles.quickStatLabel}>Active requests</Text>
                 </View>
-                <View style={[styles.quickStatCell, styles.quickStatCellRightBorder]}>
+                <View style={styles.quickStatCell}>
                   <Text style={[styles.quickStatValue, attentionTotal > 0 ? styles.quickStatValueUrgent : null]}>
                     {attentionTotal}
                   </Text>
@@ -1929,7 +1938,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
             <View style={styles.shopToolsHeader}>
               <View style={styles.sectionHeadingBlock}>
                 <Text style={styles.shopToolsTitle}>Manage your shop</Text>
-                <Text style={styles.shopToolsSubtitle}>Cases, customers, schedule, catalog, payments, and reports in one place.</Text>
+                <Text style={styles.shopToolsSubtitle}>Requests, customers, scheduling, catalog, payments, and analytics.</Text>
               </View>
               {attentionTotal > 0 ? (
                 <View style={styles.attentionCountBadge}>
@@ -1984,60 +1993,53 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
           </View> : null}
 
           <View>
-          {centerSection === "overview" && isVerified ? (
-            <View style={styles.dashboardGroupHeader}>
-              <Text style={styles.dashboardGroupEyebrow}>OPERATIONS</Text>
-              <Text style={styles.dashboardGroupTitle}>Keep the shop moving</Text>
-              <Text style={styles.dashboardGroupSubtitle}>Review priorities, inventory, services, and recent updates.</Text>
-            </View>
-          ) : null}
-
-          {centerSection === "overview" && attentionTotal > 0 ? (
-            <View style={styles.actionSection}>
+          {centerSection === "overview" && (isVerified || attentionTotal > 0) ? (
+            <ContentReveal style={styles.actionSection} delayMs={120}>
               <View style={styles.actionSectionHeader}>
-                <View style={styles.dashboardHeaderLead}>
-                  <View style={[styles.dashboardHeaderIcon, styles.dashboardHeaderIconUrgent]}>
-                    <Ionicons name="alert-circle-outline" size={18} color="#8b3d2f" />
-                  </View>
-                  <View style={styles.sectionHeadingBlock}>
-                    <Text style={styles.sectionTitle}>Action required</Text>
-                    <Text style={styles.sectionSubtitle}>Items waiting for a shop decision or update</Text>
-                  </View>
+                <View style={styles.sectionHeadingBlock}>
+                  <Text style={styles.sectionTitle} accessibilityRole="header">Pending work</Text>
+                  <Text style={styles.sectionSubtitle}>Requests, payments, services, and stock</Text>
                 </View>
-                <View style={styles.attentionCountBadge}>
-                  <Text style={styles.attentionCountBadgeText}>{attentionTotal}</Text>
-                </View>
+                {attentionTotal > 0 ? (
+                  <View style={styles.attentionCountBadge}>
+                    <Text style={styles.attentionCountBadgeText}>{attentionTotal}</Text>
+                  </View>
+                ) : null}
               </View>
 
+              {attentionTotal === 0 ? (
+                <Text style={styles.noPendingWork}>No pending work.</Text>
+              ) : null}
+
               {todoStats.requestsToReview > 0 ? (
-                <TouchableOpacity style={styles.attentionRow} onPress={() => openVerifiedScreen("ServiceRequestsInbox", "the request inbox")}>
-                  <View style={styles.attentionNumber}><Text style={styles.attentionNumberText}>{todoStats.requestsToReview}</Text></View>
+                <TouchableOpacity style={styles.attentionRow} accessibilityRole="button" onPress={() => openVerifiedScreen("ServiceRequestsInbox", "the request inbox")}>
                   <View style={styles.attentionRowCopy}>
                     <Text style={styles.attentionRowTitle}>Review new service requests</Text>
                     <Text style={styles.attentionRowText}>Accept or decline requests from families.</Text>
                   </View>
+                  <View style={styles.attentionNumber}><Text style={styles.attentionNumberText}>{todoStats.requestsToReview}</Text></View>
                   <Ionicons name="chevron-forward" size={18} color="#89938e" />
                 </TouchableOpacity>
               ) : null}
 
               {todoStats.paymentsToVerify > 0 ? (
-                <TouchableOpacity style={styles.attentionRow} onPress={() => openVerifiedScreen("ShopPayments", "family payments", { section: "payments" })}>
-                  <View style={styles.attentionNumber}><Text style={styles.attentionNumberText}>{todoStats.paymentsToVerify}</Text></View>
+                <TouchableOpacity style={styles.attentionRow} accessibilityRole="button" onPress={() => openVerifiedScreen("ShopPayments", "family payments", { section: "payments" })}>
                   <View style={styles.attentionRowCopy}>
                     <Text style={styles.attentionRowTitle}>Verify payment receipts</Text>
                     <Text style={styles.attentionRowText}>Confirm or reject submitted payment proof.</Text>
                   </View>
+                  <View style={styles.attentionNumber}><Text style={styles.attentionNumberText}>{todoStats.paymentsToVerify}</Text></View>
                   <Ionicons name="chevron-forward" size={18} color="#89938e" />
                 </TouchableOpacity>
               ) : null}
 
               {todoStats.servicesToPrepare > 0 ? (
-                <TouchableOpacity style={styles.attentionRow} onPress={() => openVerifiedScreen("ServiceSchedule", "the service schedule")}>
-                  <View style={styles.attentionNumber}><Text style={styles.attentionNumberText}>{todoStats.servicesToPrepare}</Text></View>
+                <TouchableOpacity style={styles.attentionRow} accessibilityRole="button" onPress={() => openVerifiedScreen("ServiceSchedule", "the service schedule")}>
                   <View style={styles.attentionRowCopy}>
                     <Text style={styles.attentionRowTitle}>Prepare confirmed services</Text>
                     <Text style={styles.attentionRowText}>Check dates and coordinate the next service steps.</Text>
                   </View>
+                  <View style={styles.attentionNumber}><Text style={styles.attentionNumberText}>{todoStats.servicesToPrepare}</Text></View>
                   <Ionicons name="chevron-forward" size={18} color="#89938e" />
                 </TouchableOpacity>
               ) : null}
@@ -2045,6 +2047,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
               {todoStats.soldOut > 0 ? (
                 <TouchableOpacity
                   style={styles.attentionRow}
+                  accessibilityRole="button"
                   onPress={() => {
                     if (!isVerified) {
                       Alert.alert("Shop Approval Required", "Your shop must be approved before you can use the product catalog.");
@@ -2053,21 +2056,21 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
                     navigation.navigate("ShopCatalog", { initialFilter: "soldout" });
                   }}
                 >
-                  <View style={styles.attentionNumber}><Text style={styles.attentionNumberText}>{todoStats.soldOut}</Text></View>
                   <View style={styles.attentionRowCopy}>
                     <Text style={styles.attentionRowTitle}>Restock unavailable products</Text>
                     <Text style={styles.attentionRowText}>Update stock before making these listings available.</Text>
                   </View>
+                  <View style={styles.attentionNumber}><Text style={styles.attentionNumberText}>{todoStats.soldOut}</Text></View>
                   <Ionicons name="chevron-forward" size={18} color="#89938e" />
                 </TouchableOpacity>
               ) : null}
 
-            </View>
+            </ContentReveal>
           ) : null}
 
           {/* Product health summary */}
           {isVerified && productHealth.total > 0 ? (
-            <View style={styles.productHealthCard}>
+            <ContentReveal style={styles.productHealthCard} delayMs={160}>
               <View style={styles.productHealthHeader}>
                 <View style={styles.dashboardHeaderIcon}>
                   <Ionicons name="cube-outline" size={18} color="#3e7260" />
@@ -2105,12 +2108,12 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
                   <Text style={styles.productHealthStatLabel}>Unavailable</Text>
                 </View>
               </View>
-            </View>
+            </ContentReveal>
           ) : null}
 
           {/* Upcoming services */}
           {isVerified && upcomingServices.length > 0 ? (
-            <View style={styles.upcomingSection}>
+            <ContentReveal style={styles.upcomingSection} delayMs={180}>
               <View style={styles.upcomingSectionHeader}>
                 <View style={styles.dashboardCompactHeading}>
                   <View style={styles.dashboardHeaderIcon}>
@@ -2153,12 +2156,12 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
                   </TouchableOpacity>
                 );
               })}
-            </View>
+            </ContentReveal>
           ) : null}
 
           {/* Recent activity feed */}
           {isVerified && recentActivity.length > 0 ? (
-            <View style={styles.activitySection}>
+            <ContentReveal style={styles.activitySection} delayMs={190}>
               <View style={styles.activityHeader}>
                 <View style={styles.dashboardCompactHeading}>
                   <View style={styles.dashboardHeaderIcon}>
@@ -2167,7 +2170,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
                   <Text style={styles.activityTitle}>Recent activity</Text>
                 </View>
                 <TouchableOpacity onPress={() => openVerifiedScreen('ServiceRequestsInbox', 'inbox')}>
-                  <Text style={styles.activitySeeAll}>View inbox</Text>
+                  <Text style={styles.activitySeeAll}>View service requests</Text>
                 </TouchableOpacity>
               </View>
               {recentActivity.map((item) => (
@@ -2184,7 +2187,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
                   </Text>
                 </View>
               ))}
-            </View>
+            </ContentReveal>
           ) : null}
 
           {centerSection === "overview" && isVerified && analytics ? (
@@ -2243,18 +2246,18 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
           ) : null}
 
           {centerSection === "overview" && analytics ? (
-            <ContentReveal style={styles.analyticsSection}>
+            <ContentReveal style={styles.analyticsSection} delayMs={210}>
               <View style={styles.analyticsSectionHeader}>
                 <View style={styles.dashboardHeaderLead}>
                   <View style={styles.dashboardHeaderIcon}>
                     <Ionicons name="bar-chart-outline" size={18} color="#3e7260" />
                   </View>
                   <View style={styles.sectionHeadingBlock}>
-                    <Text style={styles.sectionTitle}>Business performance</Text>
+                    <Text style={styles.sectionTitle}>Performance</Text>
                     <Text style={styles.sectionSubtitle}>Rolling six-month results</Text>
                   </View>
                 </View>
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Refresh business performance" style={styles.refreshButton} onPress={() => void loadData()}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Refresh performance" style={styles.refreshButton} onPress={() => void loadData()}>
                   <Ionicons name="refresh-outline" size={16} color="#22312d" />
                 </TouchableOpacity>
               </View>
@@ -2263,7 +2266,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
                 <View style={[styles.analyticsItem, styles.analyticsItemRightBorder, styles.analyticsItemBottomBorder]}>
                   <Text style={styles.analyticsValue}>{formatPhilippinePeso(analytics.totalRevenue)}</Text>
                   <Text style={styles.analyticsLabel}>Six-month revenue</Text>
-                  <Text style={styles.analyticsDetail}>{analytics.totalSales} paid cases</Text>
+                  <Text style={styles.analyticsDetail}>{analytics.totalSales} paid requests</Text>
                 </View>
                 <View style={[styles.analyticsItem, styles.analyticsItemBottomBorder]}>
                   <Text style={styles.analyticsValue}>{formatPhilippinePeso(analytics.revenueThisMonth)}</Text>
@@ -2272,7 +2275,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
                 </View>
                 <View style={[styles.analyticsItem, styles.analyticsItemRightBorder]}>
                   <Text style={styles.analyticsValue}>{analytics.totalRequests}</Text>
-                  <Text style={styles.analyticsLabel}>Cases received</Text>
+                  <Text style={styles.analyticsLabel}>Requests received</Text>
                   <Text style={styles.analyticsDetail}>{analytics.activeRequests} active</Text>
                 </View>
                 <View style={[styles.analyticsItem]}>
@@ -2307,7 +2310,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
                       style={[styles.chartMetricButton, performanceChartMetric === "cases" ? styles.chartMetricButtonActive : null]}
                       onPress={() => setPerformanceChartMetric("cases")}
                     >
-                      <Text style={[styles.chartMetricButtonText, performanceChartMetric === "cases" ? styles.chartMetricButtonTextActive : null]}>Cases</Text>
+                      <Text style={[styles.chartMetricButtonText, performanceChartMetric === "cases" ? styles.chartMetricButtonTextActive : null]}>Requests</Text>
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -2327,8 +2330,8 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
 
               <View style={styles.analyticsStatusBlock}>
                 <View style={styles.chartHeading}>
-                  <Text style={styles.analyticsChartTitle}>Case status</Text>
-                  <Text style={styles.analyticsChartCaption}>Current six-month case distribution</Text>
+                  <Text style={styles.analyticsChartTitle}>Request status</Text>
+                  <Text style={styles.analyticsChartCaption}>Request status over the last six months</Text>
                 </View>
                 {analytics.breakdown.length > 0 ? (
                   <View style={styles.statusChartLayout}>
@@ -2357,7 +2360,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
                 ) : (
                   <View style={styles.chartEmptyState}>
                     <Ionicons name="pie-chart-outline" size={24} color="#87928d" />
-                    <Text style={styles.chartEmptyText}>No cases in this reporting period</Text>
+                    <Text style={styles.chartEmptyText}>No requests in this reporting period</Text>
                   </View>
                 )}
               </View>
@@ -2365,7 +2368,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
               <View style={styles.operationalSummary}>
                   <View style={styles.operationalMetric}>
                     <Text style={styles.operationalValue}>{analytics.activeRequests}</Text>
-                    <Text style={styles.operationalLabel}>Active cases</Text>
+                    <Text style={styles.operationalLabel}>Active requests</Text>
                   </View>
                   <View style={styles.operationalDivider} />
                   <View style={styles.operationalMetric}>
@@ -2375,19 +2378,19 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
                   <View style={styles.operationalDivider} />
                   <View style={styles.operationalMetric}>
                     <Text style={styles.operationalValue}>{formatPhilippinePeso(analytics.avgOrderValue)}</Text>
-                    <Text style={styles.operationalLabel}>Average paid case</Text>
+                    <Text style={styles.operationalLabel}>Average paid request</Text>
                   </View>
                 </View>
               <TouchableOpacity
                 accessibilityRole="button"
-                accessibilityLabel="Open detailed shop reports"
+                accessibilityLabel="Open shop analytics"
                 activeOpacity={0.78}
                 style={styles.reportsLink}
-                onPress={() => openVerifiedScreen("ShopReports", "shop reports")}
+                onPress={() => openVerifiedScreen("ShopReports", "shop analytics")}
               >
                 <View style={styles.reportsLinkCopy}>
-                  <Text style={styles.reportsLinkTitle}>View detailed reports</Text>
-                  <Text style={styles.reportsLinkText}>Case volume, status breakdown, and inventory insights</Text>
+                  <Text style={styles.reportsLinkTitle}>View analytics</Text>
+                  <Text style={styles.reportsLinkText}>Request volume, status breakdown, and inventory</Text>
                 </View>
                 <Ionicons name="arrow-forward" size={18} color="#3e7260" />
               </TouchableOpacity>
@@ -3094,7 +3097,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
       </Modal>
 
       {/* ── REVENUE GOAL MODAL ── */}
-      <Modal visible={goalModalVisible} transparent animationType="fade" onRequestClose={closeGoalModal}>
+      <Modal visible={goalModalVisible} transparent animationType="fade" onRequestClose={isModalConfirmationOpen ? closeModalConfirmation : closeGoalModal}>
         <View style={styles.modalOverlay}>
           <TouchableOpacity style={styles.modalBackdrop} activeOpacity={1} onPress={closeGoalModal} />
           <View style={styles.modalCard}>
@@ -3130,6 +3133,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
             </View>
           </View>
         </View>
+        {modalConfirmation}
       </Modal>
 
     </SafeAreaView>
@@ -3443,8 +3447,8 @@ const styles = StyleSheet.create({
   },
   attentionCountBadge: {
     minWidth: 30,
-    height: 30,
-    borderRadius: 15,
+    minHeight: 28,
+    borderRadius: 6,
     paddingHorizontal: 8,
     backgroundColor: "#9f2f2f",
     alignItems: "center",
@@ -3454,6 +3458,13 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontSize: 12,
     fontWeight: "900",
+  },
+  noPendingWork: {
+    borderTopWidth: 1,
+    borderTopColor: "#e5eae7",
+    paddingTop: 12,
+    color: "#62706b",
+    fontSize: 13,
   },
   shopToolsGrid: {
     gap: 8,
@@ -3594,13 +3605,8 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     backgroundColor: "#ffffff",
     borderWidth: 1,
-    borderRadius: 20,
+    borderRadius: 12,
     borderColor: "#d9e1dc",
-    shadowColor: "#16241f",
-    shadowOpacity: 0.04,
-    shadowRadius: 9,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 1,
   },
   actionSectionHeader: {
     flexDirection: "row",
@@ -3630,9 +3636,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "#e9f1ed",
-  },
-  dashboardHeaderIconUrgent: {
-    backgroundColor: "#f7e8e1",
   },
   attentionRow: {
     minHeight: 68,
@@ -5220,36 +5223,29 @@ const styles = StyleSheet.create({
   // â”€â”€â”€ Dashboard Widget Styles â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   quickStatsStrip: {
     marginHorizontal: 20,
-    marginTop: 12,
-    borderRadius: 20,
+    marginTop: 16,
+    gap: 8,
+  },
+  quickStatsHeader: { paddingVertical: 2 },
+  quickStatsTitle: { color: '#22312d', fontSize: 17, fontWeight: '800' },
+  quickStatsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  quickStatCell: {
+    flexBasis: '47%',
+    flexGrow: 1,
+    minHeight: 82,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: '#d9e1dc',
     backgroundColor: '#ffffff',
-    overflow: 'hidden',
-    shadowColor: '#000000',
-    shadowOpacity: 0.04,
-    shadowRadius: 9,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 1,
   },
-  quickStatsHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e5eae7',
-  },
-  quickStatsTitle: { color: '#22312d', fontSize: 15, fontWeight: '900' },
-  quickStatsSubtitle: { color: '#7a8580', fontSize: 11, lineHeight: 15, marginTop: 2 },
-  quickStatsGrid: { flexDirection: 'row', flexWrap: 'wrap', backgroundColor: '#fbfcfb' },
-  quickStatCell: { width: '50%', minHeight: 78, justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 12 },
-  quickStatCellRightBorder: { borderRightWidth: 1, borderRightColor: '#e5eae7' },
-  quickStatCellBottomBorder: { borderBottomWidth: 1, borderBottomColor: '#e5eae7' },
-  quickStatValue: { color: '#22312d', fontSize: 20, fontWeight: '900' },
+  quickStatRevenueCell: { borderTopColor: '#2f6b55', borderTopWidth: 3 },
+  quickStatValue: { color: '#22312d', fontSize: 20, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  quickStatRevenue: { color: '#2f6b55' },
   quickStatValueUrgent: { color: '#9f2f2f' },
-  quickStatLabel: { color: '#7a8580', fontSize: 10, fontWeight: '700', marginTop: 3, textAlign: 'center' },
+  quickStatLabel: { color: '#62706b', fontSize: 11, fontWeight: '700', marginTop: 3 },
   expiryAlert: {
     marginHorizontal: 20,
     marginTop: 7,

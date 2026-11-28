@@ -10,7 +10,7 @@ export const sellerNavigation = [
   {
     label: 'Operations',
     pages: [
-      { id: 'orders', tab: 'orders', label: 'Arrangement Cases', keywords: 'orders service requests bookings', icon: 'M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Zm3 6h6m-6 4h6m-6 4h4' },
+      { id: 'orders', tab: 'orders', label: 'Service Requests', keywords: 'orders arrangement cases bookings', icon: 'M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Zm3 6h6m-6 4h6m-6 4h4' },
       { id: 'custom_casket', tab: 'orders', label: 'Custom Casket Requests', keywords: 'quotes custom orders', icon: 'M5 4h14v16H5Zm4 5h6m-6 4h6m-6 4h4' },
       { id: 'customers', tab: 'customers', label: 'Customers', icon: 'M13 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm-9 12a6 6 0 0 1 12 0m1-15a3 3 0 0 1 0 6m1 3a5 5 0 0 1 3 5' },
       { id: 'calendar', tab: 'calendar', label: 'Service Schedule', keywords: 'calendar appointments', icon: 'M4 6h16v15H4Zm0 4h16M8 3v5m8-5v5m-8 7h2m4 0h2' },
@@ -36,7 +36,7 @@ export const sellerNavigation = [
     pages: [
       { id: 'settings', tab: 'settings', label: 'Profile & Settings', keywords: 'profile business information', icon: 'M5 5h14v14H5ZM8 9h8m-8 3h8m-8 3h5' },
       { id: 'storefront', label: 'View Storefront', keywords: 'public shop', icon: 'M4 10 12 4l8 6v10H4Zm5 10v-6h6v6' },
-      { id: 'marketplace', label: 'Return to Marketplace', keywords: 'leave shop centre', icon: 'M10 7 5 12l5 5m-5-5h14' },
+      { id: 'marketplace', label: 'Return to Marketplace', keywords: 'leave shop center shop centre', icon: 'M10 7 5 12l5 5m-5-5h14' },
     ],
   },
 ] as const

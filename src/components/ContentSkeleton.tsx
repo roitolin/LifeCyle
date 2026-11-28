@@ -1,6 +1,6 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Animated, Easing, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import Reanimated, { Easing as ReanimatedEasing, FadeIn, ReduceMotion } from 'react-native-reanimated';
+import Reanimated, { Easing as ReanimatedEasing, FadeIn, FadeInDown, ReduceMotion } from 'react-native-reanimated';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 const PLACEHOLDERS = [0, 1, 2, 3];
 
@@ -87,8 +87,21 @@ export const contentFade = FadeIn.duration(220)
   .withInitialValues({ opacity: .72 })
   .reduceMotion(ReduceMotion.System);
 
-export function ContentReveal({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  return <Reanimated.View entering={contentFade} style={style}>{children}</Reanimated.View>;
+export function ContentReveal({ children, style, delayMs }: {
+  children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+  delayMs?: number;
+}) {
+  const entering = useMemo(() => {
+    if (delayMs === undefined) return contentFade;
+    return FadeInDown.duration(320)
+      .delay(delayMs)
+      .easing(ReanimatedEasing.bezier(.2, .65, .3, 1))
+      .withInitialValues({ opacity: .5, transform: [{ translateY: 7 }] })
+      .reduceMotion(ReduceMotion.System);
+  }, [delayMs]);
+
+  return <Reanimated.View entering={entering} style={style}>{children}</Reanimated.View>;
 }
 
 const styles = StyleSheet.create({

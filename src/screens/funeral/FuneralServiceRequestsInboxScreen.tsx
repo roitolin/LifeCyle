@@ -85,7 +85,7 @@ const getStatusMeta = (status: string, paymentOption?: string | null) => {
     };
   }
   if (normalized === "paid_waiting_for_split") {
-    return { label: "Payment Confirmed", background: "#e7f5ec", text: "#166534" };
+    return { label: isDownpayment ? "Downpayment Confirmed" : "Payment Confirmed", background: "#e7f5ec", text: "#166534" };
   }
   if (normalized === "commission_failed") {
     return { label: "Payout Review", background: "#fde8e8", text: "#991b1b" };
@@ -98,7 +98,7 @@ const getStatusMeta = (status: string, paymentOption?: string | null) => {
     };
   }
   if (normalized === "awaiting_customer_confirmation") {
-    return { label: "Awaiting Customer Confirmation", background: "#fef3c7", text: "#86654a" };
+    return { label: "Awaiting Family Confirmation", background: "#fef3c7", text: "#86654a" };
   }
   if (normalized === "completed") {
     return { label: "Completed", background: "#14532d", text: "#ffffff" };
@@ -106,10 +106,10 @@ const getStatusMeta = (status: string, paymentOption?: string | null) => {
   if (normalized === "declined_by_shop") {
     return { label: "Declined", background: "#fde8e8", text: "#991b1b" };
   }
-  if (normalized === "cancelled_by_requester") {
+  if (normalized === "cancelled" || normalized === "cancelled_by_requester") {
     return { label: "Cancelled", background: "#eef1ec", text: "#4c5b57" };
   }
-  return { label: "Waiting", background: "#fef3c7", text: "#86654a" };
+  return { label: normalized === "pending_shop_acceptance" ? "Needs Response" : "Waiting", background: "#fef3c7", text: "#86654a" };
 };
 
 const formatTimestamp = (value: any) => {
@@ -204,11 +204,11 @@ export default function FuneralServiceRequestsInboxScreen() {
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.headerCard}>
           <View>
-            <Text style={styles.headerTitle}>Family Requests</Text>
+            <Text style={styles.headerTitle}>Incoming requests</Text>
             <Text style={styles.headerSubtitle}>Review incoming requests and respond so families know your next step.</Text>
           </View>
           <View style={styles.pendingPill}>
-            <Text style={styles.pendingPillLabel}>Waiting</Text>
+            <Text style={styles.pendingPillLabel}>New</Text>
             <Text style={styles.pendingPillValue}>{pendingCount}</Text>
           </View>
         </View>
@@ -248,7 +248,7 @@ export default function FuneralServiceRequestsInboxScreen() {
             const showDownpaymentBadge =
               String(item.paymentOption || "").toLowerCase() === "downpayment" &&
               Boolean(item.paymentVerifiedAt) &&
-              String(item.status || "").toLowerCase() !== "payment_verified";
+              !["paid_waiting_for_split", "payment_verified"].includes(String(item.status || "").toLowerCase());
 
             return (
               <RequestCard entering={contentFade} key={item.id} style={styles.requestCard} activeOpacity={0.92} onPress={() => openDetails(item)}>

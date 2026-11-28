@@ -125,7 +125,7 @@ export default function FuneralProfileStackNavigator({ initialRouteName = "Profi
       <Stack.Screen name="ShopInformation" component={FuneralShopInformationScreen} options={{ title: "Shop Information" }} />
       <Stack.Screen name="BusinessInformation" component={FuneralBusinessInformationScreen} options={{ title: "Business Information" }} />
       <Stack.Screen name="ShopCenter" component={FuneralShopCenterScreen} options={{ headerShown: false }} />
-      <Stack.Screen name="ShopMessages" component={ConversationsList} initialParams={{ initialInbox: "shop" }} options={{ title: "Shop inbox" }} />
+      <Stack.Screen name="ShopMessages" component={ConversationsList} initialParams={{ initialInbox: "shop" }} options={{ title: "Messages" }} />
       <Stack.Screen name="Chat" component={ChatScreen} options={{ title: "Chat" }} />
       <Stack.Screen name="ProductEditor" component={FuneralProductEditorScreen} options={{ headerShown: false }} />
       <Stack.Screen name="ProductDetails" component={FuneralProductDetailsScreen} options={{ headerShown: false }} />
@@ -136,7 +136,7 @@ export default function FuneralProfileStackNavigator({ initialRouteName = "Profi
         name="ServiceRequestsInbox"
         component={FuneralServiceRequestsInboxScreen}
         options={({ navigation: nav }) => ({
-          title: "Arrangement Cases",
+          title: "Service Requests",
           headerLeft: () => (
             <AppBackButton onPress={() => nav.canGoBack() ? nav.goBack() : nav.navigate("ShopCenter")} />
           ),

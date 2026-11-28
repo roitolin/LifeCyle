@@ -28,6 +28,7 @@ import {
   type ShopScheduleEventInput,
   type ShopScheduleEventType,
 } from "@/utils/shopSchedule";
+import { useConfirmation } from '@/providers/ConfirmationProvider';
 
 type IoniconName = ComponentProps<typeof Ionicons>["name"];
 type ScheduleFilter = "all" | "requests" | "shop";
@@ -237,6 +238,7 @@ const manualScheduleItem = (event: ShopScheduleEvent): ScheduleItem => {
 };
 
 export default function FuneralShopScheduleScreen({ navigation }: any) {
+  const showConfirmation = useConfirmation();
   const { width } = useWindowDimensions();
   const isWide = width >= 900;
   const todayKey = toDateKey(new Date());
@@ -499,7 +501,7 @@ export default function FuneralShopScheduleScreen({ navigation }: any) {
   };
 
   const removeEvent = (event: ShopScheduleEvent) => {
-    Alert.alert("Delete Schedule Event", "Delete “" + event.title + "”? This cannot be undone.", [
+    showConfirmation("Delete Schedule Event", "Delete “" + event.title + "”? This cannot be undone.", [
       { text: "Keep Event", style: "cancel" },
       {
         text: "Delete",

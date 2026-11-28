@@ -24,6 +24,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
+import { useAppDialog } from '@/hooks/useAppDialog';
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { AppBackButton, KeyboardAwareScrollView } from "@/components";
 import { formatPhilippinePeso } from "@/utils/funeralCatalog";
@@ -214,7 +215,7 @@ export default function FuneralProductViewScreen({ navigation, route }: any) {
   const [imageViewerVisible, setImageViewerVisible] = useState(false);
   const [variationsVisible, setVariationsVisible] = useState(false);
   const [variationSheetMode, setVariationSheetMode] = useState<VariationSheetMode>("browse");
-  const [cartConfirmVisible, setCartConfirmVisible] = useState(false);
+  const { showDialog: showCartConfirmation, dialog: cartConfirmation } = useAppDialog();
   const [addedToCartVisible, setAddedToCartVisible] = useState(false);
   const [savingCart, setSavingCart] = useState(false);
   const cartSavingRef = useRef(false);
@@ -249,8 +250,6 @@ export default function FuneralProductViewScreen({ navigation, route }: any) {
   const [shopProductCount, setShopProductCount] = useState(1);
   const variationBackdropOpacity = useRef(new Animated.Value(0)).current;
   const variationSheetProgress = useRef(new Animated.Value(0)).current;
-  const cartConfirmBackdropOpacity = useRef(new Animated.Value(0)).current;
-  const cartConfirmSheetProgress = useRef(new Animated.Value(0)).current;
 
   const product = (route?.params?.product || null) as ProductViewItem | null;
 
@@ -812,62 +811,47 @@ export default function FuneralProductViewScreen({ navigation, route }: any) {
   };
 
   const confirmAddToCart = () => {
-    if (reducedMotion) {
-      cartConfirmBackdropOpacity.setValue(1);
-      cartConfirmSheetProgress.setValue(1);
-      setCartConfirmVisible(true);
-      return;
-    }
-    cartConfirmBackdropOpacity.stopAnimation();
-    cartConfirmSheetProgress.stopAnimation();
-    cartConfirmBackdropOpacity.setValue(0);
-    cartConfirmSheetProgress.setValue(0);
-    setCartConfirmVisible(true);
-
-    requestAnimationFrame(() => {
-      Animated.parallel([
-        Animated.timing(cartConfirmBackdropOpacity, {
-          toValue: 1,
-          duration: 240,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
-        Animated.spring(cartConfirmSheetProgress, {
-          toValue: 1,
-          damping: 19,
-          stiffness: 210,
-          mass: 0.85,
-          useNativeDriver: true,
-        }),
-      ]).start();
-    });
-  };
-
-  const closeCartConfirm = (onClosed?: () => void) => {
-    if (reducedMotion) {
-      setCartConfirmVisible(false);
-      onClosed?.();
-      return;
-    }
-    cartConfirmBackdropOpacity.stopAnimation();
-    cartConfirmSheetProgress.stopAnimation();
-    Animated.parallel([
-      Animated.timing(cartConfirmBackdropOpacity, {
-        toValue: 0,
-        duration: 180,
-        easing: Easing.in(Easing.quad),
-        useNativeDriver: true,
-      }),
-      Animated.timing(cartConfirmSheetProgress, {
-        toValue: 0,
-        duration: 210,
-        easing: Easing.inOut(Easing.cubic),
-        useNativeDriver: true,
-      }),
-    ]).start(({ finished }) => {
-      if (!finished) return;
-      setCartConfirmVisible(false);
-      onClosed?.();
+    if (!product) return;
+    showCartConfirmation({
+      title: 'Add to Cart',
+      message: 'Add this product to your cart now?',
+      confirmation: true,
+      details: (
+        <View style={styles.confirmProductRow}>
+          <View style={styles.confirmImageWrap}>
+            {selectedVariation?.imageUrl || gallery[0] || product.imageUrl ? (
+              <Image
+                source={{ uri: selectedVariation?.imageUrl || gallery[0] || product.imageUrl || "" }}
+                style={styles.confirmImage}
+                resizeMode="cover"
+              />
+            ) : (
+              <View style={styles.confirmImageFallback}>
+                <Ionicons name="cube-outline" size={20} color="#66746f" />
+              </View>
+            )}
+          </View>
+          <View style={styles.confirmBody}>
+            <Text style={styles.confirmProductName} numberOfLines={2}>{product.name}</Text>
+            {selectedVariationName ? <Text style={styles.confirmVariation}>Variation: {selectedVariationName}</Text> : null}
+            {includedPackageItems.length > 0 ? (
+              <Text style={styles.confirmVariation}>Included: {includedPackageItems.join(", ")}</Text>
+            ) : null}
+            <Text style={styles.confirmPrice}>Total: {formatPhilippinePeso(calculatedTotal)}</Text>
+          </View>
+        </View>
+      ),
+      actions: [
+        { label: 'Cancel', mode: 'outlined' },
+        {
+          label: 'Confirm',
+          mode: 'contained',
+          onPress: () => {
+            hapticMedium();
+            return addToCart();
+          },
+        },
+      ],
     });
   };
 
@@ -1595,99 +1579,7 @@ export default function FuneralProductViewScreen({ navigation, route }: any) {
         </View>
       </Modal>
 
-      <Modal
-        visible={cartConfirmVisible}
-        transparent
-        animationType="none"
-        statusBarTranslucent
-        onRequestClose={() => closeCartConfirm()}
-      >
-        <View style={styles.confirmOverlay}>
-          <Animated.View style={[styles.confirmBackdrop, { opacity: cartConfirmBackdropOpacity }]}>
-            <TouchableOpacity
-              accessibilityLabel="Close add to cart"
-              accessibilityRole="button"
-              activeOpacity={1}
-              style={styles.confirmBackdropPressable}
-              onPress={() => closeCartConfirm()}
-            />
-          </Animated.View>
-
-          <Animated.View
-            style={[
-              styles.confirmCard,
-              { paddingBottom: sheetBottomPadding },
-              {
-                opacity: cartConfirmSheetProgress.interpolate({
-                  inputRange: [0, 0.12, 1],
-                  outputRange: [0, 1, 1],
-                  extrapolate: "clamp",
-                }),
-                transform: [
-                  {
-                    translateY: cartConfirmSheetProgress.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [120, 0],
-                    }),
-                  },
-                  {
-                    scale: cartConfirmSheetProgress.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [0.985, 1],
-                    }),
-                  },
-                ],
-              },
-            ]}
-          >
-            <View style={styles.confirmIconWrap}>
-              <Ionicons name="cart-outline" size={22} color="#22312d" />
-            </View>
-            <Text style={styles.confirmTitle}>Add to Cart</Text>
-            <Text style={styles.confirmText}>Add this product to your cart now?</Text>
-
-            <View style={styles.confirmProductRow}>
-              <View style={styles.confirmImageWrap}>
-                {selectedVariation?.imageUrl || gallery[0] || product.imageUrl ? (
-                  <Image
-                    source={{ uri: selectedVariation?.imageUrl || gallery[0] || product.imageUrl || "" }}
-                    style={styles.confirmImage}
-                    resizeMode="cover"
-                  />
-                ) : (
-                  <View style={styles.confirmImageFallback}>
-                    <Ionicons name="cube-outline" size={20} color="#66746f" />
-                  </View>
-                )}
-              </View>
-              <View style={styles.confirmBody}>
-                <Text style={styles.confirmProductName} numberOfLines={2}>{product.name}</Text>
-                {selectedVariationName ? <Text style={styles.confirmVariation}>Variation: {selectedVariationName}</Text> : null}
-                {includedPackageItems.length > 0 ? (
-                  <Text style={styles.confirmVariation}>Included: {includedPackageItems.join(", ")}</Text>
-                ) : null}
-                <Text style={styles.confirmPrice}>Total: {formatPhilippinePeso(calculatedTotal)}</Text>
-              </View>
-            </View>
-
-            <View style={styles.confirmActions}>
-              <TouchableOpacity style={styles.confirmSecondaryButton} onPress={() => closeCartConfirm()}>
-                <Text style={styles.confirmSecondaryText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.confirmPrimaryButton}
-                accessibilityRole="button"
-                onPress={() => {
-                  hapticMedium();
-                  closeCartConfirm(() => void addToCart());
-                }}
-              >
-                <Text style={styles.confirmPrimaryText}>Confirm</Text>
-              </TouchableOpacity>
-            </View>
-          </Animated.View>
-        </View>
-      </Modal>
+      {cartConfirmation}
 
       {addedToCartVisible && (
         <View pointerEvents="none" style={[styles.addedNoticePosition, { bottom: insets.bottom + 76 }]}>
@@ -2494,18 +2386,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "900",
   },
-  confirmOverlay: {
-    flex: 1,
-    justifyContent: "flex-end",
-    alignItems: "center",
-  },
-  confirmBackdrop: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: "rgba(20, 29, 43, 0.38)",
-  },
-  confirmBackdropPressable: {
-    ...StyleSheet.absoluteFill,
-  },
   addedNoticePosition: {
     position: "absolute",
     left: 14,
@@ -2527,43 +2407,6 @@ const styles = StyleSheet.create({
   },
   addedTitle: { color: colors.primaryDark, fontSize: 14, fontWeight: "700" },
   bottomCartButtonBusy: { opacity: 0.65 },
-  confirmCard: {
-    width: "100%",
-    maxWidth: 560,
-    maxHeight: "86%",
-    alignSelf: "center",
-    backgroundColor: "#ffffff",
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingHorizontal: 20,
-    paddingTop: 24,
-    paddingBottom: 20,
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: -8 },
-    shadowOpacity: 0.16,
-    shadowRadius: 18,
-    elevation: 20,
-  },
-  confirmIconWrap: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: "#f2ede5",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 12,
-  },
-  confirmTitle: {
-    color: "#22312d",
-    fontSize: 22,
-    fontWeight: "900",
-  },
-  confirmText: {
-    color: "#75807b",
-    fontSize: 14,
-    lineHeight: 21,
-    marginTop: 6,
-  },
   confirmProductRow: {
     flexDirection: "row",
     gap: 12,
@@ -2611,37 +2454,6 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: "900",
     marginTop: 6,
-  },
-  confirmActions: {
-    flexDirection: "row",
-    gap: 10,
-    marginTop: 18,
-  },
-  confirmSecondaryButton: {
-    flex: 1,
-    minHeight: 48,
-    borderRadius: 16,
-    backgroundColor: "#eef1ec",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  confirmSecondaryText: {
-    color: "#22312d",
-    fontSize: 14,
-    fontWeight: "800",
-  },
-  confirmPrimaryButton: {
-    flex: 1,
-    minHeight: 48,
-    borderRadius: 16,
-    backgroundColor: "#22312d",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  confirmPrimaryText: {
-    color: "#ffffff",
-    fontSize: 14,
-    fontWeight: "900",
   },
   fullReviewMetaRow: {
     flexDirection: "row",

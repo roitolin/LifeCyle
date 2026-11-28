@@ -20,6 +20,7 @@ import { auth } from "@/services";
 import { supabase } from "@/services/supabaseClient";
 import { formatPhilippinePeso } from "@/utils/funeralCatalog";
 import { colors, radii, spacing } from "@/theme";
+import { useConfirmation } from '@/providers/ConfirmationProvider';
 
 type ProductFilter = "all" | "available" | "soldout";
 
@@ -60,6 +61,7 @@ function formatUpdatedAt(value?: string) {
 }
 
 export default function FuneralShopCatalogScreen({ navigation, route }: any) {
+  const showConfirmation = useConfirmation();
   const requestedFilter = route.params?.initialFilter;
   const [filter, setFilter] = useState<ProductFilter>(
     requestedFilter === "available" || requestedFilter === "soldout" ? requestedFilter : "all"
@@ -158,7 +160,7 @@ export default function FuneralShopCatalogScreen({ navigation, route }: any) {
     }
 
     const nextActive = !item.active;
-    Alert.alert(
+    showConfirmation(
       nextActive ? "Activate Product?" : "Pause Product?",
       nextActive
         ? `${item.name} will be available to families while your shop is live.`
@@ -192,7 +194,7 @@ export default function FuneralShopCatalogScreen({ navigation, route }: any) {
   };
 
   const removeProduct = (item: ShopProduct) => {
-    Alert.alert("Delete Product", `Remove ${item.name}? This cannot be undone.`, [
+    showConfirmation("Delete Product", `Remove ${item.name}? This cannot be undone.`, [
       { text: "Cancel", style: "cancel" },
       {
         text: "Delete",

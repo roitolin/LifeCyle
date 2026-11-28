@@ -57,6 +57,7 @@ import { sanitizeMultilinePlainText } from "../../utils/inputSecurity";
 import { registerActiveChat } from "../../utils/notificationSound";
 import { ensureAppAudioReady, playSoundFromStart } from "../../utils/soundPlayback";
 import { generateId } from "../../utils/generateId";
+import { useConfirmation } from '@/providers/ConfirmationProvider';
 
 const CHAT_SENT_SOUND = require("../../../sound/ChatSents.mp3");
 const CHAT_RECEIVE_SOUND = require("../../../sound/ChatRecieves.mp3");
@@ -550,6 +551,7 @@ const ChatMessageRow = memo(function ChatMessageRow({
 });
 
 export default function ChatScreen({ route, navigation }: any) {
+  const showConfirmation = useConfirmation();
   const {
     conversationId: initialConversationId,
     otherUserId,
@@ -1482,7 +1484,7 @@ export default function ChatScreen({ route, navigation }: any) {
     if (!selectedMessage || selectedMessage.senderId !== userId || selectedMessage.clientStatus === "sending" || !requireMessageActions()) return;
     const target = selectedMessage;
     messageActionAfterCloseRef.current = () => {
-      Alert.alert("Undo Send?", "This message will be removed for everyone.", [
+      showConfirmation("Undo Send?", "This message will be removed for everyone.", [
         { text: "Cancel", style: "cancel" },
         {
           text: "Undo Send",
@@ -1506,7 +1508,7 @@ export default function ChatScreen({ route, navigation }: any) {
       ]);
     };
     closeMessageActions();
-  }, [closeMessageActions, editingMessage, loadMessages, replyingTo, requireMessageActions, selectedMessage, userId]);
+  }, [showConfirmation, closeMessageActions, editingMessage, loadMessages, replyingTo, requireMessageActions, selectedMessage, userId]);
 
   const dispatchChatPayload = useCallback(async (params: {
     rawText: string;

@@ -44,6 +44,7 @@ import {
   serializeTimeOnly,
   validateServiceSchedule,
 } from "@/utils/serviceRequestSchedule";
+import { useConfirmationDialog } from '@/providers/ConfirmationProvider';
 
 const RequestCard = Reanimated.createAnimatedComponent(TouchableOpacity);
 
@@ -392,6 +393,13 @@ const EMPTY_PAYMENT_FORM: PaymentSubmissionForm = {
 };
 
 export default function FuneralMyServiceRequestsScreen({ navigation }: any) {
+  const { showConfirmation: showModalConfirmation, dialog: modalConfirmation, isOpen: isModalConfirmationOpen, closeDialog: closeModalConfirmation } = useConfirmationDialog(true);
+  const {
+    showConfirmation: showPaymentConfirmation,
+    dialog: paymentConfirmation,
+    isOpen: isPaymentConfirmationOpen,
+    closeDialog: closePaymentConfirmation,
+  } = useConfirmationDialog(true);
   const insets = useSafeAreaInsets();
   const { user: account } = useAuth();
   const accountId = account?.id;
@@ -699,7 +707,7 @@ export default function FuneralMyServiceRequestsScreen({ navigation }: any) {
         return;
       }
 
-      Alert.alert("Cancel Request", "Cancel this request? If the shop has already set payment details, you will not need to pay.", [
+      showModalConfirmation("Cancel Request", "Cancel this request? If the shop has already set payment details, you will not need to pay.", [
         { text: "Keep Request", style: "cancel" },
         {
           text: "Cancel Request",
@@ -731,7 +739,7 @@ export default function FuneralMyServiceRequestsScreen({ navigation }: any) {
         },
       ]);
     },
-    [loadRequests]
+    [showModalConfirmation, loadRequests]
   );
 
   const pickPaymentProof = useCallback(async () => {
@@ -835,7 +843,7 @@ export default function FuneralMyServiceRequestsScreen({ navigation }: any) {
       const user = auth.currentUser;
       if (!user) return;
 
-      Alert.alert("Mark as Done", "Confirm this request has been fully delivered and completed?", [
+      showModalConfirmation("Mark as Done", "Confirm this request has been fully delivered and completed?", [
         { text: "Not Yet", style: "cancel" },
         {
           text: "Mark as Done",
@@ -881,7 +889,7 @@ export default function FuneralMyServiceRequestsScreen({ navigation }: any) {
         },
       ]);
     },
-    [loadRequests]
+    [showModalConfirmation, loadRequests]
   );
 
   const printReceipt = useCallback(async (request: FuneralServiceRequest) => {
@@ -1237,7 +1245,7 @@ export default function FuneralMyServiceRequestsScreen({ navigation }: any) {
 
       </Modal>
 
-      <Modal visible={Boolean(selectedRequest)} transparent animationType="fade" onRequestClose={() => setSelectedRequest(null)}>
+      <Modal visible={Boolean(selectedRequest)} transparent animationType="fade" onRequestClose={isModalConfirmationOpen ? closeModalConfirmation : () => setSelectedRequest(null)}>
         <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setSelectedRequest(null)}>
           <TouchableOpacity activeOpacity={1} style={styles.modalCard}>
             {selectedRequest ? (
@@ -1594,6 +1602,7 @@ export default function FuneralMyServiceRequestsScreen({ navigation }: any) {
             ) : null}
           </TouchableOpacity>
         </TouchableOpacity>
+        {modalConfirmation}
       </Modal>
 
       <Modal visible={Boolean(editingRequest)} transparent animationType="fade" onRequestClose={closeEditRequest}>
@@ -1695,7 +1704,7 @@ export default function FuneralMyServiceRequestsScreen({ navigation }: any) {
         presentationStyle="fullScreen"
         statusBarTranslucent
         navigationBarTranslucent
-        onRequestClose={() => setPaymentRequest(null)}
+        onRequestClose={isPaymentConfirmationOpen ? closePaymentConfirmation : () => setPaymentRequest(null)}
       >
         {paymentRequest ? (
           <View style={styles.paymentSuccessScreen}>
@@ -1875,7 +1884,7 @@ export default function FuneralMyServiceRequestsScreen({ navigation }: any) {
                   <Text style={styles.paymentSuccessTotalValue}>{formatPeso(paymentRequest.paymentAmount)}</Text>
                 </View>
                 {paymentRequest.requesterId === auth.currentUser?.uid ? (
-                  <RemainingBalancePaymentCard request={paymentRequest} />
+                  <RemainingBalancePaymentCard request={paymentRequest} showConfirmation={showPaymentConfirmation} />
                 ) : null}
 
                 {paymentRequest.requesterId === auth.currentUser?.uid && paymentRequest.status === "awaiting_payment" ? (
@@ -1895,6 +1904,7 @@ export default function FuneralMyServiceRequestsScreen({ navigation }: any) {
             </ScrollView>
           </View>
         ) : null}
+        {paymentConfirmation}
       </Modal>
 
       <Modal visible={Boolean(receiptRequest)} transparent animationType="fade" onRequestClose={() => setReceiptRequest(null)}>

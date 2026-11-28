@@ -8,6 +8,7 @@ import { auth } from '@/services/supabaseAuth';
 import { supabase } from '@/services/supabaseClient';
 import { unblockUser } from '@/utils/userModeration';
 import { getProfileImageSource } from '@/utils/defaultProfileImage';
+import { useConfirmation } from '@/providers/ConfirmationProvider';
 
 type BlockedAccount = {
   blockId: string;
@@ -20,6 +21,7 @@ type BlockedAccount = {
 };
 
 export default function BlockedAccountsScreen() {
+  const showConfirmation = useConfirmation();
   const [accounts, setAccounts] = useState<BlockedAccount[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
@@ -80,7 +82,7 @@ export default function BlockedAccountsScreen() {
     const currentUserId = auth.currentUser?.uid;
     if (!currentUserId) return;
 
-    Alert.alert('Unblock account?', `${account.fullName} will be able to contact you again.`, [
+    showConfirmation('Unblock account?', `${account.fullName} will be able to contact you again.`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Unblock',

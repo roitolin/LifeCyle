@@ -375,35 +375,11 @@
 .settings-legal-links a {
   @apply text-[color:var(--sp-accent)] no-underline hover:underline;
 }
-.account-delete-modal {
-  @apply box-border w-[min(460px,calc(100vw_-_32px))] p-[24px];
-}
-.account-delete-icon {
-  @apply w-[46px] h-[46px] grid place-items-center [background:#fee2e2] text-[#b91c1c] text-[24px] font-bold rounded-[14px];
-}
-.account-delete-modal h3 {
-  @apply text-[#22312d] text-[20px] font-bold mt-[16px] mb-0;
-}
-.account-delete-modal > p {
-  @apply text-[#62706b] text-[13px] leading-[1.55] mt-[8px] mb-0;
-}
 .account-delete-modal label {
-  @apply block text-[#41514d] text-[13px] font-semibold mt-[20px] mb-[7px];
+  @apply text-left block text-[#41514d] text-[13px] font-semibold mt-[20px] mb-[7px];
 }
 .account-delete-modal input {
   @apply box-border w-full border border-[#cfd7d2] [background:#fbfaf7] text-[#22312d] text-[14px] font-semibold [outline:none] px-[13px] py-[11px] rounded-[8px] border-solid focus:border-[#a52b2b] focus:shadow-[0_0_0_3px_rgba(165,43,43,0.12)];
-}
-.account-delete-actions {
-  @apply grid grid-cols-[1fr_1fr] gap-[10px] mt-[20px];
-}
-.account-delete-actions button {
-  @apply min-h-[44px] border text-[13px] font-semibold cursor-pointer rounded-[8px] border-solid disabled:opacity-50 disabled:cursor-not-allowed;
-}
-.account-delete-cancel {
-  @apply [background:#fff] text-[#41514d] border-[#cfd7d2];
-}
-.account-delete-continue {
-  @apply [background:#a52b2b] text-white border-[#a52b2b];
 }
 
 /* UID Pill */
@@ -855,15 +831,6 @@
   }
   .settings-control-list button {
     @apply items-start p-[14px];
-  }
-  .account-delete-modal {
-    @apply max-h-[calc(100dvh_-_24px)] overflow-y-auto p-[20px] rounded-[16px];
-  }
-  .account-delete-actions {
-    @apply grid-cols-[1fr];
-  }
-  .account-delete-actions button {
-    @apply w-full;
   }
   .settings-legal-links,
   .fb-post-actions {

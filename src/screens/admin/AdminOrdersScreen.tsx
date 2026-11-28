@@ -396,7 +396,7 @@ export default function AdminOrdersScreen() {
         <View style={styles.headerCopy}>
           <Text style={styles.kicker}>LifeCycle Funeral Services</Text>
           <Text style={styles.title}>All Service Requests</Text>
-          <Text style={styles.subtitle}>Review arrangement cases and family payment records.</Text>
+          <Text style={styles.subtitle}>Review service requests and family payment records.</Text>
         </View>
         <View style={styles.pendingPill}>
           <Text style={styles.pendingPillLabel}>Waiting</Text>
@@ -486,7 +486,7 @@ export default function AdminOrdersScreen() {
                   <>
                     <View style={styles.modalHeader}>
                       <View style={styles.modalHeaderCopy}>
-                        <Text style={styles.modalKicker}>Arrangement Case #{selectedItem.id.slice(0, 8).toUpperCase()}</Text>
+                        <Text style={styles.modalKicker}>Service Request #{selectedItem.id.slice(0, 8).toUpperCase()}</Text>
                         <Text style={styles.modalTitle}>{selectedItem.deceasedFullName || "Unnamed deceased"}</Text>
                         <Text style={styles.modalSubtitle}>Filed {formatTimestamp(selectedItem.createdAt)}</Text>
                       </View>

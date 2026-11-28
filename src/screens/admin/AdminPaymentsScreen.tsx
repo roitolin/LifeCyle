@@ -18,6 +18,7 @@ import { createNotification } from "@/utils/supabaseNotifications";
 import { formatPhilippinePeso } from "@/utils/funeralCatalog";
 import { useResponsive } from "@/utils/responsive";
 import AdminSettlementCard from "./AdminSettlementCard";
+import { useConfirmation } from '@/providers/ConfirmationProvider';
 
 type PaymentStatus = "pending" | "verified" | "rejected";
 
@@ -97,6 +98,7 @@ function getPaymentMethodInfo(payment: PaymentSubmission) {
 }
 
 export default function AdminPaymentsScreen() {
+  const showConfirmation = useConfirmation();
   const { isDesktop } = useResponsive();
   const [tab, setTab] = useState<"submissions" | "setup">("submissions");
   const [loading, setLoading] = useState(true);
@@ -212,7 +214,7 @@ export default function AdminPaymentsScreen() {
   };
 
   const verifyPayment = (payment: PaymentSubmission) => {
-    Alert.alert(
+    showConfirmation(
       "Verify Payment?",
       `Confirm ${formatPhilippinePeso(String(payment.amount))} from ${payment.shopName}?`,
       [

@@ -27,6 +27,7 @@ import {
   validateServiceSchedule,
 } from "@/utils/serviceRequestSchedule";
 import { checkServiceAvailability } from "@/utils/serviceAvailability";
+import { useConfirmation } from '@/providers/ConfirmationProvider';
 type SuccessState = {
   requestId: string;
   shopName: string;
@@ -50,6 +51,7 @@ const computeAgeFromDates = (dob: Date | null, dop: Date | null) => {
 };
 
 export default function FuneralCustomCasketRequestScreen({ navigation, route }: any) {
+  const showConfirmation = useConfirmation();
   const shopId = String(route?.params?.shopId || "");
   const fallbackShopName = String(route?.params?.shopName || "Shop");
 
@@ -361,7 +363,7 @@ export default function FuneralCustomCasketRequestScreen({ navigation, route }: 
   ]);
 
   const confirmSubmitRequest = useCallback(() => {
-    Alert.alert(
+    showConfirmation(
       "Confirm Request",
       "Are you sure you want to send this custom casket request?",
       [
@@ -375,7 +377,7 @@ export default function FuneralCustomCasketRequestScreen({ navigation, route }: 
         },
       ]
     );
-  }, [submitRequest]);
+  }, [showConfirmation, submitRequest]);
 
   if (successState) {
     return (

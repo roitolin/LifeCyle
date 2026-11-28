@@ -20,6 +20,7 @@ import {
   signOutOtherAccountSessions,
   type AccountSessionItem,
 } from '@/utils/accountSessions';
+import { useConfirmation } from '@/providers/ConfirmationProvider';
 
 function sessionIcon(session: AccountSessionItem): keyof typeof Ionicons.glyphMap {
   const type = String(session.device_type || '').toLowerCase();
@@ -44,6 +45,7 @@ function formatLastActive(value: string, isCurrent: boolean) {
 }
 
 export default function ActiveSessionsScreen() {
+  const showConfirmation = useConfirmation();
   const { logoutEverywhere } = useAuth();
   const [sessions, setSessions] = useState<AccountSessionItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -83,7 +85,7 @@ export default function ActiveSessionsScreen() {
 
   const confirmSessionSignOut = (session: AccountSessionItem) => {
     const deviceName = formatStoredDeviceName(session.device_name);
-    Alert.alert(
+    showConfirmation(
       'Sign out this device?',
       deviceName +
         ' will lose access when LifeCycle next verifies or refreshes its session.',
@@ -111,7 +113,7 @@ export default function ActiveSessionsScreen() {
 
   const confirmOtherSessionsSignOut = () => {
     if (otherSessionCount === 0) return;
-    Alert.alert(
+    showConfirmation(
       'Sign out other devices?',
       'This device will stay signed in. Every other active session will be revoked.',
       [
@@ -138,7 +140,7 @@ export default function ActiveSessionsScreen() {
   };
 
   const confirmEverywhereSignOut = () => {
-    Alert.alert(
+    showConfirmation(
       'Sign out everywhere?',
       'Every LifeCycle session will be revoked, including this device. You will need to log in again.',
       [

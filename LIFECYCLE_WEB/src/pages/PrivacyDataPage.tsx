@@ -144,7 +144,7 @@ export default function PrivacyDataPage() {
       </div>
       {deletionModalOpen ? (
         <div
-          className="info-modal-overlay"
+          className="info-modal-overlay confirm-modal-overlay"
           role="presentation"
           onClick={() => setDeletionModalOpen(false)}
           onKeyDown={(event) => {
@@ -152,16 +152,15 @@ export default function PrivacyDataPage() {
           }}
         >
           <div
-            className="info-modal-card account-delete-modal"
+            className="info-modal-card confirm-modal-card account-delete-modal danger"
             role="dialog"
             aria-modal="true"
             aria-labelledby="account-delete-title"
             aria-describedby="account-delete-description"
             onClick={(event) => event.stopPropagation()}
           >
-            <span className="account-delete-icon" aria-hidden="true">!</span>
-            <h3 id="account-delete-title">Delete your account</h3>
-            <p id="account-delete-description">
+            <h3 id="account-delete-title" className="confirm-modal-title">Delete your account</h3>
+            <p id="account-delete-description" className="confirm-modal-message">
               No admin approval is required. This action is permanent and cannot be undone.
             </p>
             <label htmlFor="account-delete-confirmation">
@@ -177,13 +176,13 @@ export default function PrivacyDataPage() {
               maxLength={10}
               autoFocus
             />
-            <div className="account-delete-actions">
-              <button type="button" className="account-delete-cancel" onClick={() => setDeletionModalOpen(false)}>
+            <div className="confirm-modal-actions">
+              <button type="button" className="confirm-modal-cancel" onClick={() => setDeletionModalOpen(false)}>
                 Keep My Account
               </button>
               <button
                 type="button"
-                className="account-delete-continue"
+                className="confirm-modal-confirm"
                 disabled={deletionConfirmation.trim() !== 'DELETE'}
                 onClick={continueDeletion}
               >

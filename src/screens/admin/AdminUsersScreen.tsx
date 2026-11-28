@@ -22,6 +22,7 @@ import { auth } from "../../services/supabaseAuth";
 import { useResponsive } from "../../utils/responsive";
 import { logAdminAction } from "../../utils/adminAuditLog";
 import { getProfileImageSource } from "../../utils/defaultProfileImage";
+import { useConfirmation, useConfirmationDialog } from '@/providers/ConfirmationProvider';
 
 type User = {
   id: string;
@@ -39,6 +40,8 @@ type User = {
 };
 
 export default function AdminUsersScreen({ navigation }: any) {
+  const showConfirmation = useConfirmation();
+  const { showConfirmation: showModalConfirmation, dialog: modalConfirmation, isOpen: isModalConfirmationOpen, closeDialog: closeModalConfirmation } = useConfirmationDialog(true);
   const [users, setUsers] = useState<User[]>([]);
   const [filteredUsers, setFilteredUsers] = useState<User[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
@@ -133,7 +136,7 @@ export default function AdminUsersScreen({ navigation }: any) {
 
     const now = Date.now();
     const bannedUntilDate = new Date(now + days * 24 * 60 * 60 * 1000);
-    Alert.alert(
+    showModalConfirmation(
       "Confirm Ban",
       `Ban ${banTargetUser.email} for ${days} day(s)?\n\nReason: ${trimmedReason}\nBan ends: ${bannedUntilDate.toLocaleString(undefined, { hour12: true })}`,
       [
@@ -185,7 +188,7 @@ export default function AdminUsersScreen({ navigation }: any) {
   };
 
   const unbanUser = async (user: User) => {
-    Alert.alert("Unban User", `Remove ban for ${user.email}?`, [
+    showConfirmation("Unban User", `Remove ban for ${user.email}?`, [
       { text: "Cancel", style: "cancel" },
       {
         text: "Unban",
@@ -231,7 +234,7 @@ export default function AdminUsersScreen({ navigation }: any) {
   };
 
   const deleteUser = async (user: User) => {
-    Alert.alert(
+    showConfirmation(
       "Confirm Delete",
       `Are you sure you want to delete user ${user.email}? This removes only their profile data.`,
       [
@@ -345,7 +348,7 @@ export default function AdminUsersScreen({ navigation }: any) {
         style={styles.searchbar}
       />
 
-      <Modal visible={banModalVisible} transparent animationType="fade" onRequestClose={closeBanModal}>
+      <Modal visible={banModalVisible} transparent animationType="fade" onRequestClose={isModalConfirmationOpen ? closeModalConfirmation : closeBanModal}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>Ban Account</Text>
@@ -381,6 +384,7 @@ export default function AdminUsersScreen({ navigation }: any) {
             </View>
           </View>
         </View>
+        {modalConfirmation}
       </Modal>
 
       <FlatList

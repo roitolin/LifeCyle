@@ -8,6 +8,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useAppDialog } from '@/hooks/useAppDialog';
 import { supabase } from "@/services/supabaseClient";
 import { auth } from "@/services/supabaseAuth";
+import { useConfirmation } from '@/providers/ConfirmationProvider';
 import { confirmLogout } from '@/utils/logoutConfirmation';
 import { useResponsive } from "@/utils/responsive";
 import { getProfileImageSource } from "@/utils/defaultProfileImage";
@@ -39,6 +40,7 @@ const getShopStatus = (shop: { status?: string | null } | null): ShopStatus => {
 };
 
 export default function ProfileScreen({ navigation }: any) {
+  const showConfirmation = useConfirmation();
   const { isDesktop } = useResponsive();
   const { logout, user } = useAuth();
   const { showDialog, dialog } = useAppDialog();
@@ -114,7 +116,7 @@ export default function ProfileScreen({ navigation }: any) {
       }
 
       if (currentStatus === "rejected") {
-        Alert.alert(
+        showConfirmation(
           "Registration Needs Changes",
           shopData?.rejectionReason || "Update your shop information and submit it again for admin verification.",
           [

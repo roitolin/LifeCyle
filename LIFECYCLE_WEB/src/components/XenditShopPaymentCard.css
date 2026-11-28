@@ -1264,42 +1264,6 @@
   margin-inline-start: 0;
  }
 }
-.lp-modal-overlay {
- position: fixed;
- inset: 0;
- z-index: 1150;
- background: rgba(15, 23, 42, 0.48);
- display: flex;
- align-items: center;
- justify-content: center;
- padding: 20px;
-}
-.lp-confirm-modal {
- width: min(100%, 440px);
- background: #ffffff;
- border: 1px solid #e8ecef;
- border-radius: 10px;
- padding: 22px 24px;
- box-shadow: 0 18px 42px rgba(15, 23, 42, 0.14);
-}
-.lp-modal-header {
- display: flex;
- align-items: flex-start;
- justify-content: space-between;
- gap: 12px;
- margin-bottom: 18px;
-}
-.lp-modal-header h3 {
- margin: 0;
- color: #182026;
- font-size: 18px;
- font-weight: 700;
-}
-.lp-modal-header p {
- margin: 3px 0 0;
- color: #6b7682;
- font-size: 12.5px;
-}
 .lp-modal-close {
  width: 32px;
  height: 32px;
@@ -1315,40 +1279,6 @@
 .lp-modal-close:hover {
  background: #f8fafc;
  color: #182026;
-}
-.lp-confirm-summary {
- display: flex;
- align-items: center;
- justify-content: space-between;
- gap: 16px;
- padding: 14px 16px;
- border: 1px solid #e8ecef;
- border-radius: 8px;
- background: #fafbfc;
- margin-bottom: 18px;
-}
-.lp-confirm-summary strong {
- display: block;
- color: #182026;
- font-size: 14px;
- font-weight: 600;
-}
-.lp-confirm-summary span {
- display: block;
- color: #6b7682;
- font-size: 12px;
- margin-top: 2px;
-}
-.lp-confirm-summary b {
- color: #182026;
- font-size: 18px;
- font-weight: 700;
- font-variant-numeric: tabular-nums;
-}
-.lp-confirm-actions {
- display: flex;
- justify-content: flex-end;
- gap: 10px;
 }
 .lp-receipt-modal {
  border-radius: 10px;

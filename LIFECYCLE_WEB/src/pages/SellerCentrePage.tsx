@@ -38,6 +38,18 @@ const XenditShopPaymentCard = lazy(() => import('@/components/XenditShopPaymentC
 const SellerAnalytics = lazy(() => import('./SellerAnalytics'))
 const MOBILE_NAVIGATION = '(max-width: 700px)'
 
+function animateDashboardChart(panel: HTMLElement | null) {
+  if (!panel || typeof IntersectionObserver === 'undefined') return
+  const observer = new IntersectionObserver(([entry]) => {
+    if (entry.isIntersecting) {
+      panel.classList.add('is-in-view')
+      observer.disconnect()
+    }
+  }, { threshold: 0.2 })
+  observer.observe(panel)
+  return () => observer.disconnect()
+}
+
 type ShopInfo = {
   id: string
   shopName: string
@@ -523,6 +535,27 @@ function FamilyPaymentIcon({ name }: { name: FamilyPaymentIconName }) {
   if (name === 'alert') return <svg {...common}><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
   if (name === 'chevron') return <svg {...common}><path d="m9 18 6-6-6-6"/></svg>
   return <svg {...common}><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z"/></svg>
+}
+
+function getShopRequestStatusLabel(request: Pick<ServiceRequest, 'status' | 'paymentOption'>) {
+  const status = String(request.status || 'pending').toLowerCase()
+  const isDownpayment = String(request.paymentOption || '').toLowerCase() === 'downpayment'
+
+  switch (status) {
+    case 'pending_shop_acceptance': return 'Needs Response'
+    case 'accepted_by_shop': return 'Accepted'
+    case 'awaiting_payment': return 'Awaiting Payment'
+    case 'payment_submitted': return isDownpayment ? 'Downpayment Submitted' : 'Payment Submitted'
+    case 'paid_waiting_for_split':
+    case 'payment_verified': return isDownpayment ? 'Downpayment Confirmed' : 'Payment Confirmed'
+    case 'commission_failed': return 'Payout Review'
+    case 'awaiting_customer_confirmation': return 'Awaiting Family Confirmation'
+    case 'completed': return 'Completed'
+    case 'declined_by_shop': return 'Declined'
+    case 'cancelled':
+    case 'cancelled_by_requester': return 'Cancelled'
+    default: return status.replace(/_/g, ' ')
+  }
 }
 
 function getFamilyPaymentStatus(request: ServiceRequest) {
@@ -1868,7 +1901,7 @@ export default function SellerCentrePage() {
       if (signal.aborted) return
       controller.abort()
       setLoading(false)
-      if (!background) setError('The Shop Centre is taking too long to load. Check your connection, then retry.')
+      if (!background) setError('The Shop Center is taking too long to load. Check your connection, then retry.')
     }, 20_000)
     if (!background) setError(null)
     try {
@@ -3136,7 +3169,7 @@ export default function SellerCentrePage() {
     const to = pageLink(page)
     return to ? { ...result, to } : { ...result, id: page.id, action: () => selectPage(page) }
   }))
-  const pageTitle = searchPages.find(page => 'id' in page && page.id === selectedPage)?.label ?? 'Shop Centre'
+  const pageTitle = searchPages.find(page => 'id' in page && page.id === selectedPage)?.label ?? 'Shop Center'
   const finishNavigation = () => {
     if (mobileNavOpen) closeMobileNav()
   }
@@ -3147,7 +3180,7 @@ export default function SellerCentrePage() {
         <div className="sc-shell-brand">
           <Link to="/funeral" className="sc-shell-brand-link" aria-label="LifeCycle marketplace">
             <img src={APP_ICON_TRANSPARENT_URL} alt="" />
-            <span><strong>LifeCycle</strong><small>Shop Centre</small></span>
+            <span><strong>LifeCycle</strong><small>Shop Center</small></span>
           </Link>
           <button
             ref={toggleRef}
@@ -3157,10 +3190,10 @@ export default function SellerCentrePage() {
               if (isMobile) setMobileNavOpen(open => !open)
               else setSidebarOpen(open => !open)
             }}
-            aria-label="Toggle Shop Centre navigation"
+            aria-label="Toggle Shop Center navigation"
             aria-controls="seller-centre-sidebar"
             aria-expanded={isMobile ? mobileNavOpen : sidebarOpen}
-            title="Toggle Shop Centre navigation"
+            title="Toggle Shop Center navigation"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
               <rect x="3" y="5" width="18" height="14" rx="2.5" />
@@ -3169,7 +3202,7 @@ export default function SellerCentrePage() {
           </button>
         </div>
         <span className="sc-shell-page-title">{pageTitle}</span>
-        <WorkspacePageSearch label="Search Shop Centre pages" pages={searchPages} onSelect={finishNavigation} />
+        <WorkspacePageSearch label="Search Shop Center pages" pages={searchPages} onSelect={finishNavigation} />
         <div className="sc-header-right">
           <div
             className={`sc-header-store-status ${isShopOnline ? 'is-online' : 'is-offline'}`}
@@ -3245,7 +3278,7 @@ export default function SellerCentrePage() {
 
       <div className="sc-workspace">
         {mobileNavOpen && (
-          <button type="button" className="sc-shell-backdrop" onClick={closeMobileNav} aria-label="Close Shop Centre navigation" tabIndex={-1} />
+          <button type="button" className="sc-shell-backdrop" onClick={closeMobileNav} aria-label="Close Shop Center navigation" tabIndex={-1} />
         )}
         <aside
           ref={sidebarRef}
@@ -3253,7 +3286,7 @@ export default function SellerCentrePage() {
           className="sc-shell-sidebar"
           onScroll={event => setSidebarScrolled(event.currentTarget.scrollTop > 0)}
         >
-          <nav aria-label="Shop Centre navigation">
+          <nav aria-label="Shop Center navigation">
             {sellerNavigation.map(group => (
               <div className="sc-shell-group" key={group.label}>
                 <h2>{group.label}</h2>
@@ -3327,134 +3360,68 @@ export default function SellerCentrePage() {
           )}
 
           {!loading && !error && shop && activeTab !== 'analytics' && (
-            <div key={activeTab} className={`sc-content-grid${activeTab === 'orders' ? '' : ' lc-page-enter'}`}>
+            <div key={activeTab} className={`sc-content-grid${activeTab === 'orders' || activeTab === 'dashboard' ? '' : ' lc-page-enter'}`}>
               
               {/* DASHBOARD VIEW */}
               {activeTab === 'dashboard' && (
-                <div className="sc-dashboard-overview">
-                  {/* Shop dashboard header */}
+                <div className="sc-dashboard-overview is-ready">
                   <section className="sc-dashboard-hero">
-                    <div className="sc-dashboard-hero-main">
-                      <div className="sc-dashboard-hero-avatar-wrap">
-                        {shop.shopImageUrl ? (
-                          <ImageWithSkeleton
-                            src={shop.shopImageUrl}
-                            alt={shop.shopName}
-                            className="sc-dashboard-hero-avatar"
-                            deliveryWidth={256}
-                            deliveryHeight={256}
-                            sizes="96px"
-                          />
-                        ) : (
-                          <div className="sc-dashboard-hero-avatar-placeholder">
-                            {shop.shopName.trim().charAt(0).toUpperCase() || 'S'}
-                          </div>
-                        )}
-                        <span
-                          className={`sc-dashboard-hero-avatar-dot ${isShopOnline && subscriptionActive ? 'online' : 'offline'}`}
-                          title={isShopOnline && subscriptionActive ? 'Online & Discoverable' : 'Offline'}
-                        />
-                      </div>
-
-                      <div className="sc-dashboard-hero-details">
-                        <div className="sc-dashboard-hero-badges">
-                          <span className="sc-dashboard-badge verified">
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
-                            Verified
-                          </span>
-                          {isShopOnline && subscriptionActive ? (
-                            <span className="sc-dashboard-badge live">
-                              <span className="sc-badge-pulse-dot" />
-                              Storefront Active · {daysLeft}d left
-                            </span>
-                          ) : subscriptionExpired ? (
-                            <span className="sc-dashboard-badge warning" onClick={openAdminPayments} style={{ cursor: 'pointer' }}>
-                              Subscription Expired · Renew
-                            </span>
-                          ) : (
-                            <span className="sc-dashboard-badge neutral">
-                              {statusMeta.label}
-                            </span>
-                          )}
-                        </div>
-
-                        <h1 className="sc-dashboard-hero-title">Dashboard</h1>
-
-                         <div className="sc-dashboard-hero-meta">
-                           <span className="sc-dashboard-hero-meta-item sc-dashboard-hero-shopname">
-                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 9h18l-2-6H5L3 9Z"/><path d="M5 9v12h14V9M9 21v-7h6v7"/></svg>
-                             {shop.shopName || 'My Shop'}
-                           </span>
-                           <span className="sc-dashboard-hero-meta-item">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-                            {shop.generalLocation || shop.shopAddress || 'Philippines'}
-                          </span>
-                          {shop.shopPhoneNumber && (
-                            <span className="sc-dashboard-hero-meta-item">
-                              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-                              {shop.shopPhoneNumber}
-                            </span>
-                          )}
-                        </div>
+                    <div className="sc-dashboard-hero-details">
+                      <h1 className="sc-dashboard-hero-title">Dashboard</h1>
+                      <div className="sc-dashboard-hero-meta">
+                        <strong className="sc-dashboard-hero-shopname">{shop.shopName || 'My Shop'}</strong>
+                        <span>{shop.generalLocation || shop.shopAddress || 'Philippines'}</span>
+                        {shop.shopPhoneNumber && <span>{shop.shopPhoneNumber}</span>}
                       </div>
                     </div>
-
+                    <div className="sc-dashboard-hero-actions">
+                      <span className="sc-dashboard-date">
+                        {new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium' }).format(new Date())}
+                      </span>
+                      {subscriptionExpired ? (
+                        <button type="button" className="sc-text-link-btn" onClick={openAdminPayments}>Renew subscription</button>
+                      ) : isShopOnline && subscriptionActive ? (
+                        <span className="sc-dashboard-subscription">{daysLeft} day{daysLeft === 1 ? '' : 's'} left on subscription</span>
+                      ) : null}
+                    </div>
                   </section>
 
                   {/* Shop summary */}
                   <section className="sc-dashboard-kpis" aria-label="Shop summary">
-                    {/* Revenue Card */}
-                    <article className="sc-kpi-card" onClick={() => setActiveTab('analytics')} role="button" tabIndex={0}>
-                      <div className="sc-kpi-top">
-                        <span className="sc-kpi-label">Revenue</span>
-                        <div className="sc-kpi-icon-wrap emerald">
-                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
-                        </div>
-                      </div>
-                      <div className="sc-kpi-value">{formatPeso(report.revenue)}</div>
-                      <div className="sc-kpi-bottom">
+                    <button type="button" className="sc-kpi-card sc-kpi-revenue" onClick={() => setActiveTab('analytics')}>
+                      <span className="sc-kpi-label">Revenue</span>
+                      <strong className="sc-kpi-value">{formatPeso(report.revenue)}</strong>
+                      <span className="sc-kpi-bottom">
                         <span className="sc-kpi-sub-pill emerald">
                           {report.completed} completed
                         </span>
                         <span className="sc-kpi-sub-text">
                           Avg. {formatPeso(report.averageValue)}
                         </span>
-                      </div>
-                    </article>
+                      </span>
+                    </button>
 
-                    {/* Active Cases Card */}
-                    <article className="sc-kpi-card" onClick={() => setActiveTab('orders')} role="button" tabIndex={0}>
-                      <div className="sc-kpi-top">
-                        <span className="sc-kpi-label">Active cases</span>
-                        <div className="sc-kpi-icon-wrap blue">
-                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
-                        </div>
-                      </div>
-                      <div className="sc-kpi-value">{stats.activeCases}</div>
-                      <div className="sc-kpi-bottom">
+                    <button type="button" className="sc-kpi-card" onClick={() => setActiveTab('orders')}>
+                      <span className="sc-kpi-label">Active requests</span>
+                      <strong className="sc-kpi-value">{stats.activeCases}</strong>
+                      <span className="sc-kpi-bottom">
                         {stats.awaitingFamilyConfirmation > 0 ? (
                           <span className="sc-kpi-sub-pill amber">
                             {stats.awaitingFamilyConfirmation} awaiting family
                           </span>
                         ) : (
                           <span className="sc-kpi-sub-pill blue">
-                            No waiting cases
+                            None awaiting family confirmation
                           </span>
                         )}
                         <span className="sc-kpi-sub-text">Currently in progress</span>
-                      </div>
-                    </article>
+                      </span>
+                    </button>
 
-                    {/* New requests */}
-                    <article className="sc-kpi-card" onClick={() => setActiveTab('orders')} role="button" tabIndex={0}>
-                      <div className="sc-kpi-top">
-                        <span className="sc-kpi-label">New requests</span>
-                        <div className="sc-kpi-icon-wrap indigo">
-                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 12h-6l-2 3h-4l-2-3H2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-7z"/><path d="M5.45 5.11L2 12v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-7l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
-                        </div>
-                      </div>
-                      <div className="sc-kpi-value">{stats.newRequests}</div>
-                      <div className="sc-kpi-bottom">
+                    <button type="button" className="sc-kpi-card" onClick={() => setActiveTab('orders')}>
+                      <span className="sc-kpi-label">New requests</span>
+                      <strong className="sc-kpi-value">{stats.newRequests}</strong>
+                      <span className="sc-kpi-bottom">
                         {stats.newRequests > 0 ? (
                           <span className="sc-kpi-sub-pill crimson">
                             <span className="sc-kpi-dot crimson" /> Action needed
@@ -3464,20 +3431,14 @@ export default function SellerCentrePage() {
                             ✓ All reviewed
                           </span>
                         )}
-                        <span className="sc-kpi-sub-text">{requests.length} total cases</span>
-                      </div>
-                    </article>
+                        <span className="sc-kpi-sub-text">{requests.length} total requests</span>
+                      </span>
+                    </button>
 
-                    {/* Live Catalog Card */}
-                    <article className="sc-kpi-card" onClick={() => setActiveTab('products')} role="button" tabIndex={0}>
-                      <div className="sc-kpi-top">
-                        <span className="sc-kpi-label">Live products</span>
-                        <div className="sc-kpi-icon-wrap purple">
-                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m7.5 4.27 9 5.15M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg>
-                        </div>
-                      </div>
-                      <div className="sc-kpi-value">{stats.liveProducts}</div>
-                      <div className="sc-kpi-bottom">
+                    <button type="button" className="sc-kpi-card" onClick={() => setActiveTab('products')}>
+                      <span className="sc-kpi-label">Live products</span>
+                      <strong className="sc-kpi-value">{stats.liveProducts}</strong>
+                      <span className="sc-kpi-bottom">
                         {stats.lowStockProducts + stats.soldOutProducts > 0 ? (
                           <span className="sc-kpi-sub-pill amber">
                             {stats.lowStockProducts + stats.soldOutProducts} stock alert{stats.lowStockProducts + stats.soldOutProducts === 1 ? '' : 's'}
@@ -3488,12 +3449,161 @@ export default function SellerCentrePage() {
                           </span>
                         )}
                         <span className="sc-kpi-sub-text">Visible to customers</span>
-                      </div>
-                    </article>
+                      </span>
+                    </button>
                   </section>
 
-                 {/* Performance */}
-                 <section className="sc-dashboard-panel sc-analytics-panel">
+                  <div className="sc-dashboard-grid">
+                    <section className="sc-dashboard-panel sc-action-center-panel">
+                      <div className="sc-panel-header">
+                        <div>
+                          <h2 className="sc-panel-title">Pending work</h2>
+                          <p className="sc-panel-description">Requests, payments, services, and stock that need your attention.</p>
+                        </div>
+                        {attentionCount > 0 ? (
+                          <span className="sc-attention-pill active">
+                            {attentionCount} pending
+                          </span>
+                        ) : (
+                          <span className="sc-attention-pill clear">
+                            None pending
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="sc-action-list">
+                        {stats.newRequests > 0 && (
+                          <button
+                            type="button"
+                            className="sc-action-card priority"
+                            onClick={() => setActiveTab('orders')}
+                          >
+                            <div className="sc-action-card-body">
+                              <div className="sc-action-card-heading">
+                                <strong>Review new requests</strong>
+                              </div>
+                              <p>Accept or decline requests from families.</p>
+                            </div>
+                            <div className="sc-action-card-tail">
+                              <span className="sc-action-badge crimson">{stats.newRequests}</span>
+                              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
+                            </div>
+                          </button>
+                        )}
+
+                        {stats.paymentsToVerify > 0 && (
+                          <button
+                            type="button"
+                            className="sc-action-card warning"
+                            onClick={() => setActiveTab('payments')}
+                          >
+                            <div className="sc-action-card-body">
+                              <div className="sc-action-card-heading">
+                                <strong>Verify payments</strong>
+                              </div>
+                              <p>Review submitted payment proof.</p>
+                            </div>
+                            <div className="sc-action-card-tail">
+                              <span className="sc-action-badge amber">{stats.paymentsToVerify}</span>
+                              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
+                            </div>
+                          </button>
+                        )}
+
+                        {stats.toProcessShipment > 0 && (
+                          <button
+                            type="button"
+                            className="sc-action-card info"
+                            onClick={() => setActiveTab('orders')}
+                          >
+                            <div className="sc-action-card-body">
+                              <div className="sc-action-card-heading">
+                                <strong>Prepare confirmed services</strong>
+                              </div>
+                              <p>Coordinate the next steps for paid requests.</p>
+                            </div>
+                            <div className="sc-action-card-tail">
+                              <span className="sc-action-badge emerald">{stats.toProcessShipment}</span>
+                              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
+                            </div>
+                          </button>
+                        )}
+
+                        {(stats.lowStockProducts + stats.soldOutProducts) > 0 && (
+                          <button
+                            type="button"
+                            className="sc-action-card neutral"
+                            onClick={() => setActiveTab('products')}
+                          >
+                            <div className="sc-action-card-body">
+                              <div className="sc-action-card-heading">
+                                <strong>Update inventory</strong>
+                              </div>
+                              <p>Review products that are low in stock or sold out.</p>
+                            </div>
+                            <div className="sc-action-card-tail">
+                              <span className="sc-action-badge violet">{stats.lowStockProducts + stats.soldOutProducts}</span>
+                              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
+                            </div>
+                          </button>
+                        )}
+
+                        {attentionCount === 0 && (
+                          <div className="sc-action-empty-state">
+                            <div className="sc-action-empty-text">
+                              <strong>No pending work</strong>
+                              <p>New requests, payments, and stock alerts will appear here.</p>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </section>
+                    <section className="sc-dashboard-panel sc-readiness-panel">
+                      <div className="sc-panel-header compact">
+                        <div>
+                          <h2 className="sc-panel-title">Shop setup</h2>
+                        </div>
+                        <span className={`sc-readiness-pct ${readinessProgress === 100 ? 'complete' : ''}`}>
+                          {readinessProgress}%
+                        </span>
+                      </div>
+
+                      <div className="sc-readiness-bar" role="progressbar" aria-valuenow={readinessProgress} aria-label="Shop setup">
+                        <div
+                          className="sc-readiness-bar-fill"
+                          style={{ width: `${readinessProgress}%` }}
+                        />
+                      </div>
+
+                      <div className="sc-readiness-list">
+                        {readinessItems.map((item) => (
+                          <button
+                            type="button"
+                            key={item.label}
+                            className={`sc-readiness-row ${item.complete ? 'is-complete' : ''}`}
+                            onClick={() => setActiveTab(item.tab)}
+                          >
+                            <div className="sc-readiness-status-icon">
+                              {item.complete ? (
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                              ) : (
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/></svg>
+                              )}
+                            </div>
+                            <div className="sc-readiness-info">
+                              <strong>{item.label}</strong>
+                              <small>{item.detail}</small>
+                            </div>
+                            <span className="sc-readiness-chevron">
+                              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </section>
+                  </div>
+
+                  <section className="sc-dashboard-panel sc-analytics-panel" ref={animateDashboardChart}>
                     <div className="sc-panel-header sc-performance-header">
                      <div>
                         <h2 className="sc-panel-title">Performance</h2>
@@ -3583,306 +3693,113 @@ export default function SellerCentrePage() {
                     </div>
                   </section>
 
-                  {/* Operations and shop setup */}
-                  <div className="sc-dashboard-main-grid">
-                    {/* Pending work and recent cases */}
-                    <div className="sc-dashboard-main-column">
-                      {/* Pending work */}
-                      <section className="sc-dashboard-panel sc-action-center-panel">
-                        <div className="sc-panel-header">
-                          <div>
-                            <div className="sc-panel-kicker">
-                              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-                              Pending work
-                            </div>
-                            <h2 className="sc-panel-title">Pending work</h2>
-                          </div>
-                          {attentionCount > 0 ? (
-                            <span className="sc-attention-pill active">
-                              <span className="sc-badge-pulse-dot crimson" />
-                              {attentionCount} pending
-                            </span>
-                          ) : (
-                            <span className="sc-attention-pill clear">
-                              None pending
-                            </span>
-                          )}
+                  <div className="sc-dashboard-grid">
+                    <section className="sc-dashboard-panel">
+                      <div className="sc-panel-header">
+                        <div>
+                          <h2 className="sc-panel-title">Recent Requests</h2>
                         </div>
+                        <button type="button" className="sc-text-link-btn" onClick={() => setActiveTab('orders')}>
+                          View all ({requests.length})
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
+                        </button>
+                      </div>
 
-                        <div className="sc-action-list">
-                          {stats.newRequests > 0 && (
-                            <button
-                              type="button"
-                              className="sc-action-card priority"
-                              onClick={() => setActiveTab('orders')}
-                            >
-                              <div className="sc-action-card-icon-wrap crimson">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-                              </div>
-                              <div className="sc-action-card-body">
-                                <div className="sc-action-card-heading">
-                                  <strong>Review new requests</strong>
-                                  <span className="sc-action-urgency-badge crimson">New</span>
-                                </div>
-                                <p>{stats.newRequests} request{stats.newRequests === 1 ? '' : 's'} waiting for review.</p>
-                              </div>
-                              <div className="sc-action-card-tail">
-                                <span className="sc-action-badge crimson">{stats.newRequests}</span>
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
-                              </div>
-                            </button>
-                          )}
-
-                          {stats.paymentsToVerify > 0 && (
-                            <button
-                              type="button"
-                              className="sc-action-card warning"
-                              onClick={() => setActiveTab('payments')}
-                            >
-                              <div className="sc-action-card-icon-wrap amber">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
-                              </div>
-                              <div className="sc-action-card-body">
-                                <div className="sc-action-card-heading">
-                                  <strong>Verify payments</strong>
-                                  <span className="sc-action-urgency-badge amber">Pending</span>
-                                </div>
-                                <p>{stats.paymentsToVerify} payment{stats.paymentsToVerify === 1 ? '' : 's'} waiting for verification.</p>
-                              </div>
-                              <div className="sc-action-card-tail">
-                                <span className="sc-action-badge amber">{stats.paymentsToVerify}</span>
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
-                              </div>
-                            </button>
-                          )}
-
-                          {stats.toProcessShipment > 0 && (
-                            <button
-                              type="button"
-                              className="sc-action-card info"
-                              onClick={() => setActiveTab('orders')}
-                            >
-                              <div className="sc-action-card-icon-wrap emerald">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-                              </div>
-                              <div className="sc-action-card-body">
-                                <div className="sc-action-card-heading">
-                                  <strong>Prepare confirmed cases</strong>
-                                  <span className="sc-action-urgency-badge emerald">Ready</span>
-                                </div>
-                                <p>{stats.toProcessShipment} case{stats.toProcessShipment === 1 ? '' : 's'} ready to process.</p>
-                              </div>
-                              <div className="sc-action-card-tail">
-                                <span className="sc-action-badge emerald">{stats.toProcessShipment}</span>
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
-                              </div>
-                            </button>
-                          )}
-
-                          {(stats.lowStockProducts + stats.soldOutProducts) > 0 && (
-                            <button
-                              type="button"
-                              className="sc-action-card neutral"
-                              onClick={() => setActiveTab('products')}
-                            >
-                              <div className="sc-action-card-icon-wrap violet">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-                              </div>
-                              <div className="sc-action-card-body">
-                                <div className="sc-action-card-heading">
-                                  <strong>Update inventory</strong>
-                                  <span className="sc-action-urgency-badge violet">Stock</span>
-                                </div>
-                                <p>{stats.lowStockProducts + stats.soldOutProducts} product{stats.lowStockProducts + stats.soldOutProducts === 1 ? '' : 's'} need attention.</p>
-                              </div>
-                              <div className="sc-action-card-tail">
-                                <span className="sc-action-badge violet">{stats.lowStockProducts + stats.soldOutProducts}</span>
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
-                              </div>
-                            </button>
-                          )}
-
-                          {attentionCount === 0 && (
-                            <div className="sc-action-empty-state">
-                              <div className="sc-action-empty-icon">
-                                <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
-                              </div>
-                              <div className="sc-action-empty-text">
-                                <strong>No pending work</strong>
-                                <p>New requests, payments, and stock alerts will appear here.</p>
-                              </div>
-                            </div>
-                          )}
+                      {recentRequests.length === 0 ? (
+                        <div className="sc-panel-empty-state">
+                          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                          <p>Service requests from families will appear here.</p>
                         </div>
-                      </section>
-
-                      {/* Recent Cases */}
-                      <section className="sc-dashboard-panel">
-                        <div className="sc-panel-header">
-                          <div>
-                            <div className="sc-panel-kicker">Recent cases</div>
-                            <h2 className="sc-panel-title">Recent Arrangements</h2>
-                          </div>
-                          <button type="button" className="sc-text-link-btn" onClick={() => setActiveTab('orders')}>
-                            View all ({requests.length})
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
-                          </button>
-                        </div>
-
-                        {recentRequests.length === 0 ? (
-                          <div className="sc-panel-empty-state">
-                            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-                            <p>Arrangement requests from families will appear here.</p>
-                          </div>
-                        ) : (
-                          <div className="sc-stream-list">
-                            {recentRequests.map((request) => {
-                              const name = request.requesterName || request.familyCoordinatorName || 'Family Request'
-                              const initial = (name.trim().charAt(0) || 'C').toUpperCase()
-                              const cleanStatus = String(request.status || 'pending').toLowerCase()
-                              const isDownpayment = String(request.paymentOption || '').toLowerCase() === 'downpayment'
-                              const statusBadgeText = cleanStatus === 'payment_verified'
-                                ? (isDownpayment ? 'Downpayment Confirmed' : 'Payment Confirmed')
-                                : cleanStatus === 'payment_submitted'
-                                  ? (isDownpayment ? 'Downpayment Submitted' : 'Payment Submitted')
-                                  : cleanStatus.replace(/_/g, ' ')
-                              const showExtraDownpaymentBadge = isDownpayment && Boolean(request.paymentVerifiedAt) && cleanStatus !== 'payment_verified'
-                              return (
-                                <button
-                                  type="button"
-                                  key={request.id}
-                                  className="sc-stream-row"
-                                  onClick={() => openRequestDetail(request)}
-                                >
-                                  <div className="sc-stream-avatar">{initial}</div>
-                                  <div className="sc-stream-body">
-                                    <strong className="sc-stream-title">{name}</strong>
-                                    <span className="sc-stream-subtitle">
-                                      {request.productName || 'Funeral Service'} · {formatTimestamp(request.createdAt)}
-                                    </span>
-                                  </div>
-                                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', justifyContent: 'flex-end' }}>
-                                    <span className={`sc-status sc-status-${cleanStatus}`}>
-                                      {statusBadgeText}
-                                    </span>
-                                    {showExtraDownpaymentBadge ? (
-                                      <span className="sc-status sc-status-payment_verified">
-                                        Downpayment Confirmed
-                                      </span>
-                                    ) : null}
-                                  </div>
-                                  <span className="sc-stream-chevron">
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
+                      ) : (
+                        <div className="sc-stream-list">
+                          {recentRequests.map((request) => {
+                            const name = request.requesterName || request.familyCoordinatorName || 'Family Request'
+                            const cleanStatus = String(request.status || 'pending').toLowerCase()
+                            const isDownpayment = String(request.paymentOption || '').toLowerCase() === 'downpayment'
+                            const statusBadgeText = getShopRequestStatusLabel(request)
+                            const showExtraDownpaymentBadge = isDownpayment && Boolean(request.paymentVerifiedAt) && !['paid_waiting_for_split', 'payment_verified'].includes(cleanStatus)
+                            return (
+                              <button
+                                type="button"
+                                key={request.id}
+                                className="sc-stream-row"
+                                onClick={() => openRequestDetail(request)}
+                              >
+                                <div className="sc-stream-body">
+                                  <strong className="sc-stream-title">{name}</strong>
+                                  <span className="sc-stream-subtitle">
+                                    {request.productName || 'Funeral Service'} · {formatTimestamp(request.createdAt)}
                                   </span>
-                                </button>
-                              )
-                            })}
-                          </div>
-                        )}
-                      </section>
-                    </div>
-
-                    {/* Shop setup and schedule */}
-                    <div className="sc-dashboard-side-column">
-                      {/* Shop setup */}
-                      <section className="sc-dashboard-panel sc-readiness-panel">
-                        <div className="sc-panel-header compact">
-                          <div>
-                            <div className="sc-panel-kicker">Setup</div>
-                            <h2 className="sc-panel-title">Shop setup</h2>
-                          </div>
-                          <span className={`sc-readiness-pct ${readinessProgress === 100 ? 'complete' : ''}`}>
-                            {readinessProgress}%
-                          </span>
-                        </div>
-
-                        <div className="sc-readiness-bar" aria-label={`Setup ${readinessProgress}% complete`}>
-                          <div
-                            className="sc-readiness-bar-fill"
-                            style={{ width: `${readinessProgress}%` }}
-                          />
-                        </div>
-
-                        <div className="sc-readiness-list">
-                          {readinessItems.map((item) => (
-                            <button
-                              type="button"
-                              key={item.label}
-                              className={`sc-readiness-row ${item.complete ? 'is-complete' : ''}`}
-                              onClick={() => setActiveTab(item.tab)}
-                            >
-                              <div className="sc-readiness-status-icon">
-                                {item.complete ? (
-                                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-                                ) : (
-                                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/></svg>
-                                )}
-                              </div>
-                              <div className="sc-readiness-info">
-                                <strong>{item.label}</strong>
-                                <small>{item.detail}</small>
-                              </div>
-                              <span className="sc-readiness-chevron">
-                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
-                              </span>
-                            </button>
-                          ))}
-                        </div>
-                      </section>
-
-                      {/* Scheduled services */}
-                      <section className="sc-dashboard-panel">
-                        <div className="sc-panel-header">
-                          <div>
-                            <div className="sc-panel-kicker">Schedule</div>
-                            <h2 className="sc-panel-title">Upcoming Services</h2>
-                          </div>
-                          <button type="button" className="sc-text-link-btn" onClick={() => setActiveTab('calendar')}>
-                            View calendar
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
-                          </button>
-                        </div>
-
-                        {upcomingRequests.length === 0 ? (
-                          <div className="sc-panel-empty-state">
-                            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                            <p>No upcoming services.</p>
-                          </div>
-                        ) : (
-                          <div className="sc-stream-list">
-                            {upcomingRequests.map((request) => {
-                              const dateObj = request.wakeStartDate ? new Date(request.wakeStartDate) : null
-                              const dayNum = dateObj && !isNaN(dateObj.getTime()) ? dateObj.getDate() : '--'
-                              const monthStr = dateObj && !isNaN(dateObj.getTime()) ? dateObj.toLocaleDateString('en-PH', { month: 'short' }).toUpperCase() : 'TBD'
-                              return (
-                                <button
-                                  type="button"
-                                  key={request.id}
-                                  className="sc-stream-row"
-                                  onClick={() => openRequestDetail(request)}
-                                >
-                                  <div className="sc-calendar-chip">
-                                    <span className="sc-cal-month">{monthStr}</span>
-                                    <strong className="sc-cal-day">{dayNum}</strong>
-                                  </div>
-                                  <div className="sc-stream-body">
-                                    <strong className="sc-stream-title">{request.deceasedFullName || request.productName || 'Arrangement service'}</strong>
-                                    <span className="sc-stream-subtitle">
-                                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-                                      {request.wakeAddress || request.churchName || 'Venue not set'}
-                                    </span>
-                                  </div>
-                                  <span className="sc-stream-meta-date">{formatScheduleDate(request.wakeStartDate)}</span>
-                                  <span className="sc-stream-chevron">
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
+                                </div>
+                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', justifyContent: 'flex-end' }}>
+                                  <span className={`sc-status sc-status-${cleanStatus}`}>
+                                    {statusBadgeText}
                                   </span>
-                                </button>
-                              )
-                            })}
-                          </div>
-                        )}
-                      </section>
-                    </div>
+                                  {showExtraDownpaymentBadge ? (
+                                    <span className="sc-status sc-status-payment_verified">
+                                      Downpayment Confirmed
+                                    </span>
+                                  ) : null}
+                                </div>
+                                <span className="sc-stream-chevron">
+                                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
+                                </span>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </section>
+                    <section className="sc-dashboard-panel">
+                      <div className="sc-panel-header">
+                        <div>
+                          <h2 className="sc-panel-title">Upcoming Services</h2>
+                        </div>
+                        <button type="button" className="sc-text-link-btn" onClick={() => setActiveTab('calendar')}>
+                          View schedule
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
+                        </button>
+                      </div>
+
+                      {upcomingRequests.length === 0 ? (
+                        <div className="sc-panel-empty-state">
+                          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                          <p>No upcoming services.</p>
+                        </div>
+                      ) : (
+                        <div className="sc-stream-list">
+                          {upcomingRequests.map((request) => {
+                            const dateObj = request.wakeStartDate ? new Date(request.wakeStartDate) : null
+                            const dayNum = dateObj && !isNaN(dateObj.getTime()) ? dateObj.getDate() : '--'
+                            const monthStr = dateObj && !isNaN(dateObj.getTime()) ? dateObj.toLocaleDateString('en-PH', { month: 'short' }).toUpperCase() : 'TBD'
+                            return (
+                              <button
+                                type="button"
+                                key={request.id}
+                                className="sc-stream-row"
+                                onClick={() => openRequestDetail(request)}
+                              >
+                                <div className="sc-calendar-chip">
+                                  <span className="sc-cal-month">{monthStr}</span>
+                                  <strong className="sc-cal-day">{dayNum}</strong>
+                                </div>
+                                <div className="sc-stream-body">
+                                  <strong className="sc-stream-title">{request.deceasedFullName || request.productName || 'Arrangement service'}</strong>
+                                  <span className="sc-stream-subtitle">
+                                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                                    {request.wakeAddress || request.churchName || 'Venue not set'}
+                                  </span>
+                                </div>
+                                <span className="sc-stream-meta-date">{formatScheduleDate(request.wakeStartDate)}</span>
+                                <span className="sc-stream-chevron">
+                                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
+                                </span>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </section>
                   </div>
                 </div>
               )}
@@ -3957,7 +3874,7 @@ export default function SellerCentrePage() {
 
                           <div className='sc-customer-card-grid'>
                             <div className='sc-customer-card-cell'>
-                              <span className='sc-customer-card-label'>Cases</span>
+                              <span className='sc-customer-card-label'>Requests</span>
                               <strong className='sc-customer-card-val'>
                                 {customer.arrangements.length} {customer.arrangements.length === 1 ? 'case' : 'cases'}
                               </strong>
@@ -4171,14 +4088,14 @@ export default function SellerCentrePage() {
                               <small>{request.wakeStartDate ? new Date(`${String(request.wakeStartDate).slice(0, 10)}T00:00:00`).toLocaleDateString('en-PH', { month: 'short' }) : 'TBD'}</small>
                             </span>
                             <span className='sc-schedule-main'>
-                              <strong>{request.deceasedFullName || request.productName || 'Arrangement case'}</strong>
+                              <strong>{request.deceasedFullName || request.productName || 'Service request'}</strong>
                               <small>{request.familyCoordinatorName || request.requesterName || 'Family coordinator'} · {request.wakeAddress || 'Venue not set'}</small>
                             </span>
                             <span className='sc-schedule-record-dates'>
                               <small>Wake</small>
                               <strong>{formatScheduleDate(request.wakeStartDate)} – {formatScheduleDate(request.wakeEndDate)}</strong>
                             </span>
-                            <span className={`sc-status sc-status-${String(request.status || '').toLowerCase()}`}>{String(request.status || 'pending').replace(/_/g, ' ')}</span>
+                            <span className={`sc-status sc-status-${String(request.status || '').toLowerCase()}`}>{getShopRequestStatusLabel(request)}</span>
                             <span className='sc-row-arrow' aria-hidden='true'>›</span>
                           </button>
                         ))}
@@ -4416,19 +4333,19 @@ export default function SellerCentrePage() {
                 <div className="sc-orders-layout">
                   <div className="sc-section-head lc-page-enter">
                     <div>
-                      <h2>Arrangement Cases</h2>
+                      <h2>Service Requests</h2>
                       <p className='sc-card-subtitle'>Track each family from request through payment, preparation, and completion.</p>
                     </div>
-                    <span className='sc-count-label'>{visibleArrangementRequests.length} cases</span>
+                    <span className='sc-count-label'>{visibleArrangementRequests.length} {visibleArrangementRequests.length === 1 ? 'request' : 'requests'}</span>
                   </div>
-                  <div className="sc-tabs lc-page-enter" role="tablist" aria-label="Arrangement case filters">
+                  <div className="sc-tabs lc-page-enter" role="tablist" aria-label="Service request filters">
                     <button
                       type="button"
                       role="tab"
                       aria-selected={arrangementFilter === 'all'}
                       className={`sc-tab${arrangementFilter === 'all' ? ' active' : ''}`}
                       onClick={() => setArrangementFilter('all')}
-                    >All Cases ({requests.length})</button>
+                    >All Requests ({requests.length})</button>
                     <button
                       type="button"
                       role="tab"
@@ -4515,15 +4432,11 @@ export default function SellerCentrePage() {
                               <td>
                                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
                                   <span className={`sc-status sc-status-${(r.status || 'pending').toLowerCase()}`}>
-                                    {String(r.status || '').toLowerCase() === 'payment_verified'
-                                      ? (String(r.paymentOption || '').toLowerCase() === 'downpayment' ? 'Downpayment Confirmed' : 'Payment Confirmed')
-                                      : String(r.status || '').toLowerCase() === 'payment_submitted'
-                                        ? (String(r.paymentOption || '').toLowerCase() === 'downpayment' ? 'Downpayment Submitted' : 'Payment Submitted')
-                                        : (r.status || 'pending').replace(/_/g, ' ')}
+                                    {getShopRequestStatusLabel(r)}
                                   </span>
                                   {String(r.paymentOption || '').toLowerCase() === 'downpayment'
                                     && Boolean(r.paymentVerifiedAt)
-                                    && String(r.status || '').toLowerCase() !== 'payment_verified' ? (
+                                    && !['paid_waiting_for_split', 'payment_verified'].includes(String(r.status || '').toLowerCase()) ? (
                                     <span className="sc-status sc-status-payment_verified">
                                       Downpayment Confirmed
                                     </span>
@@ -5180,7 +5093,7 @@ export default function SellerCentrePage() {
               {activeTab === 'payments' && (
                 <div className="sc-family-payments-layout">
                   <header className="sc-family-payments-header">
-                    <div><h2>Family Payments</h2><p>Review customer payments for arrangement cases.</p></div>
+                    <div><h2>Family Payments</h2><p>Review customer payments for service requests.</p></div>
                     <button type="button" className="sc-family-payments-refresh" onClick={() => void loadData()} disabled={loading}>
                       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></svg>
                       Refresh
@@ -6055,8 +5968,8 @@ export default function SellerCentrePage() {
                 </div>
               </div>
               <div className='sc-summary-strip'>
-                <div><strong>{selectedCustomer.arrangements.length}</strong><span>Total cases</span></div>
-                <div><strong>{selectedCustomer.activeCount}</strong><span>Active cases</span></div>
+                <div><strong>{selectedCustomer.arrangements.length}</strong><span>Total requests</span></div>
+                <div><strong>{selectedCustomer.activeCount}</strong><span>Active requests</span></div>
                 <div><strong>{formatPeso(selectedCustomer.totalValue)}</strong><span>Confirmed value</span></div>
               </div>
               <div className='sc-detail-section sc-customer-history-section'>
@@ -6068,10 +5981,10 @@ export default function SellerCentrePage() {
                     {selectedCustomer.arrangements.map((request) => (
                       <button key={request.id} type='button' className='sc-history-row' onClick={() => { setSelectedCustomerId(null); openRequestDetail(request) }}>
                         <span className='sc-history-row-copy'>
-                          <strong>{request.deceasedFullName || request.productName || 'Arrangement case'}</strong>
+                          <strong>{request.deceasedFullName || request.productName || 'Service request'}</strong>
                           <small>{request.productName || 'Custom service'} · {formatTimestamp(request.createdAt)}</small>
                         </span>
-                        <span className={`sc-status sc-status-${String(request.status || '').toLowerCase()}`}>{String(request.status || 'pending').replace(/_/g, ' ')}</span>
+                        <span className={`sc-status sc-status-${String(request.status || '').toLowerCase()}`}>{getShopRequestStatusLabel(request)}</span>
                         <span className='sc-row-arrow' aria-hidden='true'>›</span>
                       </button>
                     ))}
@@ -6375,7 +6288,7 @@ export default function SellerCentrePage() {
             <div className="sc-modal sc-request-modal" role="dialog" aria-modal="true" aria-labelledby="sc-request-title" onClick={(e) => e.stopPropagation()}>
               <div className="sc-modal-header sc-request-modal-header">
                 <div>
-                  <span className="sc-request-eyebrow">Arrangement case #{r.id.slice(0, 8).toUpperCase()}</span>
+                  <span className="sc-request-eyebrow">Service request #{r.id.slice(0, 8).toUpperCase()}</span>
                   <h3 id="sc-request-title">Service request</h3>
                 </div>
                 <div className="sc-request-header-actions">
@@ -6494,7 +6407,7 @@ export default function SellerCentrePage() {
                       <span aria-hidden="true">
                         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
                       </span>
-                      <div><h4>Case timeline</h4><p>Recorded milestones for this request</p></div>
+                      <div><h4>Request timeline</h4><p>Recorded milestones for this request</p></div>
                     </div>
                     <ol className="sc-request-timeline">
                       {timelineItems.map((item, index) => (

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
+import { useConfirmDialog } from '@/hooks/useConfirmDialog'
 import { APP_ICON_TRANSPARENT_URL } from '@/assets/appIconAssets'
 import { createXenditShopCheckout, syncXenditShopPayment } from '@/utils/xenditShop'
 import { getPaymentSetting } from '@/utils/paymentSettings'
@@ -81,6 +82,7 @@ export default function XenditShopPaymentCard({
   onSuccess,
 }: Props) {
   const { openAlert, alertDialog } = useAlertDialog()
+  const { openConfirm, confirmDialog } = useConfirmDialog()
   const [ready, setReady] = useState(false)
   const [starting, setStarting] = useState(false)
   const [fee, setFee] = useState(0)
@@ -90,7 +92,6 @@ export default function XenditShopPaymentCard({
   const [shopName, setShopName] = useState('Funeral shop')
   const [paidUntil, setPaidUntil] = useState<string | null>(null)
   const [selectedPayment, setSelectedPayment] = useState<Payment | null>(null)
-  const [purchaseConfirmOpen, setPurchaseConfirmOpen] = useState(false)
   const onSuccessRef = useRef(onSuccess)
   const paymentCompleteRef = useRef(false)
   const paymentStateReadyRef = useRef(false)
@@ -203,6 +204,12 @@ export default function XenditShopPaymentCard({
     () => payments.find((payment) => payment.status === 'verified') || null,
     [payments],
   )
+  const manualPending = latestPending?.paymentProvider === 'manual'
+  const checkoutState = useRef({ fee, manualPending })
+
+  useEffect(() => {
+    checkoutState.current = { fee, manualPending }
+  }, [fee, manualPending])
 
   const paidUntilTime = paidUntil ? new Date(paidUntil).getTime() : Number.NaN
   const subscriptionActive = Number.isFinite(paidUntilTime) && paidUntilTime > Date.now()
@@ -226,7 +233,7 @@ export default function XenditShopPaymentCard({
 
   const startCheckout = async () => {
     if (starting) return
-    if (paymentComplete) {
+    if (paymentComplete || paymentCompleteRef.current) {
       openAlert({
         title: subscriptionActive ? 'Subscription already paid' : 'Payment already confirmed',
         message: subscriptionActive
@@ -245,7 +252,6 @@ export default function XenditShopPaymentCard({
     try {
       const result = await createXenditShopCheckout('all')
       if (result.paid) {
-        setPurchaseConfirmOpen(false)
         await load()
         paymentCompleteRef.current = true
         paymentStateReadyRef.current = true
@@ -257,14 +263,29 @@ export default function XenditShopPaymentCard({
       if (!result.checkoutUrl) throw new Error('The payment provider did not return a checkout page.')
       window.location.assign(result.checkoutUrl)
     } catch (error) {
-      openAlert({
-        title: 'Unable to start payment',
-        message: customerFacingError(error),
-        tone: 'danger',
-        okLabel: 'Close',
-      })
       setStarting(false)
+      throw error
     }
+  }
+
+  const confirmCheckout = () => {
+    openConfirm({
+      title: 'Confirm payment',
+      message: 'LifeCycle shop registration & renewal',
+      details: [`${shopName} — ${peso(fee)}`, 'GCash, Maya, cards & online banking'],
+      confirmLabel: 'Continue to payment',
+      pendingLabel: 'Opening checkout…',
+      getErrorMessage: customerFacingError,
+      onConfirm: () => {
+        if (checkoutState.current.fee !== fee) {
+          throw new Error('The fee changed. Close this dialog and review the updated amount.')
+        }
+        if (checkoutState.current.manualPending) {
+          throw new Error('Your previous payment is awaiting review.')
+        }
+        return startCheckout()
+      },
+    })
   }
 
   if (!ready) {
@@ -280,7 +301,6 @@ export default function XenditShopPaymentCard({
   const currentHistoryPage = Math.min(historyPage, historyPageCount)
   const historyStart = (currentHistoryPage - 1) * historyPageSize
   const visiblePayments = payments.slice(historyStart, historyStart + historyPageSize)
-  const manualPending = latestPending?.paymentProvider === 'manual'
   const returned = new URLSearchParams(window.location.search).get('xendit')
   const statusPillLabel = subscriptionActive
     ? 'Active'
@@ -343,7 +363,7 @@ export default function XenditShopPaymentCard({
               type="button"
               className="lp-primary-btn"
               disabled={starting || fee <= 0 || manualPending}
-              onClick={() => setPurchaseConfirmOpen(true)}
+              onClick={confirmCheckout}
             >
               {starting
                 ? 'Opening…'
@@ -450,52 +470,7 @@ export default function XenditShopPaymentCard({
         />
       </section>
 
-      {purchaseConfirmOpen && !paymentComplete && (
-        <div className="lp-modal-overlay" role="presentation" onMouseDown={() => !starting && setPurchaseConfirmOpen(false)}>
-          <section className="lp-confirm-modal" role="dialog" aria-modal="true" aria-label="Confirm payment" onMouseDown={event => event.stopPropagation()}>
-            <header className="lp-modal-header">
-              <div>
-                <h3>Confirm payment</h3>
-                <p>LifeCycle shop registration &amp; renewal</p>
-              </div>
-              <button
-                type="button"
-                className="lp-modal-close"
-                onClick={() => setPurchaseConfirmOpen(false)}
-                aria-label="Close checkout"
-              >
-                ×
-              </button>
-            </header>
-            <div className="lp-confirm-summary">
-              <div>
-                <strong>{shopName}</strong>
-                <span>GCash, Maya, cards &amp; online banking</span>
-              </div>
-              <b>{peso(fee)}</b>
-            </div>
-            <footer className="lp-confirm-actions">
-              <button
-                type="button"
-                className="lp-secondary-btn"
-                disabled={starting}
-                onClick={() => setPurchaseConfirmOpen(false)}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="lp-primary-btn"
-                aria-busy={starting}
-                disabled={starting}
-                onClick={() => void startCheckout()}
-              >
-                {starting ? 'Opening checkout…' : 'Continue to payment'}
-              </button>
-            </footer>
-          </section>
-        </div>
-      )}
+      {confirmDialog}
 
       {selectedPayment && (
         <div className='pm-receipt-overlay' role='presentation' onMouseDown={() => setSelectedPayment(null)}>

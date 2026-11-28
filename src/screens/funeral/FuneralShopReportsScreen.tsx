@@ -84,12 +84,12 @@ export default function FuneralShopReportsScreen({ navigation }: any) {
     <SafeAreaView style={styles.screen}>
       <View style={styles.header}>
         <AppBackButton onPress={() => navigation.goBack()} />
-        <View style={styles.headerCopy}><Text style={styles.title}>Shop Reports</Text><Text style={styles.subtitle}>Last six months</Text></View>
+        <View style={styles.headerCopy}><Text style={styles.title}>Analytics</Text><Text style={styles.subtitle}>Last six months</Text></View>
         <TouchableOpacity style={styles.iconButton} disabled={loading} onPress={() => void load()}><Ionicons name='refresh-outline' size={20} color='#33453f' /></TouchableOpacity>
       </View>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         {loading && !overview ? (
-          <ContentSkeleton label="Loading shop reports" style={{ gap: 12 }}>
+          <ContentSkeleton label="Loading shop analytics" style={{ gap: 12 }}>
             <MetricPlaceholders gridStyle={styles.metrics} tileStyle={styles.metricCard} />
             <View style={styles.card}>
               <Text style={styles.cardTitle}>Revenue</Text>
@@ -97,7 +97,7 @@ export default function FuneralShopReportsScreen({ navigation }: any) {
               <ChartPlotPlaceholder height={160} />
             </View>
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>Cases</Text>
+              <Text style={styles.cardTitle}>Requests</Text>
               <Text style={styles.cardSub}>Confirmed sales by month</Text>
               <ChartPlotPlaceholder height={150} />
             </View>
@@ -118,12 +118,12 @@ export default function FuneralShopReportsScreen({ navigation }: any) {
               <SimpleBarChart data={overview.monthlyRevenue} formatValue={formatCompactPeso} showValues barColor='#4d7568' height={160} />
             </View>
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>Cases</Text><Text style={styles.cardSub}>Confirmed sales by month</Text>
+              <Text style={styles.cardTitle}>Requests</Text><Text style={styles.cardSub}>Confirmed sales by month</Text>
               <SimpleBarChart data={overview.monthlySales} showValues barColor='#486a84' height={150} />
             </View>
 
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>Case pipeline</Text><Text style={styles.cardSub}>Current request status</Text>
+              <Text style={styles.cardTitle}>Request pipeline</Text><Text style={styles.cardSub}>Current request status</Text>
               {overview.breakdown.map((item) => {
                 const max = overview.breakdown.reduce((highest, entry) => Math.max(highest, entry.value), 1);
                 return <View key={item.label} style={styles.pipelineRow}><Text style={styles.pipelineLabel}>{item.label}</Text><View style={styles.track}><View style={[styles.fill, { width: `${Math.max(3, Math.round((item.value / max) * 100))}%`, backgroundColor: item.color }]} /></View><Text style={styles.pipelineValue}>{item.value}</Text></View>;

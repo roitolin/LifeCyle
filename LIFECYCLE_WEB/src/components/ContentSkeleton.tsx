@@ -276,7 +276,7 @@ export function DashboardSkeleton({ kind }: { kind: 'analytics' | 'admin' | 'sel
           {[0, 1, 2, 3, 4, 5].map(index => <article key={index}><MetricSkeleton /></article>)}
         </div>
         <div className="sc-report-panel">
-          <div className="sc-card-header"><h3>Cases received - last 6 months</h3></div>
+          <div className="sc-card-header"><h3>Requests received - last 6 months</h3></div>
           <div className="sc-simple-chart">
             {[0, 1, 2, 3, 4, 5].map(index => (
               <div className="sc-chart-column" key={index}>
@@ -289,16 +289,25 @@ export function DashboardSkeleton({ kind }: { kind: 'analytics' | 'admin' | 'sel
     </SkeletonRegion>
   )
   return (
-    <SkeletonRegion label="Loading your shop centre">
+    <SkeletonRegion label="Loading your shop center">
       <div className="sc-dashboard-overview">
         <div className="sc-dashboard-hero">
-          <div className="sc-dashboard-hero-main">
-            <SkeletonBlock className="sc-dashboard-hero-avatar-placeholder" />
-            <div className="sc-dashboard-hero-details lc-skeleton-copy"><SkeletonBlock className="lc-skeleton-heading" /><SkeletonBlock className="lc-skeleton-short" /></div>
-          </div>
+          <div className="sc-dashboard-hero-details lc-skeleton-copy"><SkeletonBlock className="lc-skeleton-heading" /><SkeletonBlock className="lc-skeleton-short" /></div>
         </div>
         <div className="sc-dashboard-kpis">
           {[0, 1, 2, 3].map(index => <article key={index} className="sc-kpi-card"><MetricSkeleton /></article>)}
+        </div>
+        <div className="sc-dashboard-grid">
+          {['Pending work', 'Shop setup'].map(title => (
+            <section key={title} className="sc-dashboard-panel">
+              <div className="sc-panel-header"><h2 className="sc-panel-title">{title}</h2></div>
+              {[0, 1, 2].map(index => (
+                <div key={index} className="sc-stream-row">
+                  <div className="sc-stream-body lc-skeleton-copy"><SkeletonBlock /><SkeletonBlock className="lc-skeleton-short" /></div>
+                </div>
+              ))}
+            </section>
+          ))}
         </div>
         <section className="sc-dashboard-panel sc-analytics-panel">
           <div className="sc-panel-header sc-performance-header">

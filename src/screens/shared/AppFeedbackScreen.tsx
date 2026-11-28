@@ -24,6 +24,7 @@ import { MAX_FEEDBACK_LENGTH, editFeedbackEntry, feedbackSources, fetchFeedbackB
 import { useResponsive } from "../../utils/responsive";
 import { useAuth } from "../../context/AuthContext";
 import FeedbackThread, { AnonymousFeedbackOption, FeedbackAction, FeedbackAvatar, feedbackAuthor, formatFeedbackTime } from "./FeedbackThread";
+import { useConfirmation } from '@/providers/ConfirmationProvider';
 
 const RATING_VALUES = [1, 2, 3, 4, 5];
 const FILTERS = [
@@ -52,6 +53,7 @@ type EditState = {
 } | null;
 
 export default function AppFeedbackScreen() {
+  const showConfirmation = useConfirmation();
   const { isDesktop } = useResponsive();
   const { user } = useAuth();
   const viewerId = user?.id;
@@ -209,7 +211,7 @@ export default function AppFeedbackScreen() {
 
   const promptDelete = (kind: "post" | "reply", id: string) => {
     const label = kind === "post" ? "Feedback" : "Reply";
-    Alert.alert("Delete " + label, kind === "post" ? "Delete this feedback and all replies?" : "Delete this reply?", [
+    showConfirmation("Delete " + label, kind === "post" ? "Delete this feedback and all replies?" : "Delete this reply?", [
       { text: "Cancel", style: "cancel" },
       {
         text: "Delete",

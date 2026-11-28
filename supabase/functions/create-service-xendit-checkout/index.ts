@@ -1,7 +1,12 @@
 // eslint-disable-next-line import/no-unresolved
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { consumeUserRateLimit } from '../_shared/security.ts';
-import { availableShopCheckoutChannels, matchesAllowedPaymentChannels } from '../_shared/shopCheckoutChannels.ts';
+import {
+  availableShopCheckoutChannels,
+  matchesAllowedPaymentChannels,
+  PHP_WALLET_LIMIT,
+  serviceCheckoutChannels,
+} from '../_shared/shopCheckoutChannels.ts';
 
 const CREATE_SESSION_URL = 'https://api.xendit.co/sessions';
 const MAX_BODY_BYTES = 16 * 1024;
@@ -125,6 +130,30 @@ async function resetExpiredCheckout(admin: any, requestId: string, checkoutId: s
   return data === true;
 }
 
+async function releaseUncreatedCheckout(admin: any, requestId: string, claimId: string) {
+  const { error } = await admin
+    .from('funeral_service_requests')
+    .update({
+      providerCheckoutClaimId: null,
+      providerCheckoutClaimedAt: null,
+      providerStatus: 'checkout_failed',
+      updatedAt: new Date().toISOString(),
+    })
+    .eq('id', requestId)
+    .eq('status', 'awaiting_payment')
+    .eq('providerCheckoutClaimId', claimId)
+    .is('providerCheckoutId', null)
+    .is('providerPaymentCompletedAt', null);
+  if (error) console.error('Unable to release the service checkout claim:', error.code || 'unknown');
+}
+
+function unavailableAmountResponse(request: Request) {
+  return jsonResponse(request, {
+    error: 'Online payment is unavailable for this amount. Choose a down payment or cash if available, or contact the shop.',
+    code: 'NO_ELIGIBLE_PAYMENT_CHANNEL',
+  }, 409);
+}
+
 async function syncAndReconcileSession(
   admin: any,
   xenditSecretKey: string,
@@ -145,12 +174,11 @@ async function syncAndReconcileSession(
       checkoutId
     ).trim();
     const sessionAmount = Number(session?.amount);
-    const paymentMethod = String(
-      session?.payment_method ||
-      session?.payment_channel ||
-      session?.channel_code ||
-      'gcash'
-    ).toLowerCase();
+    const sessionChannels = session?.allowed_payment_channels;
+    const singleChannel = Array.isArray(sessionChannels) && sessionChannels.length === 1 ? sessionChannels[0] : null;
+    const paymentMethod = [session?.channel_code, session?.payment_channel, session?.payment_method, singleChannel]
+      .find((value): value is string => typeof value === 'string' && value.trim().length > 0)
+      ?.trim().toLowerCase();
 
     const referenceId = String(
       claim?.referenceId ||
@@ -186,7 +214,7 @@ async function syncAndReconcileSession(
       p_split_amount: null,
       p_livemode: false,
       p_payload: session || {},
-      p_payment_method: paymentMethod,
+      p_payment_method: paymentMethod ?? null,
     });
 
     if (syncError) {
@@ -206,7 +234,7 @@ async function syncAndReconcileSession(
           shopNetAmount: computedShopNet > 0 ? computedShopNet : serviceRequest.shopNetAmount,
           payoutAmount: computedShopNet > 0 ? computedShopNet : serviceRequest.shopNetAmount,
           providerPaymentId: paymentId || checkoutId,
-          providerPaymentMethod: paymentMethod,
+          ...(paymentMethod ? { providerPaymentMethod: paymentMethod } : {}),
           providerStatus: 'payment_verified',
           providerPaymentCompletedAt: nowIso,
           paymentSubmittedAt: nowIso,
@@ -499,9 +527,6 @@ Deno.serve(async (request) => {
     return jsonResponse(request, { error: 'Choose one of the payment methods configured by this shop.' }, 409);
   }
   const payoutChannel = selectedMethod?.accountChannel || defaultPayoutChannel;
-  const allowedChannels = selectedMethod
-    ? [selectedMethod.providerChannel]
-    : availableMethods.map((method) => method.providerChannel);
 
   // Direct payout model: claim checkout
   const idempotencyKey = `lifecycle-service-${requestId}`;
@@ -542,6 +567,11 @@ Deno.serve(async (request) => {
         livemode: false,
       });
     }
+    const savedAmount = amountDetails(claim.amount)?.amount;
+    if (savedAmount == null) {
+      return jsonResponse(request, { error: 'The saved checkout amount is invalid.' }, 409);
+    }
+    const savedEligibleChannels = serviceCheckoutChannels(savedAmount, selectedMethod?.accountChannel);
     if (syncResult.status === 'expired') {
       if (!syncResult.reset) {
         return jsonResponse(request, { error: 'The expired checkout could not be refreshed. Please try again.' }, 500);
@@ -557,16 +587,23 @@ Deno.serve(async (request) => {
         return jsonResponse(request, { error: 'Unable to prepare a fresh checkout.' }, 409);
       }
       claim = firstRpcRow<any>(retryClaimData);
-    } else if (!matchesAllowedPaymentChannels(syncResult.allowedChannels, allowedChannels)) {
+    } else if (selectedMethod && savedEligibleChannels.length === 0) {
+      return unavailableAmountResponse(request);
+    } else if (!matchesAllowedPaymentChannels(
+      syncResult.allowedChannels,
+      savedEligibleChannels,
+      isAnyMethod && savedAmount > PHP_WALLET_LIMIT,
+    )) {
       if (syncResult.status !== 'ACTIVE') {
         return jsonResponse(request, { error: 'Unable to verify the saved checkout methods. Please try again.' }, 502);
       }
       const canceled = await cancelXenditSession(xenditSecretKey, existingCheckoutId).catch(() => null);
-      if (!canceled?.ok) {
-        return jsonResponse(request, { error: 'Unable to refresh the saved checkout methods. Please try again.' }, 502);
-      }
       const refreshed = await syncAndReconcileSession(admin, xenditSecretKey, existingCheckoutId, requestId, serviceRequest, claim);
+      if (refreshed.paid) {
+        return jsonResponse(request, { paid: true, status: 'payment_verified', requestId, testMode: true, livemode: false });
+      }
       if (!refreshed.reset) {
+        if (!canceled?.ok) console.error('Unable to cancel the saved Xendit service checkout.');
         return jsonResponse(request, { error: 'Unable to refresh the saved checkout methods. Please try again.' }, 502);
       }
       const retry = await admin.rpc('claim_xendit_service_checkout', {
@@ -617,6 +654,12 @@ Deno.serve(async (request) => {
     return jsonResponse(request, { error: 'The authoritative casket price or commission is invalid.' }, 409);
   }
 
+  const allowedChannels = serviceCheckoutChannels(gross.amount, selectedMethod?.accountChannel);
+  if (allowedChannels.length === 0) {
+    await releaseUncreatedCheckout(admin, requestId, checkoutClaimId);
+    return unavailableAmountResponse(request);
+  }
+
   const { error: receiverSnapshotError } = await admin
     .from('funeral_service_requests')
     .update({ payoutChannelCode: payoutChannel, updatedAt: new Date().toISOString() })
@@ -638,7 +681,6 @@ Deno.serve(async (request) => {
     currency: 'PHP',
     country: 'PH',
     capture_method: 'AUTOMATIC',
-    allowed_payment_channels: allowedChannels,
     expires_at: new Date(Date.now() + CHECKOUT_TTL_MS).toISOString(),
     locale: 'en',
     description: `LifeCycle casket payment - ${productName}`.slice(0, 200),
@@ -651,15 +693,31 @@ Deno.serve(async (request) => {
     },
   };
 
-  const xenditResponse = await xenditRequest(xenditSecretKey, {
-    method: 'POST',
-    // No for-user-id or with-split-rule headers — payment goes to admin account
-    body: JSON.stringify(checkoutBody),
-  }).catch(() => null);
-  const responseJson = xenditResponse ? await xenditResponse.json().catch(() => null) : null;
+  const highAmount = gross.amount > PHP_WALLET_LIMIT;
+  // Xendit can reject a group containing an inactive channel. Retry individual
+  // channels only after an explicit rejection that did not create a session.
+  const channelGroups = highAmount && isAnyMethod && allowedChannels.length > 1
+    ? [allowedChannels, ...allowedChannels.map((channel) => [channel])]
+    : [allowedChannels];
+  let xenditResponse: Response | null = null;
+  let responseJson = null;
+  let submittedChannels = allowedChannels;
+  for (const channels of channelGroups) {
+    submittedChannels = channels;
+    xenditResponse = await xenditRequest(xenditSecretKey, {
+      method: 'POST',
+      body: JSON.stringify({ ...checkoutBody, allowed_payment_channels: channels }),
+    }).catch(() => null);
+    responseJson = xenditResponse ? await xenditResponse.json().catch(() => null) : null;
+    if (xenditResponse?.status !== 400 || responseJson?.error_code !== 'INVALID_PAYMENT_CHANNEL') break;
+  }
   if (!xenditResponse?.ok) {
     const code = String(responseJson?.error_code || 'checkout_failed').slice(0, 80);
     console.error('Xendit service checkout creation failed:', code);
+    if (xenditResponse?.status === 400 && ['INVALID_PAYMENT_CHANNEL', 'INVALID_AMOUNT'].includes(code)) {
+      await releaseUncreatedCheckout(admin, requestId, checkoutClaimId);
+      return unavailableAmountResponse(request);
+    }
     return jsonResponse(request, { error: 'Payment checkout is temporarily unavailable.', code }, 502);
   }
 
@@ -675,6 +733,15 @@ Deno.serve(async (request) => {
     responseAmount?.cents === gross.cents;
   if (!validResponse) {
     return jsonResponse(request, { error: 'The payment provider returned an invalid checkout response.' }, 502);
+  }
+  if (highAmount && responseJson.allowed_payment_channels != null &&
+      !matchesAllowedPaymentChannels(responseJson.allowed_payment_channels, submittedChannels, true)) {
+    const canceled = await cancelXenditSession(xenditSecretKey, paymentSessionId).catch(() => null);
+    if (!canceled?.ok) {
+      return jsonResponse(request, { error: 'Unable to close an unusable checkout. Please try again.' }, 502);
+    }
+    await releaseUncreatedCheckout(admin, requestId, checkoutClaimId);
+    return unavailableAmountResponse(request);
   }
 
   const { data: storedData, error: storeError } = await admin.rpc('store_xendit_service_checkout', {
