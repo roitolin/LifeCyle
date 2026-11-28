@@ -398,8 +398,8 @@ export default function CustomCasketRequestPage() {
             Our heartfelt condolences are with you and your family during this difficult time.
           </p>
           <p className="checkout-success-ref">Reference: {successState.requestId}</p>
-          <Link to="/user/requests" className="checkout-success-primary">Track My Request</Link>
-          <PageBackButton fallbackTo={returnToShop} className="checkout-success-secondary" />
+          <Link to="/user/requests" replace className="checkout-success-primary">Track My Request</Link>
+          <PageBackButton to={returnToShop} label="Back to shop" className="checkout-success-secondary" />
         </div>
       </div>
     )

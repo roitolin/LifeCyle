@@ -184,12 +184,12 @@ export default function FuneralShopBankPayoutScreen({ navigation, route }: any) 
   }, [resendCooldown]);
 
   const handleBack = () => {
+    setBankDropdownOpen(false);
     if (page === "verify") {
       setPage("setup");
       return;
     }
     if (page === "setup" && accounts.length > 0 && initialMode !== "add") {
-      setBankDropdownOpen(false);
       setPage("list");
       return;
     }
@@ -637,14 +637,7 @@ export default function FuneralShopBankPayoutScreen({ navigation, route }: any) 
               {accounts.length > 0 ? (
                 <TouchableOpacity
                   style={styles.secondaryBtn}
-                  onPress={() => {
-                    setBankDropdownOpen(false);
-                    if (initialMode === "add" && navigation.canGoBack?.()) {
-                      navigation.goBack();
-                    } else {
-                      setPage("list");
-                    }
-                  }}
+                  onPress={handleBack}
                   disabled={saving}
                 >
                   <Text style={styles.secondaryBtnText}>Cancel</Text>

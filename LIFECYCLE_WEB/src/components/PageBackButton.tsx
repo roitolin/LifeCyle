@@ -3,6 +3,7 @@ import { usePageBack } from '@/hooks/usePageBack'
 type PageBackButtonProps = {
   label?: string
   fallbackTo?: string
+  to?: string
   className?: string
   onClick?: () => void
 }
@@ -10,10 +11,11 @@ type PageBackButtonProps = {
 export default function PageBackButton({
   label = 'Back',
   fallbackTo,
+  to,
   className = '',
   onClick,
 }: PageBackButtonProps) {
-  const goBack = usePageBack(fallbackTo)
+  const goBack = usePageBack(fallbackTo, to)
 
   return (
     <button

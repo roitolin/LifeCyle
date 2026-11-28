@@ -187,7 +187,7 @@ export default function FuneralCheckoutScreen({ navigation, route }: any) {
   const submitRequest = useCallback(async () => {
     if (!cartItem) {
       Alert.alert("Unavailable", "Selected cart item is missing.");
-      navigation.goBack();
+      navigation.popTo("FuneralTabs", { screen: "Carts" });
       return;
     }
 
@@ -382,8 +382,8 @@ export default function FuneralCheckoutScreen({ navigation, route }: any) {
       <SafeAreaView style={styles.screen}>
         <View style={styles.emptyWrap}>
           <Text style={styles.emptyTitle}>No cart item selected</Text>
-          <TouchableOpacity style={styles.primaryButton} onPress={() => navigation.goBack()}>
-            <Text style={styles.primaryButtonText}>Go Back</Text>
+          <TouchableOpacity style={styles.primaryButton} onPress={() => navigation.popTo("FuneralTabs", { screen: "Carts" })}>
+            <Text style={styles.primaryButtonText}>Back to Cart</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -433,7 +433,7 @@ export default function FuneralCheckoutScreen({ navigation, route }: any) {
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.secondaryButton}
-            onPress={() => navigation.navigate("FuneralTabs", { screen: "Carts" })}
+            onPress={() => navigation.popTo("FuneralTabs", { screen: "Carts" })}
           >
             <Text style={styles.secondaryButtonText}>Back to Cart</Text>
           </TouchableOpacity>

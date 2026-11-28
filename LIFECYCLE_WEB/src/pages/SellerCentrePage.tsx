@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type UIEvent } from 'react'
 import PrepaidCommissionBalance from '@/components/PrepaidCommissionBalance'
-import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh'
 import { acceptFuneralServiceRequest } from '@/utils/serviceRequestFlow'
@@ -9,6 +9,7 @@ import './SellerCentrePage.css'
 import './SellerCentreShell.css'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useConfirmDialog } from '@/hooks/useConfirmDialog'
+import { usePageBack } from '@/hooks/usePageBack'
 import { addMonths, daysRemaining, formatSubscriptionDate, SUBSCRIPTION_MONTHS } from '@/utils/subscription'
 import { fetchNotificationsForUser } from '@/utils/supabaseNotifications'
 import { getProfileAvatar } from '@/utils/profileAvatar'
@@ -384,7 +385,9 @@ type SellerCentreTab = 'dashboard' | 'messages' | 'products' | 'packages' | 'ord
 
 function getRequestedSellerTab(tab: string | null): SellerCentreTab | null {
   if (tab === 'analytics' || tab === 'reports') return 'analytics'
-  if (tab === 'messages' || tab === 'orders' || tab === 'settings' || tab === 'registered_information' || tab === 'withdrawals') return tab
+  if (tab === 'dashboard' || tab === 'messages' || tab === 'products' || tab === 'packages' || tab === 'orders'
+    || tab === 'customers' || tab === 'calendar' || tab === 'payments' || tab === 'withdrawals'
+    || tab === 'admin_payments' || tab === 'settings' || tab === 'registered_information') return tab
   return null
 }
 type WithdrawalExportRecord = {
@@ -908,7 +911,9 @@ function shopStatusMeta(status: string, rejectionReason: string | null) {
 
 export default function SellerCentrePage() {
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
+  const backToShopSettings = usePageBack('/seller', '/seller?tab=settings')
+  const { key: locationKey } = useLocation()
+  const [searchParams, setSearchParams] = useSearchParams()
   const { openAlert, alertDialog } = useAlertDialog()
   const { openConfirm, confirmDialog } = useConfirmDialog()
   const user = useOutletContext<User | null>()
@@ -920,7 +925,10 @@ export default function SellerCentrePage() {
   const [requests, setRequests] = useState<ServiceRequest[]>([])
   const [withdrawalSales, setWithdrawalSales] = useState<ServiceRequest[]>([])
   const [customerProfiles, setCustomerProfiles] = useState<Record<string, ServiceCustomerProfile>>({})
-  const [activeTab, setActiveTab] = useState<SellerCentreTab>(() => getRequestedSellerTab(searchParams.get('tab')) ?? 'dashboard')
+  const [subpage, setSubpage] = useState<{ tab: SellerCentreTab; locationKey: string } | null>(null)
+  const activeTab = subpage?.locationKey === locationKey
+    ? subpage.tab
+    : getRequestedSellerTab(searchParams.get('tab')) ?? 'dashboard'
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const loadController = useRef<AbortController | null>(null)
@@ -965,7 +973,7 @@ export default function SellerCentrePage() {
   const lastWorkspaceScrollTop = useRef(0)
   const [paymentVerifyingId, setPaymentVerifyingId] = useState('')
   const [familyPaymentFilter, setFamilyPaymentFilter] = useState<FamilyPaymentFilter>('all')
-  const [arrangementFilter, setArrangementFilter] = useState<ArrangementFilter>('all')
+  const arrangementFilter: ArrangementFilter = searchParams.get('arrangement') === 'custom_casket' ? 'custom_casket' : 'all'
   const [customerSearch, setCustomerSearch] = useState('')
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null)
   const [scheduleMonth, setScheduleMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1))
@@ -987,10 +995,20 @@ export default function SellerCentrePage() {
     return () => window.clearInterval(timer)
   }, [payoutResendCooldown])
 
-  useEffect(() => {
-    const requestedTab = getRequestedSellerTab(searchParams.get('tab'))
-    if (requestedTab) setActiveTab(requestedTab)
-  }, [searchParams])
+  function setActiveTab(tab: SellerCentreTab, arrangement: ArrangementFilter = arrangementFilter) {
+    if (!getRequestedSellerTab(tab)) {
+      setSubpage({ tab, locationKey })
+      return
+    }
+
+    setSubpage(null)
+    const params = new URLSearchParams(searchParams)
+    if (tab === 'dashboard') params.delete('tab')
+    else params.set('tab', tab)
+    if (tab === 'orders' && arrangement === 'custom_casket') params.set('arrangement', arrangement)
+    else params.delete('arrangement')
+    if (params.toString() !== searchParams.toString()) setSearchParams(params, { replace: true })
+  }
 
   useEffect(() => {
     const viewport = window.matchMedia(MOBILE_NAVIGATION)
@@ -3151,9 +3169,7 @@ export default function SellerCentrePage() {
       : activeTab === 'registered_information' ? 'settings' : activeTab === 'product_editor' ? 'products' : activeTab
   const selectPage = (page: SellerNavigationPage) => {
     if (!('tab' in page)) return
-    if (page.tab === 'orders') setArrangementFilter(page.id === 'custom_casket' ? 'custom_casket' : 'all')
-    if (page.tab === 'settings') navigate('/seller?tab=settings')
-    setActiveTab(page.tab)
+    setActiveTab(page.tab, page.id === 'custom_casket' ? 'custom_casket' : 'all')
   }
   const pageLink = (page: SellerNavigationPage) => {
     if (page.id === 'storefront') return `/shop/${shop.id}`
@@ -3355,10 +3371,7 @@ export default function SellerCentrePage() {
                 formatPeso={amount => `₱${formatPesoDecimal(amount)}`}
                 onRefresh={() => void loadData()}
                 onReviewProducts={() => setActiveTab('products')}
-                onOpenCases={() => {
-                  setArrangementFilter('all')
-                  setActiveTab('orders')
-                }}
+                onOpenCases={() => setActiveTab('orders', 'all')}
                 onOpenPayments={filter => {
                   setFamilyPaymentFilter(filter)
                   setActiveTab('payments')
@@ -4352,14 +4365,14 @@ export default function SellerCentrePage() {
                       role="tab"
                       aria-selected={arrangementFilter === 'all'}
                       className={`sc-tab${arrangementFilter === 'all' ? ' active' : ''}`}
-                      onClick={() => setArrangementFilter('all')}
+                      onClick={() => setActiveTab('orders', 'all')}
                     >All Requests ({requests.length})</button>
                     <button
                       type="button"
                       role="tab"
                       aria-selected={arrangementFilter === 'custom_casket'}
                       className={`sc-tab${arrangementFilter === 'custom_casket' ? ' active' : ''}`}
-                      onClick={() => setArrangementFilter('custom_casket')}
+                      onClick={() => setActiveTab('orders', 'custom_casket')}
                     >Custom Casket Requests ({customCasketRequests.length})</button>
                   </div>
                   {visibleArrangementRequests.length === 0 ? (
@@ -5458,7 +5471,7 @@ export default function SellerCentrePage() {
                   <button
                     type="button"
                     className="sc-registered-back"
-                    onClick={() => navigate('/seller?tab=settings')}
+                    onClick={backToShopSettings}
                   >
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
                     Back to Funeral Shop Settings

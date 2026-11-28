@@ -21,7 +21,7 @@ type RegistrationData = {
 
 export default function ShopRegistrationPage() {
   const navigate = useNavigate()
-  const goBack = usePageBack('/seller')
+  const goBack = usePageBack('/seller', '/seller')
   const [user, setUser] = useState<User | null>(null)
   const [loadingUser, setLoadingUser] = useState(true)
   

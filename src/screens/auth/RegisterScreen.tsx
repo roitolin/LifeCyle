@@ -388,7 +388,7 @@ export default function RegisterScreen({ navigation }: any) {
 
           <View style={styles.accountPrompt}>
             <Text style={styles.accountPromptText}>Already have an account?</Text>
-            <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate("Login")}>
+            <TouchableOpacity accessibilityRole="button" onPress={() => navigation.popTo("Login", undefined, { merge: true })}>
               <Text style={styles.accountPromptLink}>Log in</Text>
             </TouchableOpacity>
           </View>

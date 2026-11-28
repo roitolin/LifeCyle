@@ -31,11 +31,12 @@ type AccountProfile = {
 
 type AccountMobileHeaderProps = {
   homeTo?: string
+  backTo?: string
   homeLabel?: string
   showAccountMenu?: boolean
 }
 
-export default function AccountMobileHeader({ homeTo = '/funeral', homeLabel = 'home', showAccountMenu = true }: AccountMobileHeaderProps) {
+export default function AccountMobileHeader({ homeTo = '/funeral', backTo, homeLabel = 'home', showAccountMenu = true }: AccountMobileHeaderProps) {
   const [open, setOpen] = useState(false)
   const [profile, setProfile] = useState<AccountProfile | null>(null)
   const [email, setEmail] = useState('')
@@ -153,7 +154,7 @@ export default function AccountMobileHeader({ homeTo = '/funeral', homeLabel = '
             <BrandLogo to={homeTo} ariaLabel={`LifeCycle ${homeLabel}`} compact className="profile-brand-logo" />
           </div>
           <div className="profile-mobile-header-actions">
-            <PageBackButton fallbackTo={homeTo} className="profile-mobile-home-link" />
+            <PageBackButton fallbackTo={homeTo} to={backTo} label={backTo ? `Back to ${homeLabel}` : undefined} className="profile-mobile-home-link" />
           </div>
         </div>
       </header>

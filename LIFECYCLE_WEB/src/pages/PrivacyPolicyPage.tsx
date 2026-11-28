@@ -48,7 +48,7 @@ export default function PrivacyPolicyPage() {
 
   return (
     <div className="sp-page policy-page">
-      <AccountMobileHeader homeTo={returnPath} homeLabel={agreementReturn ? 'agreement' : 'home'} showAccountMenu={false} />
+      <AccountMobileHeader homeTo={returnPath} backTo={agreementReturn ? returnPath : undefined} homeLabel={agreementReturn ? 'agreement' : 'home'} showAccountMenu={false} />
       <header className="sp-header">
         <div className="sp-header-inner policy-header-inner">
           <BrandLogo compact to={returnPath} ariaLabel={agreementReturn ? 'LifeCycle agreement' : 'LifeCycle home'} />
@@ -57,7 +57,7 @@ export default function PrivacyPolicyPage() {
 
       <div className="sp-body">
         <div className="sp-body-inner policy-body-inner">
-          <div className="page-back-row"><PageBackButton fallbackTo={returnPath} label={agreementReturn ? 'Back to agreement' : 'Back'} /></div>
+          <div className="page-back-row"><PageBackButton to={agreementReturn ? returnPath : undefined} label={agreementReturn ? 'Back to agreement' : 'Back'} /></div>
           <div className="policy-content">
             <span className="policy-kicker">LifeCycle Funeral Services Philippines</span>
             <h1>Privacy Policy</h1>

@@ -55,7 +55,7 @@ export default function SellerPaymentPage() {
       <div className="sc-workspace">
         <main className="sc-content-area">
           <div className="page-back-row">
-            <PageBackButton fallbackTo="/seller" />
+            <PageBackButton to="/seller" label="Back to Shop Center" />
           </div>
           {!isLoggedIn ? (
             <div className="sc-access-denied">

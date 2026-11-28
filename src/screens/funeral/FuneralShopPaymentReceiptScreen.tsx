@@ -1,7 +1,8 @@
 import { useEffect, useState, type ComponentProps } from "react";
 import { ActivityIndicator, Image, Modal, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import AppBackButton from "@/components/AppBackButton";
 import { formatPhilippinePeso } from "@/utils/funeralCatalog";
 import {
   balanceChannelLabel,
@@ -146,7 +147,7 @@ function DetailLine({ label, value, highlight }: { label: string; value: string;
 
 export default function FuneralShopPaymentReceiptScreen({ navigation, route }: any) {
   const insets = useSafeAreaInsets();
-  const request = route.params?.request as PaymentRequest;
+  const request = route.params?.request as PaymentRequest | undefined;
   const initialBalancePayment = route.params?.balancePayment as BalancePayment | undefined;
   const [balancePayment, setBalancePayment] = useState<BalancePayment | undefined>(initialBalancePayment);
   const [loadingBalance, setLoadingBalance] = useState(false);
@@ -174,10 +175,34 @@ export default function FuneralShopPaymentReceiptScreen({ navigation, route }: a
 
   const handleClose = () => {
     if (navigation.canGoBack?.()) navigation.goBack();
-    else navigation.navigate("ShopPayments", { section: "payments" });
+    else if (navigation.getState().routeNames.includes("ShopPayments")) {
+      navigation.replace("ShopPayments", { section: "payments" });
+    } else {
+      navigation.replace("Notifications");
+    }
   };
 
-  if (!request) return null;
+  if (!request) {
+    return (
+      <SafeAreaView style={styles.screen}>
+        <AppBackButton onPress={handleClose} />
+        <Text style={styles.unavailableMessage}>Payment receipt unavailable.</Text>
+      </SafeAreaView>
+    );
+  }
+
+  const openServiceRequest = () => {
+    const state = navigation.getState();
+    const name = state.routeNames.includes("ServiceRequestDetails")
+      ? "ServiceRequestDetails"
+      : "NotificationServiceRequestDetails";
+    const previous = state.routes[state.index - 1];
+    if (previous?.name === name && previous.params?.request?.id === request.id) {
+      navigation.goBack();
+      return;
+    }
+    navigation.replace(name, { request, requesterView: Boolean(route.params?.requesterView) });
+  };
 
   const isDownpayment = request.paymentOption === "downpayment";
   const balanceVerified = balancePayment?.status === "verified";
@@ -381,7 +406,7 @@ export default function FuneralShopPaymentReceiptScreen({ navigation, route }: a
           <TouchableOpacity
             style={styles.openRequestButton}
             activeOpacity={0.88}
-            onPress={handleClose}
+            onPress={openServiceRequest}
           >
             <Text style={styles.openRequestButtonText}>Back to Service Request</Text>
           </TouchableOpacity>
@@ -401,6 +426,10 @@ export default function FuneralShopPaymentReceiptScreen({ navigation, route }: a
 }
 
 const styles = StyleSheet.create({
+  unavailableMessage: {
+    paddingHorizontal: 16,
+    color: "#22312d",
+  },
   screen: { flex: 1, backgroundColor: "#ffffff" },
   content: { flexGrow: 1, backgroundColor: "#ffffff" },
   hero: { minHeight: 240, backgroundColor: "#101312", alignItems: "center", justifyContent: "center", paddingHorizontal: 24, paddingBottom: 28 },

@@ -82,7 +82,7 @@ export default function ForgotPasswordScreen({ navigation, route }: any) {
           {
             label: "Back to Login",
             mode: "contained",
-            onPress: () => navigation.navigate("Login", { email: email.trim() }),
+            onPress: () => navigation.popTo("Login", { email: email.trim() }, { merge: true }),
           },
         ],
       });
@@ -154,7 +154,7 @@ export default function ForgotPasswordScreen({ navigation, route }: any) {
               },
             ]}
           >
-            <AppBackButton style={styles.backRow} onPress={() => navigation.goBack()} accessibilityLabel="Back to login" />
+            <AppBackButton style={styles.backRow} onPress={() => navigation.popTo("Login")} accessibilityLabel="Back to login" />
 
             <Image source={require("../../../assets/Icon/IconTraparent.png")} style={styles.logo} resizeMode="contain" />
             <Text style={styles.title}>Reset Password</Text>
@@ -192,7 +192,7 @@ export default function ForgotPasswordScreen({ navigation, route }: any) {
               {loading ? "Sending..." : "Send Reset Link"}
             </PaperButton>
 
-            <TouchableOpacity onPress={() => navigation.navigate("Login", { email: email.trim() })} style={styles.linkWrap}>
+            <TouchableOpacity onPress={() => navigation.popTo("Login", { email: email.trim() }, { merge: true })} style={styles.linkWrap}>
               <Text style={styles.link}>Remembered it? Back to login</Text>
             </TouchableOpacity>
           </Animated.View>

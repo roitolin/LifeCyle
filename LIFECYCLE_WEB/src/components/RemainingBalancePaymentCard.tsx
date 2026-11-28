@@ -39,6 +39,7 @@ function BalancePanel({ request, role = 'customer', checkoutPage = false }: Prop
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [actionError, setActionError] = useState('')
+  const [paymentMethod, setPaymentMethod] = useState<'cash' | 'online' | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
@@ -244,6 +245,21 @@ function BalancePanel({ request, role = 'customer', checkoutPage = false }: Prop
   if (checkoutPage) {
     const paymentPendingReview = current && !providerBacked && !paid
     const canCheckout = !loading && !loadError && !paid && !paymentPendingReview
+    const choosingMethod = canCheckout && !current
+    const payingCash = choosingMethod && paymentMethod === 'cash'
+    const continuePayment = () => {
+      if (payingCash) {
+        openConfirm({
+          title: 'Pay in cash?',
+          message: `Pay ${peso(remainingBalanceAmount)} in cash at the shop.`,
+          confirmLabel: 'Confirm',
+          onConfirm: submitCash,
+        })
+      } else {
+        void submitOnline()
+      }
+    }
+
     return (
       <RequestPaymentLayout
         requestId={requestId}
@@ -258,17 +274,40 @@ function BalancePanel({ request, role = 'customer', checkoutPage = false }: Prop
         ]}
         due={{ label: 'Remaining balance due', value: paid ? 0 : remainingBalanceAmount }}
         action={canCheckout && (
-          <button type="button" className="request-payment-submit" disabled={busy} onClick={() => void submitOnline()}>
-            {busy ? 'Opening checkout…' : current ? 'Resume Xendit checkout' : 'Continue to Xendit'}
+          <button type="button" className="request-payment-submit" disabled={busy || (choosingMethod && !paymentMethod)} onClick={continuePayment}>
+            {busy ? (payingCash ? 'Saving…' : 'Opening checkout…')
+              : payingCash ? 'Confirm cash payment'
+              : current ? 'Resume Xendit checkout'
+              : paymentMethod === 'online' ? 'Continue to Xendit' : 'Continue'}
           </button>
         )}
       >
-        <div className="request-payment-heading" role="status">
-          <h3>{paid ? 'Balance paid' : paymentPendingReview ? 'Awaiting shop confirmation' : 'Online payment'}</h3>
-          <p>{loading ? 'Checking payment status…' : paid ? 'Your remaining balance has been received.' : paymentPendingReview
-            ? 'The shop is reviewing your balance payment.' : 'Choose your payment method in Xendit.'}</p>
-        </div>
+        {choosingMethod ? (
+          <fieldset className="request-payment-methods" disabled={busy}>
+            <legend>Payment method</legend>
+            {(['cash', 'online'] as const).map(method => (
+              <label key={method} className="request-payment-method">
+                <input type="radio" name={`${headingId}-method`} checked={paymentMethod === method} onChange={() => {
+                  setPaymentMethod(method)
+                  setActionError('')
+                }} />
+                <strong>{method === 'cash' ? 'Cash' : 'Online payment'}</strong>
+              </label>
+            ))}
+          </fieldset>
+        ) : !loadError && (
+          <div className="request-payment-heading" role="status">
+            {loading ? <p>Checking payment status…</p> : (
+              <>
+                <h3>{paid ? 'Balance paid' : paymentPendingReview ? 'Awaiting shop confirmation' : 'Online payment'}</h3>
+                <p>{paid ? 'Your remaining balance has been received.' : paymentPendingReview
+                  ? 'The shop is reviewing your balance payment.' : 'Resume your payment in Xendit.'}</p>
+              </>
+            )}
+          </div>
+        )}
         {(loadError || actionError) && <p className="request-payment-error" role="alert">{loadError || actionError}</p>}
+        {confirmDialog}
       </RequestPaymentLayout>
     )
   }
@@ -342,30 +381,7 @@ function BalancePanel({ request, role = 'customer', checkoutPage = false }: Prop
         <div className="rbp-stack">
           {latestRejection?.status === 'rejected' ? <p className="rbp-error" role="status">Rejected: {latestRejection.rejection_reason}</p> : null}
           <div className="rbp-actions">
-            <button
-              type="button"
-              className="rbp-secondary"
-              disabled={busy}
-              onClick={() => openConfirm({
-                title: 'Pay in cash?',
-                message: `Pay ${peso(remainingBalanceAmount)} in cash at the shop.`,
-                confirmLabel: 'Confirm',
-                onConfirm: submitCash,
-              })}
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
-                <rect x="2" y="6" width="20" height="12" rx="2" />
-                <circle cx="12" cy="12" r="2.5" />
-                <path d="M6 12h.01M18 12h.01" />
-              </svg>
-              <span>Cash</span>
-            </button>
-            <Link className="rbp-primary" to={checkoutPath} aria-disabled={busy} onClick={event => { if (busy) event.preventDefault() }}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
-                <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" />
-              </svg>
-              <span>Pay Online</span>
-            </Link>
+            <Link className="rbp-primary" to={checkoutPath}>Pay</Link>
           </div>
         </div>
       )}

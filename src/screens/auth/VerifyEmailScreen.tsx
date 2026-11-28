@@ -175,7 +175,7 @@ export default function VerifyEmailScreen({ navigation, route }: any) {
           <Button mode="text" textColor={colors.primary} icon="email-open-outline" onPress={openEmailApp}>
             Open Email App
           </Button>
-          <Button mode="text" textColor={colors.primary} onPress={() => navigation.navigate("Login", { email })}>
+          <Button mode="text" textColor={colors.primary} onPress={() => navigation.popTo("Login", { email }, { merge: true })}>
             Back to Login
           </Button>
         </View>

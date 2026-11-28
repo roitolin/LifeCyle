@@ -646,7 +646,9 @@ export default function MyServiceRequestsPage({ detailRequestId = '', showPaymen
   }
 
   if (showPayment) {
-    const request = detailsRequest?.id === detailRequestId && detailsRequest?.requesterId === viewerId ? detailsRequest : null
+    const request = detailsRequest?.id === detailRequestId && detailsRequest.requesterId === viewerId
+      ? detailsRequest
+      : requests.find(row => row.id === detailRequestId && row.requesterId === viewerId) ?? null
     const balanceCheckout = new URLSearchParams(search).get('balance') === '1'
     const status = String(request?.status || '').toLowerCase()
     const ready = !balanceCheckout && request && status === 'awaiting_payment' && canShowPaymentSection(request)
@@ -658,14 +660,15 @@ export default function MyServiceRequestsPage({ detailRequestId = '', showPaymen
       : verified ? 'Payment received'
       : status === 'awaiting_payment' ? 'Payment amount unavailable'
       : statusMeta(status, request.paymentOption).label
-    const backTo = request ? `/user/requests/${request.id}#booking-payment` : '/user/requests'
+    const returnToRequest = Boolean(detailRequestId && (request || loading || reconnecting))
+    const backTo = returnToRequest ? `/user/requests/${encodeURIComponent(detailRequestId)}#booking-payment` : '/user/requests'
 
     return (
       <div className="requests-shop-page requests-shop-page-detail">
         <AccountTaskHeader title={balanceCheckout ? 'Balance Payment' : 'Payment'} profile={profile} />
         <main className="request-payment-page">
-          <Link className="request-payment-back" to={backTo}>
-            <span aria-hidden="true">←</span> {request ? 'Back to request' : 'Back to requests'}
+          <Link className="request-payment-back" to={backTo} replace>
+            <span aria-hidden="true">←</span> {returnToRequest ? 'Back to request' : 'Back to requests'}
           </Link>
           {balanceCheckout && request && canPayRemainingBalance(request) ? (
             <RemainingBalancePaymentCard request={request} checkoutPage />

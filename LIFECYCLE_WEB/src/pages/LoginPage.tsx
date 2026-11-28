@@ -143,7 +143,7 @@ function LoginPage() {
         bannedAt: null,
         bannedUntil: null,
       }).eq('id', user.id)
-      navigate(targetAfterLogin)
+      navigate(targetAfterLogin, { replace: true })
       return
     }
 
@@ -172,7 +172,7 @@ function LoginPage() {
       navigate(getTermsAgreementPath(targetAfterLogin), { replace: true })
       return
     }
-    navigate(targetAfterLogin)
+    navigate(targetAfterLogin, { replace: true })
   }, [navigate, redirectAfterLogin])
 
   useEffect(() => {

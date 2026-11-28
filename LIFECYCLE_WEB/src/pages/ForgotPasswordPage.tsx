@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { Link } from 'react-router-dom'
 import AuthBrandPanel from '@/components/AuthBrandPanel'
 import PageBackButton from '@/components/PageBackButton'
+import { usePageBack } from '@/hooks/usePageBack'
 import { supabase } from '@/lib/supabase'
 import { getSupabasePasswordResetRedirectTo } from '@/lib/supabaseAuthRedirect'
 import { normalizeEmail } from '@/utils/inputSecurity'
@@ -21,6 +21,7 @@ function getResetRequestErrorMessage(errorCode: string): string {
 }
 
 function ForgotPasswordPage() {
+  const backToLogin = usePageBack('/login', '/login')
   const [email, setEmail] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -61,7 +62,7 @@ function ForgotPasswordPage() {
         <AuthBrandPanel />
 
         <section className='auth-card' aria-label='Password recovery form'>
-          <div className='page-back-row auth-page-back'><PageBackButton fallbackTo='/login' /></div>
+          <div className='page-back-row auth-page-back'><PageBackButton onClick={backToLogin} /></div>
 
           <div className='auth-card-head'>
             <h1>Forgot Password?</h1>
@@ -97,7 +98,7 @@ function ForgotPasswordPage() {
           )}
 
           <p className='auth-switch'>
-            Remember your password? <Link to='/login'>Back to Login</Link>
+            Remember your password? <button type='button' className='cursor-pointer border-0 bg-transparent p-0 font-bold text-[#315f50] hover:underline' onClick={backToLogin}>Back to Login</button>
           </p>
         </section>
       </div>

@@ -832,6 +832,12 @@
 .sp-page .sp-sort-btn {
   @apply border [background:#ffffff] text-[#22312d] shadow-none text-[length:inherit] font-normal tracking-[normal] m-0 px-[14px] py-[8px] rounded-[2px] border-solid border-transparent;
 }
+@media (prefers-reduced-motion: no-preference) {
+  .sp-page .sp-sort-btn,
+  .sp-mobile-filter-sort-options button {
+    transition: background-color 180ms ease-out, color 180ms ease-out, border-color 180ms ease-out;
+  }
+}
 .sp-page .sp-sort-btn.active,
 .sp-page .sp-sort-btn.active:hover {
   @apply [background:#315f50] text-white shadow-none border-transparent;

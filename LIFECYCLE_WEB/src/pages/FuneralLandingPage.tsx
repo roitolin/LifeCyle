@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
@@ -38,6 +38,15 @@ type Shop = { id: string; shopName: string; generalLocation: string }
 const EMPTY_PRODUCTS: Product[] = []
 const EMPTY_SHOPS: Shop[] = []
 const MOBILE_HEADER = '(max-width: 768px)'
+const SORT_REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
+
+function readProductPositions(grid: HTMLDivElement) {
+  const origin = grid.getBoundingClientRect()
+  return Array.from(grid.querySelectorAll<HTMLElement>('[data-product-id]'), card => {
+    const rect = card.getBoundingClientRect()
+    return { card, id: card.dataset.productId ?? '', x: rect.left - origin.left, y: rect.top - origin.top }
+  })
+}
 
 function subscribeToHeaderWidth(onChange: () => void) {
   const query = window.matchMedia(MOBILE_HEADER)
@@ -217,10 +226,55 @@ export default function FuneralLandingPage() {
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const paginated  = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
-  const productGridRef = useProductScrollReveal<HTMLDivElement>(paginated.map(product => product.id).join('|'))
+  const visibleProductKey = paginated.map(product => product.id).join('|')
+  const productGridRef = useProductScrollReveal<HTMLDivElement>(visibleProductKey)
+  const sortPositions = useRef<Map<string, { x: number; y: number }> | null>(null)
   const activeFilterCount = Number(selectedShopId !== 'all') + Number(Boolean(minPrice)) + Number(Boolean(maxPrice)) + Number(minimumRating > 0)
 
+  function changeSort(option: string) {
+    const grid = productGridRef.current
+    if ((option !== sortBy || page !== 1) && grid && typeof grid.animate === 'function'
+      && !window.matchMedia(SORT_REDUCED_MOTION).matches && (!filtersOpen || !sortPositions.current)) {
+      sortPositions.current = new Map(readProductPositions(grid).map(({ id, x, y }) => [id, { x, y }]))
+    }
+    setSortBy(option)
+    setPage(1)
+  }
+
+  useLayoutEffect(() => {
+    if (filtersOpen) return
+    const previous = sortPositions.current
+    sortPositions.current = null
+    const grid = productGridRef.current
+    const motion = window.matchMedia(SORT_REDUCED_MOTION)
+    if (!previous || !grid || motion.matches) return
+
+    const positions = readProductPositions(grid)
+    const animations = positions.flatMap(({ card, id, x, y }) => {
+      const start = previous.get(id)
+      if (!start) return []
+      const dx = start.x - x
+      const dy = start.y - y
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return []
+      // Animate translate separately so hover and scroll reveal keep their transforms.
+      return [card.animate(
+        [{ translate: `${dx}px ${dy}px` }, { translate: '0px 0px' }],
+        { duration: 300, easing: 'cubic-bezier(.22, 1, .36, 1)' },
+      )]
+    })
+    if (animations.length === 0) return
+
+    const cancel = () => animations.forEach(animation => animation.cancel())
+    const onMotionChange = (event: MediaQueryListEvent) => { if (event.matches) cancel() }
+    motion.addEventListener('change', onMotionChange)
+    return () => {
+      cancel()
+      motion.removeEventListener('change', onMotionChange)
+    }
+  }, [filtersOpen, page, productGridRef, sortBy, visibleProductKey])
+
   function clearFilters() {
+    sortPositions.current = null
     setSelectedShopId('all')
     setMinPrice('')
     setMaxPrice('')
@@ -432,7 +486,8 @@ export default function FuneralLandingPage() {
                     type='button'
                     key={option}
                     className={sortBy === option ? 'is-active' : ''}
-                    onClick={() => { setSortBy(option); setPage(1) }}
+                    aria-pressed={sortBy === option}
+                    onClick={() => changeSort(option)}
                   >
                     {option}
                   </button>
@@ -552,9 +607,11 @@ export default function FuneralLandingPage() {
               <span className="sp-sort-label">Sort by</span>
               {SORT_OPTIONS.map(opt => (
                 <button
+                  type="button"
                   key={opt}
                   className={`sp-sort-btn${sortBy === opt ? ' active' : ''}`}
-                  onClick={() => { setSortBy(opt); setPage(1) }}
+                  aria-pressed={sortBy === opt}
+                  onClick={() => changeSort(opt)}
                 >
                   {opt}
                 </button>
@@ -596,6 +653,7 @@ export default function FuneralLandingPage() {
                   return <Link
                     key={`${product.shopId}_${product.id}`}
                     className="sp-card product-scroll-reveal"
+                    data-product-id={product.id}
                     data-product-scroll-reveal
                     to={`/funeral/product/${product.id}`}
                     onPointerEnter={preloadProductDetail}

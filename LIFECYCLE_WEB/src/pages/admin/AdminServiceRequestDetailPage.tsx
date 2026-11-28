@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh'
 import PageBackButton from '@/components/PageBackButton'
+import { usePageBack } from '@/hooks/usePageBack'
 import AdminServiceRequestDetail from './AdminServiceRequestDetail'
 import type { ServiceRequest } from './AdminOrdersPage'
 
 function AdminServiceRequestDetailPage() {
   const { requestId = '' } = useParams()
-  const navigate = useNavigate()
+  const backToOrders = usePageBack('/admin/orders', '/admin/orders')
   const [request, setRequest] = useState<ServiceRequest | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -91,7 +92,7 @@ function AdminServiceRequestDetailPage() {
     )
   }
 
-  return <AdminServiceRequestDetail request={request} onClose={() => navigate('/admin/orders')} />
+  return <AdminServiceRequestDetail request={request} onClose={backToOrders} />
 }
 
 export default AdminServiceRequestDetailPage

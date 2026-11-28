@@ -17,6 +17,7 @@ export default function MarketplaceFooter({ compact = false }: { compact?: boole
           <Link to="/policies">Platform policies</Link>
           <Link to="/privacy-policy">Privacy policy</Link>
           <Link to="/seller">Shop Center</Link>
+          <a href="https://www.facebook.com/profile.php?id=61595733504807" target="_blank" rel="noopener noreferrer">Facebook</a>
         </div>
         <div className="marketplace-footer__payments">
           <h4>Payment methods</h4>

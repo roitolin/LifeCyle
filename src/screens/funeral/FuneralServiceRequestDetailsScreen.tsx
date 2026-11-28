@@ -1553,7 +1553,9 @@ export default function FuneralServiceRequestDetailsScreen({ navigation, route }
       return;
     }
 
-    if (requesterView) {
+    if (route.name === "NotificationServiceRequestDetails") {
+      navigation.replace("Notifications");
+    } else if (requesterView) {
       navigation.navigate("MyServiceRequests");
     } else if (route.params?.origin === "ShopPayments") {
       navigation.navigate("ShopPayments", { section: "payments" });
@@ -2019,7 +2021,7 @@ export default function FuneralServiceRequestDetailsScreen({ navigation, route }
                   <TouchableOpacity
                     activeOpacity={0.88}
                     style={styles.viewFamilyReceiptButton}
-                    onPress={() => navigation.navigate("ShopPaymentReceipt", { request })}
+                    onPress={() => navigation.navigate("ShopPaymentReceipt", { request, requesterView })}
                     accessibilityRole="button"
                     accessibilityLabel="View payment receipt"
                   >

@@ -396,7 +396,7 @@ export default function CheckoutPage() {
         <div className="checkout-empty">
           <h2>No cart item selected</h2>
           <p>Please go back to your cart and select an item to check out.</p>
-          <Link to="/user/cart" className="checkout-success-primary">Go to Cart</Link>
+          <Link to="/user/cart" replace className="checkout-success-primary">Go to Cart</Link>
         </div>
       </div>
     )
@@ -416,8 +416,8 @@ export default function CheckoutPage() {
             Our heartfelt condolences are with you and your family during this difficult time.
           </p>
           <p className="checkout-success-ref">Reference: {successState.requestId}</p>
-          <Link to="/user/requests" className="checkout-success-primary">Track My Request</Link>
-          <Link to="/user/cart" className="checkout-success-secondary">Back to Cart</Link>
+          <Link to="/user/requests" replace className="checkout-success-primary">Track My Request</Link>
+          <PageBackButton to="/user/cart" label="Back to Cart" className="checkout-success-secondary" />
         </div>
       </div>
     )
@@ -430,7 +430,7 @@ export default function CheckoutPage() {
 
       <div className="checkout-main">
         <div className="page-back-row checkout-page-nav">
-          <PageBackButton fallbackTo="/user/cart" />
+          <PageBackButton to="/user/cart" />
         </div>
         <div className="checkout-layout">
         <aside className="checkout-order-summary">

@@ -4,6 +4,7 @@ import ProtectedRoute from '@/components/ProtectedRoute'
 import RouteLoading from '@/components/RouteLoading'
 import { LogoutConfirmationProvider } from '@/components/LogoutConfirmationProvider'
 import MobileMediaPermissionGate from '@/components/MobileMediaPermissionGate'
+import { useTrackPageHistory } from '@/hooks/usePageBack'
 
 const ChatWidget = lazy(() => import('@/components/ChatWidget'))
 
@@ -87,9 +88,15 @@ function RouteScopedChatWidget() {
   return <ChatWidget />
 }
 
+function PageHistory() {
+  useTrackPageHistory()
+  return null
+}
+
 function App() {
   return (
     <BrowserRouter>
+      <PageHistory />
       <LogoutConfirmationProvider>
         <MobileMediaPermissionGate />
         <Suspense fallback={<RouteLoading fullScreen />}>

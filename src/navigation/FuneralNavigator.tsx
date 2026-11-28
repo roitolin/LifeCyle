@@ -72,6 +72,7 @@ function FuneralTabs() {
 
   return (
     <Tab.Navigator
+      backBehavior="history"
       screenOptions={({ route, navigation }) => {
         const tab = tabs.find((item) => item.name === route.name);
 
@@ -136,9 +137,9 @@ function FuneralTabs() {
                       CommonActions.reset({
                         ...tabState,
                         routes: cleanRoutes,
-                        index: routeIndex,
                       })
                     );
+                    onPress?.();
                     return;
                   }
 

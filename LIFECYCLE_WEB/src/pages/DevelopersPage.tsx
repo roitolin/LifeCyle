@@ -98,7 +98,7 @@ export default function DevelopersPage() {
     <div className="developers-standalone-page">
       <header className="developers-page-header">
         <div className="developers-page-header-inner">
-          <PageBackButton fallbackTo="/user/about" className="developers-back-button" />
+          <PageBackButton to="/user/about" className="developers-back-button" />
           <div className="developers-header-actions">
             <BrandLogo compact className="developers-brand" />
           </div>
