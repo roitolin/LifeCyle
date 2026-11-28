@@ -165,6 +165,8 @@ additional_redirect_urls = [
   "http://127.0.0.1:3000/login",
   "http://127.0.0.1:5173/login",
   "http://localhost:5173/login",
+  "http://localhost:6050/login",
+  'http://localhost:6050/login\?**',
   "http://localhost:6050/reset-password",
   "lifecycle://verify-email",
   "lifecycle://reset-password",
@@ -172,6 +174,9 @@ additional_redirect_urls = [
   "https://lifecycle.com/reset-password",
   "https://lifecycle-funeral-services.vercel.app/login",
   "https://lifecycle-funeral-services.vercel.app/login?**",
+  # Keep OAuth callbacks on the LifeCycle preview that opened sign-in.
+  "https://lifecycle-*-hnbhnz-1633s-projects.vercel.app/login",
+  'https://lifecycle-*-hnbhnz-1633s-projects.vercel.app/login\?**',
   "https://lifecycle-funeral-services.vercel.app/verify-email",
   "https://lifecycle-funeral-services.vercel.app/verify-email?**",
   "https://lifecycle-funeral-services.vercel.app/reset-password",
