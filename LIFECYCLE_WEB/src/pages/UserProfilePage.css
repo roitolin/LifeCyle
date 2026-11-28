@@ -1087,6 +1087,14 @@
     display: block;
     height: 100dvh;
     overflow: hidden;
+    visibility: hidden;
+    pointer-events: none;
+    transition: visibility 0s linear var(--sidebar-duration);
+  }
+  .profile-page .profile-mobile-menu-layer[data-open='true'] {
+    visibility: visible;
+    pointer-events: auto;
+    transition-delay: 0s;
   }
   .profile-page .profile-mobile-menu-backdrop {
     position: absolute;
@@ -1097,7 +1105,11 @@
     background: rgba(18, 27, 24, 0.48);
     border: 0;
     cursor: pointer;
-    animation: profile-mobile-menu-fade 160ms ease-out both;
+    opacity: 0;
+    transition: opacity var(--sidebar-fade);
+  }
+  .profile-page .profile-mobile-menu-layer[data-open='true'] .profile-mobile-menu-backdrop {
+    opacity: 1;
   }
   .profile-page .profile-mobile-menu {
     position: fixed;
@@ -1114,7 +1126,11 @@
     color: #22312d;
     background: #ffffff;
     box-shadow: 16px 0 40px rgba(12, 22, 18, 0.2);
-    animation: profile-mobile-menu-in 190ms ease-out both;
+    transform: translateX(calc(-100% - 40px));
+    transition: transform var(--sidebar-slide);
+  }
+  .profile-page .profile-mobile-menu-layer[data-open='true'] .profile-mobile-menu {
+    transform: translateX(0);
   }
   .profile-page .profile-mobile-menu-head {
     min-height: 58px;
@@ -1247,21 +1263,6 @@
   .profile-page .profile-mobile-home-link {
     margin-left: 6px;
     padding-inline: 10px;
-  }
-}
-
-@keyframes profile-mobile-menu-fade {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-@keyframes profile-mobile-menu-in {
-  from { transform: translateX(-100%); }
-  to { transform: translateX(0); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .profile-page .profile-mobile-menu,
-  .profile-page .profile-mobile-menu-backdrop {
-    animation: none;
   }
 }
 

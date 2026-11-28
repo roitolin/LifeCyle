@@ -1,16 +1,16 @@
 .admin-console-shell.admin-shell-layout {
   --admin-topbar-height: 54px;
-  --admin-sidebar-width: 208px;
+  --workspace-sidebar-width: 208px;
   --admin-page-gutter: clamp(12px, 1.4vw, 20px);
   display: grid;
   grid-template: "header header" var(--admin-topbar-height)
-    "sidebar workspace" minmax(0, 1fr) / var(--admin-sidebar-width) minmax(0, 1fr);
+    "sidebar workspace" minmax(0, 1fr) / var(--workspace-sidebar-width) minmax(0, 1fr);
   height: 100dvh;
   min-height: 0;
 }
 
 .admin-console-shell.admin-sidebar-collapsed {
-  --admin-sidebar-width: 56px;
+  --workspace-sidebar-width: 56px;
 }
 
 .admin-topbar {
@@ -18,7 +18,7 @@
   position: relative;
   z-index: 40;
   display: grid;
-  grid-template-columns: var(--admin-sidebar-width) minmax(0, 1fr)
+  grid-template-columns: var(--workspace-sidebar-width) minmax(0, 1fr)
     clamp(128px, 28vw, 360px) minmax(max-content, 1fr);
   align-items: center;
   gap: 12px;
@@ -29,7 +29,7 @@
 .admin-topbar::before {
   position: absolute;
   z-index: 1;
-  inset: 100% 0 auto var(--admin-sidebar-width);
+  inset: 100% 0 auto var(--workspace-sidebar-width);
   height: 1px;
   content: '';
   background: var(--admin-border);
@@ -41,7 +41,7 @@
 
 .admin-topbar::after {
   position: absolute;
-  inset: 100% 0 auto var(--admin-sidebar-width);
+  inset: 100% 0 auto var(--workspace-sidebar-width);
   height: 24px;
   content: '';
   pointer-events: none;
@@ -220,18 +220,44 @@
 .admin-sidebar-backdrop { display: none; }
 
 @media (min-width: 701px) {
+  .admin-console-shell.admin-shell-layout { transition: --workspace-sidebar-width var(--sidebar-slide); }
   .admin-topbar[data-sidebar-scrolled='true'] .admin-topbar-brand {
     box-shadow: 0 1px 0 var(--admin-border);
   }
-  .admin-sidebar-collapsed .admin-topbar-brand {
-    justify-content: center;
-    padding-inline: 0;
+  .admin-topbar-brand { transition: padding-inline var(--sidebar-slide), gap var(--sidebar-slide); }
+  .admin-topbar-brand-link,
+  .admin-sidebar-link span {
+    min-width: 0;
+    max-inline-size: 160px;
+    overflow: hidden;
+    transition: opacity var(--sidebar-fade), max-inline-size var(--sidebar-slide), visibility var(--sidebar-fade);
   }
-  .admin-sidebar-collapsed .admin-topbar-brand-link { display: none; }
-  .admin-sidebar-collapsed .admin-sidebar { scrollbar-gutter: stable both-edges; }
-  .admin-sidebar-collapsed .admin-sidebar-group h2,
-  .admin-sidebar-collapsed .admin-sidebar-link span { display: none; }
-  .admin-sidebar-collapsed .admin-sidebar-link { justify-content: center; padding-inline: 0; }
+  .admin-sidebar-group h2 {
+    max-block-size: 20px;
+    overflow: hidden;
+    white-space: nowrap;
+    transition: opacity var(--sidebar-fade), max-block-size var(--sidebar-slide), margin-block-end var(--sidebar-slide), visibility var(--sidebar-fade);
+  }
+  .admin-sidebar-link {
+    transition: background-color 150ms ease, color 150ms ease, gap var(--sidebar-slide), padding-inline var(--sidebar-slide);
+  }
+  .admin-sidebar-collapsed .admin-topbar-brand {
+    gap: 0;
+    padding-inline: 10px;
+  }
+  .admin-sidebar-collapsed .admin-topbar-brand-link,
+  .admin-sidebar-collapsed .admin-sidebar-link span {
+    max-inline-size: 0;
+    opacity: 0;
+    visibility: hidden;
+  }
+  .admin-sidebar-collapsed .admin-sidebar-group h2 {
+    max-block-size: 0;
+    margin-block-end: 0;
+    opacity: 0;
+    visibility: hidden;
+  }
+  .admin-sidebar-collapsed .admin-sidebar-link { gap: 0; padding-inline: 11px; }
 }
 
 @media (max-width: 900px) {
@@ -260,10 +286,16 @@
     inset: var(--admin-topbar-height) auto 0 0;
     width: min(232px, calc(100% - 36px));
     visibility: hidden;
+    pointer-events: none;
     transform: translateX(-100%);
-    transition: transform 160ms ease, visibility 160ms;
+    transition: transform var(--sidebar-slide), visibility 0s linear var(--sidebar-duration);
   }
-  .admin-drawer-open .admin-sidebar { visibility: visible; transform: translateX(0); }
+  .admin-drawer-open .admin-sidebar {
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateX(0);
+    transition-delay: 0s;
+  }
   .admin-sidebar-link { min-height: 42px; }
   .admin-sidebar-backdrop {
     position: fixed;
@@ -272,6 +304,16 @@
     display: block;
     border: 0;
     background: #22312d40;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity var(--sidebar-fade), visibility 0s linear var(--sidebar-duration);
+  }
+  .admin-drawer-open .admin-sidebar-backdrop {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition-delay: 0s;
   }
 }
 

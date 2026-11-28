@@ -3277,13 +3277,21 @@ export default function SellerCentrePage() {
       </header>
 
       <div className="sc-workspace">
-        {mobileNavOpen && (
-          <button type="button" className="sc-shell-backdrop" onClick={closeMobileNav} aria-label="Close Shop Center navigation" tabIndex={-1} />
-        )}
+        <button
+          type="button"
+          className="sc-shell-backdrop"
+          onClick={closeMobileNav}
+          aria-label="Close Shop Center navigation"
+          aria-hidden={!mobileNavOpen}
+          disabled={!mobileNavOpen}
+          tabIndex={-1}
+        />
         <aside
           ref={sidebarRef}
           id="seller-centre-sidebar"
           className="sc-shell-sidebar"
+          aria-hidden={isMobile ? !mobileNavOpen : undefined}
+          inert={isMobile && !mobileNavOpen}
           onScroll={event => setSidebarScrolled(event.currentTarget.scrollTop > 0)}
         >
           <nav aria-label="Shop Center navigation">

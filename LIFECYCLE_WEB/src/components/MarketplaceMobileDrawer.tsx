@@ -54,10 +54,8 @@ export default function MarketplaceMobileDrawer({
   helpPath,
   onOpenMessages,
 }: MarketplaceMobileDrawerProps) {
-  if (!isOpen) return null
-
   return (
-    <div className='sp-mobile-menu-layer marketplace-mobile-drawer-layer'>
+    <div className='sp-mobile-menu-layer marketplace-mobile-drawer-layer' data-open={isOpen} inert={!isOpen}>
       <button type='button' className='sp-mobile-menu-backdrop' onClick={onClose} aria-label='Close navigation menu' />
       <aside className='sp-mobile-menu marketplace-mobile-drawer' role='dialog' aria-modal='true' aria-label='Navigation menu'>
         <div className='sp-mobile-menu-head'>
@@ -90,7 +88,9 @@ export default function MarketplaceMobileDrawer({
           <Link to={accountPath} onClick={onClose}><DrawerIcon name='account' />My Account</Link>
           <Link to='/seller' onClick={onClose}><DrawerIcon name='shop' />Shop Center</Link>
           <button type='button' onClick={onOpenMessages}><DrawerIcon name='messages' />Messages</button>
-          <div className='sp-mobile-menu-announcement'><AnnouncementDropdown menuItem /></div>
+          <div className='sp-mobile-menu-announcement'>
+            <AnnouncementDropdown key={isOpen ? 'open' : 'closed'} menuItem enabled={isOpen} />
+          </div>
           {isLoggedIn && <Link to="/user/notifications" onClick={onClose}><DrawerIcon name="notifications" />Notifications</Link>}
           <Link to={serviceRequestsPath} onClick={onClose}><DrawerIcon name='requests' />My Service Requests</Link>
           <Link to={helpPath} onClick={onClose}><DrawerIcon name='help' />Help Centre</Link>

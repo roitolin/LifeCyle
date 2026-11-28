@@ -1,6 +1,6 @@
 .sc-page.sc-page--workspace {
   --sc-shell-header-height: 54px;
-  --sc-shell-sidebar-width: 208px;
+  --workspace-sidebar-width: 208px;
   --sc-shell-surface: #fff;
   --sc-shell-ink: #22312d;
   --sc-shell-muted: #62706b;
@@ -24,7 +24,7 @@
 
 .sc-page--workspace .sc-workspace {
   display: grid;
-  grid-template-columns: var(--sc-shell-sidebar-width) minmax(0, 1fr);
+  grid-template-columns: var(--workspace-sidebar-width) minmax(0, 1fr);
   min-height: 0;
   padding: 0;
 }
@@ -39,7 +39,7 @@
   position: relative;
   z-index: 100;
   display: grid;
-  grid-template-columns: var(--sc-shell-sidebar-width) minmax(0, 1fr) clamp(128px, 28vw, 360px) minmax(max-content, 1fr);
+  grid-template-columns: var(--workspace-sidebar-width) minmax(0, 1fr) clamp(128px, 28vw, 360px) minmax(max-content, 1fr);
   align-items: center;
   gap: 12px;
   background: var(--sc-shell-surface);
@@ -49,7 +49,7 @@
 .sc-shell-header::before,
 .sc-shell-header::after {
   position: absolute;
-  inset: 100% 0 auto var(--sc-shell-sidebar-width);
+  inset: 100% 0 auto var(--workspace-sidebar-width);
   content: '';
   pointer-events: none;
   transition: opacity 160ms ease;
@@ -274,21 +274,47 @@
 .sc-shell-backdrop { display: none; }
 
 @media (min-width: 701px) {
-  .sc-page--workspace.is-sidebar-collapsed { --sc-shell-sidebar-width: 56px; }
+  .sc-page.sc-page--workspace { transition: --workspace-sidebar-width var(--sidebar-slide); }
+  .sc-page--workspace.is-sidebar-collapsed { --workspace-sidebar-width: 56px; }
   .sc-shell-header[data-sidebar-scrolled='true'] .sc-shell-brand {
     box-shadow: 0 1px 0 var(--sc-shell-border);
   }
-  .is-sidebar-collapsed .sc-shell-brand { justify-content: center; padding-inline: 0; }
+  .sc-shell-brand { transition: padding-inline var(--sidebar-slide), gap var(--sidebar-slide); }
+  .sc-shell-brand-link,
+  .sc-shell-nav-item span {
+    min-width: 0;
+    max-inline-size: 160px;
+    overflow: hidden;
+    transition: opacity var(--sidebar-fade), max-inline-size var(--sidebar-slide), visibility var(--sidebar-fade);
+  }
+  .sc-shell-group h2 {
+    max-block-size: 20px;
+    overflow: hidden;
+    white-space: nowrap;
+    transition: opacity var(--sidebar-fade), max-block-size var(--sidebar-slide), margin-block-end var(--sidebar-slide), visibility var(--sidebar-fade);
+  }
+  .sc-shell-nav-item {
+    transition: background-color 150ms ease, color 150ms ease, gap var(--sidebar-slide), padding-inline var(--sidebar-slide);
+  }
+  .is-sidebar-collapsed .sc-shell-brand { gap: 0; padding-inline: 10px; }
   .is-sidebar-collapsed .sc-shell-brand-link,
-  .is-sidebar-collapsed .sc-shell-group h2,
-  .is-sidebar-collapsed .sc-shell-nav-item span { display: none; }
-  .is-sidebar-collapsed .sc-shell-sidebar { scrollbar-gutter: stable both-edges; }
-  .is-sidebar-collapsed .sc-shell-nav-item { justify-content: center; padding-inline: 0; }
+  .is-sidebar-collapsed .sc-shell-nav-item span {
+    max-inline-size: 0;
+    opacity: 0;
+    visibility: hidden;
+  }
+  .is-sidebar-collapsed .sc-shell-group h2 {
+    max-block-size: 0;
+    margin-block-end: 0;
+    opacity: 0;
+    visibility: hidden;
+  }
+  .is-sidebar-collapsed .sc-shell-nav-item { gap: 0; padding-inline: 11px; }
 }
 
 @media (max-width: 960px) {
   .sc-shell-header {
-    grid-template-columns: var(--sc-shell-sidebar-width) minmax(0, 1fr) auto;
+    grid-template-columns: var(--workspace-sidebar-width) minmax(0, 1fr) auto;
   }
   .sc-shell-header > .workspace-page-search { max-width: 360px; justify-self: center; }
   .sc-shell-page-title { display: none; }
@@ -315,10 +341,16 @@
     inset: var(--sc-shell-header-height) auto 0 0;
     width: min(232px, calc(100% - 36px));
     visibility: hidden;
+    pointer-events: none;
     transform: translateX(-100%);
-    transition: transform 160ms ease, visibility 160ms;
+    transition: transform var(--sidebar-slide), visibility 0s linear var(--sidebar-duration);
   }
-  .is-drawer-open .sc-shell-sidebar { visibility: visible; transform: translateX(0); }
+  .is-drawer-open .sc-shell-sidebar {
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateX(0);
+    transition-delay: 0s;
+  }
   .sc-shell-nav-item { min-height: 42px; }
   .sc-shell-backdrop {
     position: fixed;
@@ -327,6 +359,16 @@
     display: block;
     border: 0;
     background: #22312d40;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity var(--sidebar-fade), visibility 0s linear var(--sidebar-duration);
+  }
+  .is-drawer-open .sc-shell-backdrop {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition-delay: 0s;
   }
 }
 

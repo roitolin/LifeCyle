@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import type { User } from '@supabase/supabase-js'
 import BrandLogo from '@/components/BrandLogo'
@@ -40,6 +40,7 @@ export default function ProfileLayout({ children, title, subtitle, mainClassName
   const [profile, setProfile] = useState<HeaderAccountProfile | null>(null)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const mobileNavCloseRef = useRef<HTMLButtonElement>(null)
+  const mobileNavTriggerRef = useRef<HTMLButtonElement>(null)
   const location = useLocation()
   const navigate = useNavigate()
 
@@ -57,12 +58,17 @@ export default function ProfileLayout({ children, title, subtitle, mainClassName
     void load()
   }, [navigate])
 
+  const closeMobileNav = useCallback(() => {
+    setMobileNavOpen(false)
+    mobileNavTriggerRef.current?.focus({ preventScroll: true })
+  }, [])
+
   useEffect(() => {
     if (!mobileNavOpen) return
 
     const previousOverflow = document.body.style.overflow
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMobileNavOpen(false)
+      if (event.key === 'Escape') closeMobileNav()
     }
     const closeAboveMobile = () => {
       if (window.innerWidth > 768) setMobileNavOpen(false)
@@ -71,14 +77,15 @@ export default function ProfileLayout({ children, title, subtitle, mainClassName
     document.body.style.overflow = 'hidden'
     document.addEventListener('keydown', closeOnEscape)
     window.addEventListener('resize', closeAboveMobile)
-    window.requestAnimationFrame(() => mobileNavCloseRef.current?.focus())
+    const focusFrame = window.requestAnimationFrame(() => mobileNavCloseRef.current?.focus())
 
     return () => {
       document.body.style.overflow = previousOverflow
+      window.cancelAnimationFrame(focusFrame)
       document.removeEventListener('keydown', closeOnEscape)
       window.removeEventListener('resize', closeAboveMobile)
     }
-  }, [mobileNavOpen])
+  }, [closeMobileNav, mobileNavOpen])
 
   const navLink = ({ to, label }: { to: string, label: string }, onNavigate?: () => void) => (
     <Link key={to} to={to} onClick={onNavigate} className={location.pathname === to ? 'active' : undefined}>{label}</Link>
@@ -87,56 +94,55 @@ export default function ProfileLayout({ children, title, subtitle, mainClassName
 
   return (
     <div className="sp-page profile-page">
-      {mobileNavOpen ? (
-        <div className="profile-mobile-menu-layer">
-          <button
-            type="button"
-            className="profile-mobile-menu-backdrop"
-            onClick={() => setMobileNavOpen(false)}
-            aria-label="Close account navigation"
-          />
-          <aside className="profile-mobile-menu" role="dialog" aria-modal="true" aria-label="Account navigation">
-            <div className="profile-mobile-menu-head">
-              <span>Menu</span>
-              <button
-                ref={mobileNavCloseRef}
-                type="button"
-                className="profile-mobile-menu-close"
-                onClick={() => setMobileNavOpen(false)}
-                aria-label="Close account navigation"
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
-              </button>
-            </div>
+      <div className="profile-mobile-menu-layer" data-open={mobileNavOpen} inert={!mobileNavOpen}>
+        <button
+          type="button"
+          className="profile-mobile-menu-backdrop"
+          onClick={closeMobileNav}
+          aria-label="Close account navigation"
+        />
+        <aside className="profile-mobile-menu" role="dialog" aria-modal="true" aria-label="Account navigation">
+          <div className="profile-mobile-menu-head">
+            <span>Menu</span>
+            <button
+              ref={mobileNavCloseRef}
+              type="button"
+              className="profile-mobile-menu-close"
+              onClick={closeMobileNav}
+              aria-label="Close account navigation"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+            </button>
+          </div>
 
-            <div className="profile-mobile-menu-profile">
-              <img src={avatarUrl} alt="" className="profile-mobile-menu-avatar" />
-              <div>
-                <strong>{profile?.fullName || 'My account'}</strong>
-                <span>{viewer?.email}</span>
-              </div>
+          <div className="profile-mobile-menu-profile">
+            <img src={avatarUrl} alt="" className="profile-mobile-menu-avatar" />
+            <div>
+              <strong>{profile?.fullName || 'My account'}</strong>
+              <span>{viewer?.email}</span>
             </div>
+          </div>
 
-            <nav className="profile-mobile-nav" aria-label="Mobile account navigation">
-              <div className="profile-mobile-nav-group">
-                {accountLinks.map(link => navLink(link, () => setMobileNavOpen(false)))}
-              </div>
-              <div className="profile-mobile-nav-group">
-                {supportLinks.map(link => navLink(link, () => setMobileNavOpen(false)))}
-              </div>
-              <div className="profile-mobile-nav-group">
-                <Link to="/privacy-policy" onClick={() => setMobileNavOpen(false)} className={location.pathname === '/privacy-policy' ? 'active' : undefined}>Privacy policy</Link>
-                <Link to="/policies" onClick={() => setMobileNavOpen(false)} className={location.pathname === '/policies' ? 'active' : undefined}>Platform policies</Link>
-              </div>
-            </nav>
-          </aside>
-        </div>
-      ) : null}
+          <nav className="profile-mobile-nav" aria-label="Mobile account navigation">
+            <div className="profile-mobile-nav-group">
+              {accountLinks.map(link => navLink(link, closeMobileNav))}
+            </div>
+            <div className="profile-mobile-nav-group">
+              {supportLinks.map(link => navLink(link, closeMobileNav))}
+            </div>
+            <div className="profile-mobile-nav-group">
+              <Link to="/privacy-policy" onClick={closeMobileNav} className={location.pathname === '/privacy-policy' ? 'active' : undefined}>Privacy policy</Link>
+              <Link to="/policies" onClick={closeMobileNav} className={location.pathname === '/policies' ? 'active' : undefined}>Platform policies</Link>
+            </div>
+          </nav>
+        </aside>
+      </div>
 
       <header className="sp-header profile-app-header">
         <div className="sp-header-inner profile-app-header-inner">
           <div className="profile-mobile-brand-row">
             <button
+              ref={mobileNavTriggerRef}
               type="button"
               className="profile-mobile-menu-trigger"
               onClick={() => setMobileNavOpen(true)}

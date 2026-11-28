@@ -45,6 +45,7 @@ type AnnouncementPanelProps = {
 
 type AnnouncementDropdownProps = {
   menuItem?: boolean
+  enabled?: boolean
 }
 
 function AnnouncementPanel({ announcements, loading, loadFailed, onRetry }: AnnouncementPanelProps) {
@@ -86,7 +87,7 @@ function AnnouncementPanel({ announcements, loading, loadFailed, onRetry }: Anno
   )
 }
 
-export default function AnnouncementDropdown({ menuItem = false }: AnnouncementDropdownProps) {
+export default function AnnouncementDropdown({ menuItem = false, enabled = true }: AnnouncementDropdownProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [userId, setUserId] = useState<string | null>(null)
   const [audience, setAudience] = useState<AnnouncementAudience>('users')
@@ -98,6 +99,7 @@ export default function AnnouncementDropdown({ menuItem = false }: AnnouncementD
   const location = useLocation()
 
   useEffect(() => {
+    if (!enabled) return
     let active = true
     const applySession = async (id: string | null) => {
       if (!active) return
@@ -122,10 +124,10 @@ export default function AnnouncementDropdown({ menuItem = false }: AnnouncementD
       active = false
       authListener.subscription.unsubscribe()
     }
-  }, [])
+  }, [enabled])
 
   const loadAnnouncements = useCallback(async () => {
-    if (!userId) return
+    if (!enabled || !userId) return
     setLoading(true)
     setLoadFailed(false)
     const { data, error } = await supabase
@@ -140,10 +142,10 @@ export default function AnnouncementDropdown({ menuItem = false }: AnnouncementD
     if (error) setLoadFailed(true)
     else setAnnouncements((data || []) as Announcement[])
     setLoading(false)
-  }, [audience, userId])
+  }, [audience, enabled, userId])
 
   useEffect(() => {
-    if (!userId) return
+    if (!enabled || !userId) return
     const loadFrame = window.requestAnimationFrame(() => {
       void loadAnnouncements()
     })
@@ -157,7 +159,7 @@ export default function AnnouncementDropdown({ menuItem = false }: AnnouncementD
       window.cancelAnimationFrame(loadFrame)
       void supabase.removeChannel(channel)
     }
-  }, [loadAnnouncements, userId])
+  }, [enabled, loadAnnouncements, userId])
 
   useEffect(() => {
     if (!isOpen) return

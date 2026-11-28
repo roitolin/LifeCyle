@@ -561,9 +561,17 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
   const analyticsChartWidth = Math.max(190, Math.min(viewportWidth - 88, 700));
   const analyticsDonutRadius = viewportWidth < 360 ? 70 : 80;
   const sidebarWidth = Math.min(Math.max(viewportWidth * 0.88, 280), 360);
-  const [sidebarTranslateX] = useState(() => new Animated.Value(sidebarWidth));
-  const [sidebarBackdropOpacity] = useState(() => new Animated.Value(0));
+  const reduceSidebarMotion = useReducedMotion();
+  const [sidebarProgress] = useState(() => new Animated.Value(0));
+  const sidebarTranslateX = useMemo(() => sidebarProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [sidebarWidth, 0],
+  }), [sidebarProgress, sidebarWidth]);
   const sidebarOpenFrame = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (sidebarOpenFrame.current !== null) cancelAnimationFrame(sidebarOpenFrame.current);
+    sidebarProgress.stopAnimation();
+  }, [sidebarProgress]);
   const [dashboardNow] = useState(() => Date.now());
 
   const [loading, setLoading] = useState(true);
@@ -1012,29 +1020,20 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
       cancelAnimationFrame(sidebarOpenFrame.current);
       sidebarOpenFrame.current = null;
     }
-    sidebarTranslateX.stopAnimation();
-    sidebarBackdropOpacity.stopAnimation();
-    sidebarTranslateX.setValue(sidebarWidth);
-    sidebarBackdropOpacity.setValue(0);
+    sidebarProgress.stopAnimation();
     setSidebarVisible(true);
+    if (reduceSidebarMotion) {
+      sidebarProgress.setValue(1);
+      return;
+    }
     sidebarOpenFrame.current = requestAnimationFrame(() => {
       sidebarOpenFrame.current = null;
-      Animated.parallel([
-        Animated.spring(sidebarTranslateX, {
-          toValue: 0,
-          damping: 26,
-          stiffness: 220,
-          mass: 0.9,
-          overshootClamping: true,
-          useNativeDriver: true,
-        }),
-        Animated.timing(sidebarBackdropOpacity, {
-          toValue: 1,
-          duration: 240,
-          easing: Easing.out(Easing.quad),
-          useNativeDriver: true,
-        }),
-      ]).start();
+      Animated.timing(sidebarProgress, {
+        toValue: 1,
+        duration: 260,
+        easing: Easing.bezier(0.22, 1, 0.36, 1),
+        useNativeDriver: true,
+      }).start();
     });
   };
 
@@ -1043,26 +1042,23 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
       cancelAnimationFrame(sidebarOpenFrame.current);
       sidebarOpenFrame.current = null;
     }
-    sidebarTranslateX.stopAnimation();
-    sidebarBackdropOpacity.stopAnimation();
-    Animated.parallel([
-      Animated.timing(sidebarTranslateX, {
-        toValue: sidebarWidth,
-        duration: 240,
-        easing: Easing.inOut(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.timing(sidebarBackdropOpacity, {
-        toValue: 0,
-        duration: 200,
-        easing: Easing.in(Easing.quad),
-        useNativeDriver: true,
-      }),
-    ]).start(({ finished }) => {
-      if (finished) {
-        setSidebarVisible(false);
-        afterClose?.();
-      }
+    sidebarProgress.stopAnimation();
+    const finish = () => {
+      setSidebarVisible(false);
+      afterClose?.();
+    };
+    if (reduceSidebarMotion) {
+      sidebarProgress.setValue(0);
+      finish();
+      return;
+    }
+    Animated.timing(sidebarProgress, {
+      toValue: 0,
+      duration: 220,
+      easing: Easing.bezier(0.4, 0, 0.6, 1),
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (finished) finish();
     });
   };
 
@@ -2590,7 +2586,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
         <View style={styles.sidebarOverlay}>
           <Animated.View
             pointerEvents="none"
-            style={[styles.sidebarBackdrop, { opacity: sidebarBackdropOpacity }]}
+            style={[styles.sidebarBackdrop, { opacity: sidebarProgress }]}
           />
           <TouchableOpacity
             accessibilityRole="button"

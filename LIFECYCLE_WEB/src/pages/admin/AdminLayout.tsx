@@ -361,22 +361,23 @@ function AdminLayout() {
         </div>
       </header>
 
-      {mobileSidebarOpen && (
-        <button
-          type="button"
-          className="admin-sidebar-backdrop"
-          onClick={closeMobileSidebar}
-          aria-label="Close admin navigation"
-          tabIndex={-1}
-          data-no-activity="true"
-        />
-      )}
+      <button
+        type="button"
+        className="admin-sidebar-backdrop"
+        onClick={closeMobileSidebar}
+        aria-label="Close admin navigation"
+        aria-hidden={!mobileSidebarOpen}
+        disabled={!mobileSidebarOpen}
+        tabIndex={-1}
+        data-no-activity="true"
+      />
 
       <aside
         id="admin-sidebar"
         className="admin-sidebar"
         ref={sidebarRef}
         aria-hidden={isMobile ? !mobileSidebarOpen : undefined}
+        inert={isMobile && !mobileSidebarOpen}
         onScroll={event => setSidebarScrolled(event.currentTarget.scrollTop > 0)}
       >
         <nav className="admin-sidebar-nav" aria-label="Admin navigation">
@@ -390,7 +391,7 @@ function AdminLayout() {
                   end={item.to === adminHomePath}
                   aria-label={item.label}
                   title={item.label}
-                  onClick={() => setMobileSidebarOpen(false)}
+                  onClick={isMobile ? closeMobileSidebar : undefined}
                   className={({ isActive }) => [
                     'admin-sidebar-link',
                     item.mobileOnly && 'admin-sidebar-mobile-only',

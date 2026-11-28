@@ -1,3 +1,5 @@
+.marketplace-mobile-drawer-layer { display: none; }
+
 @media (max-width: 768px) {
   .marketplace-mobile-drawer-layer {
     position: fixed;
@@ -5,9 +7,19 @@
     z-index: 1200;
     display: block;
     height: 100dvh;
+    overflow: hidden;
+    visibility: hidden;
+    pointer-events: none;
+    transition: visibility 0s linear var(--sidebar-duration);
   }
 
-  .marketplace-mobile-drawer-layer > .sp-mobile-menu-backdrop {
+  .marketplace-mobile-drawer-layer[data-open='true'] {
+    visibility: visible;
+    pointer-events: auto;
+    transition-delay: 0s;
+  }
+
+  .sp-mobile-menu-layer.marketplace-mobile-drawer-layer > .sp-mobile-menu-backdrop {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -15,9 +27,16 @@
     background: rgba(18, 27, 24, 0.48);
     border: 0;
     cursor: pointer;
+    animation: none;
+    opacity: 0;
+    transition: opacity var(--sidebar-fade);
   }
 
-  .sp-mobile-menu.marketplace-mobile-drawer {
+  .sp-mobile-menu-layer.marketplace-mobile-drawer-layer[data-open='true'] > .sp-mobile-menu-backdrop {
+    opacity: 1;
+  }
+
+  .marketplace-mobile-drawer-layer > .sp-mobile-menu.marketplace-mobile-drawer {
     position: absolute;
     inset: 0 auto auto 0;
     width: min(86vw, 330px);
@@ -33,7 +52,13 @@
     color: #22312d;
     background: #ffffff;
     box-shadow: 16px 0 40px rgba(12, 22, 18, 0.2);
-    animation: marketplace-mobile-drawer-in 190ms ease-out both;
+    animation: none;
+    transform: translateX(calc(-100% - 40px));
+    transition: transform var(--sidebar-slide);
+  }
+
+  .marketplace-mobile-drawer-layer[data-open='true'] > .sp-mobile-menu.marketplace-mobile-drawer {
+    transform: translateX(0);
   }
 
   .marketplace-mobile-drawer .sp-mobile-menu-head {
@@ -282,16 +307,5 @@
   .sp-mobile-menu.marketplace-mobile-drawer .sp-mobile-menu-nav > button,
   .sp-mobile-menu.marketplace-mobile-drawer .sp-mobile-menu-announcement > div > button {
     min-height: 42px !important;
-  }
-}
-
-@keyframes marketplace-mobile-drawer-in {
-  from { transform: translateX(-100%); }
-  to { transform: translateX(0); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sp-mobile-menu.marketplace-mobile-drawer {
-    animation: none;
   }
 }

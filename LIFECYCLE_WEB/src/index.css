@@ -2,6 +2,26 @@
 @layer theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
+
+@property --workspace-sidebar-width {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 208px;
+}
+
+:root {
+  --sidebar-duration: 260ms;
+  --sidebar-slide: var(--sidebar-duration) cubic-bezier(0.22, 1, 0.36, 1);
+  --sidebar-fade: 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --sidebar-duration: 0ms;
+    --sidebar-fade: 0ms;
+  }
+}
+
 .startup-error {
   min-height: 100vh;
   display: grid;
