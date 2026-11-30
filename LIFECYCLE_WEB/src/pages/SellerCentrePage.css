@@ -337,6 +337,11 @@
 .sc-product-thumb-sc {
   @apply w-[48px] h-[48px] [background:#e2e8f0] flex items-center justify-center text-[14px] font-bold text-[color:var(--sc-muted)] rounded-[4px];
 }
+.sc-status.sc-request-new {
+  background: #2e5d4e;
+  color: #fff;
+}
+
 .sc-status {
   @apply inline-block text-[11px] font-semibold capitalize px-[8px] py-[3px] rounded-[3px];
 }
@@ -1110,7 +1115,6 @@
   @apply border border-[color:var(--sc-border)] text-[14px] text-[color:var(--sc-text)] [background:var(--sc-white)] [transition:border-color_0.2s,box-shadow_0.2s] [outline:none] [font-family:inherit] px-[12px] py-[10px] rounded-[8px] border-solid focus:border-[color:var(--sc-brand)] focus:shadow-[0_0_0_3px_rgba(47,64,87,0.1)] placeholder:text-[#bbb];
 }
 .sc-form-textarea {
-  min-height: 220px;
   resize: vertical;
   line-height: 1.75;
   font-size: 14px;
@@ -1120,6 +1124,9 @@
   width: 100%;
   transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
   background: #fdfdfd;
+}
+.sc-form-input.sc-form-textarea {
+  min-height: clamp(240px, 40vw, 500px);
 }
 .sc-form-textarea:focus {
   background: #fff;
@@ -1269,18 +1276,6 @@ select.sc-form-input {
 /* Small spinner for upload indicators */
 .sc-spinner-sm {
   @apply w-[20px] h-[20px] mx-auto my-0 border-2;
-}
-
-/* Desktop: big description canvas */
-@media (min-width: 1024px) {
-  .sc-form-textarea {
-    min-height: 500px;
-  }
-}
-@media (min-width: 769px) and (max-width: 1023px) {
-  .sc-form-textarea {
-    min-height: 280px;
-  }
 }
 
 /* Responsive tweaks for editor */
@@ -5031,9 +5026,6 @@ select.sc-form-input {
   }
 }
 @media (max-width: 390px) {
-  .sc-family-payments-refresh {
-    @apply w-[38px] text-[0] p-0;
-  }
   .sc-family-payment-footer {
     @apply items-stretch flex-col;
   }
@@ -5613,6 +5605,9 @@ button.sc-settings-row {
 .sc-registered-back svg {
   @apply w-[16px] h-[16px] fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round];
 }
+.sc-quick-replies-page .sc-registered-back {
+  min-height: 44px;
+}
 .sc-registered-header {
   @apply flex items-start justify-between gap-[20px] mb-[18px] pb-[20px] border-b-[#e7ebef] border-b border-solid;
 }
@@ -5967,8 +5962,27 @@ button.sc-settings-row {
 .sc-add-payout-select-chevrons svg {
   @apply w-[15px] h-[15px] fill-none stroke-current stroke-[1.8] [stroke-linecap:round] [stroke-linejoin:round];
 }
+.sc-payout-confirmation {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding-block: 8px;
+  color: #374151;
+  font-size: 13px;
+  cursor: pointer;
+}
+.sc-payout-confirmation input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--sc-shell-accent, #315f50);
+}
 .sc-add-payout-footer {
   @apply flex justify-end gap-[10px] pt-[6px];
+}
+.sc-add-payout-footer .sc-settings-primary-btn:disabled:not([aria-busy='true']) {
+  cursor: not-allowed;
 }
 @media (max-width: 600px) {
   .sc-payout-method-group,
@@ -6142,9 +6156,6 @@ button.sc-settings-row {
   .sc-image-slots-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
-  }
-  .sc-form-textarea {
-    min-height: 160px;
   }
 }
 
@@ -6758,7 +6769,6 @@ button.sc-settings-row {
   /* Page headers: title on top, actions below, full width */
   .sc-page .sc-section-head,
   .sc-page .sc-schedule-page-head,
-  .sc-page .sc-family-payments-header,
   .sc-page .sc-payout-page-header,
   .sc-page .sc-settings-header,
   .sc-page .sc-registered-header {
@@ -6769,10 +6779,13 @@ button.sc-settings-row {
   }
   .sc-page .sc-section-head > .sc-primary-btn,
   .sc-page .sc-section-head > .sc-btn,
-  .sc-page .sc-section-head > button,
-  .sc-page .sc-schedule-head-actions .sc-btn {
+  .sc-page .sc-section-head > button {
     width: 100%;
     min-height: 42px;
+  }
+  .sc-page .sc-schedule-head-actions .sc-btn {
+    width: 100%;
+    min-height: 44px;
   }
   .sc-page .sc-schedule-head-actions {
     display: grid;
@@ -6781,6 +6794,11 @@ button.sc-settings-row {
   }
   .sc-page .sc-count-label {
     align-self: flex-start;
+  }
+  .sc-page .sc-family-payments-header {
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
   }
 
   /* Tabs & filters scroll sideways instead of overflowing */
@@ -6834,7 +6852,6 @@ button.sc-settings-row {
     gap: 8px;
   }
   .sc-page .sc-form-textarea {
-    min-height: 160px;
     font-size: 13px;
   }
   .sc-page .sc-package-grid {
@@ -8359,9 +8376,12 @@ button.sc-settings-row {
   display: flex;
   align-items: center;
   gap: 28px;
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .sc-history-tab {
+  flex: none;
   border: 0;
   border-bottom: 2.5px solid transparent;
   background: transparent;
@@ -8370,6 +8390,44 @@ button.sc-settings-row {
   font-weight: 600;
   padding: 0 0 8px;
   cursor: pointer;
+}
+
+.sc-cash-deduction-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 1px solid #eed5d0;
+  border-radius: 8px;
+  background: #fff6f3;
+  animation: sc-cash-deduction-enter 280ms ease-out both;
+}
+
+.sc-cash-deduction-notice > div { display: grid; gap: 2px; }
+.sc-cash-deduction-notice span { color: #62706b; font-size: 12px; }
+.sc-cash-deduction-notice > strong { font-size: 20px; }
+.sc-cash-deduction-amount,
+.sc-tx-detail-amount.sc-cash-deduction-amount { color: #9b3127; }
+.sc-cash-deduction-status { font-weight: 600; color: #9b3127; }
+.sc-cash-deduction-mobile-label { display: none; }
+.sc-cash-deduction-error { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+
+@keyframes sc-cash-deduction-enter {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sc-cash-deduction-notice { animation: none; }
+}
+
+@media (max-width: 760px) {
+  .sc-history-tabs { gap: 14px; }
+  .sc-history-tab { min-height: 44px; font-size: 13px; }
+  .sc-cash-deduction-mobile-label { display: block; margin-top: 3px; font-weight: 600; }
 }
 
 .sc-history-tab.is-active {

@@ -11,6 +11,38 @@ export type CashServiceBooking = {
   receiptNumber?: string;
 };
 
+export type CashCommissionDeduction = {
+  request_id: string;
+  commission: number | string;
+  payment_option: ServicePaymentOption;
+  receipt_number: string;
+  collected_at: string;
+};
+
+export async function listCashCommissionDeductions(shopId: string) {
+  const pageSize = 500;
+  const deductions = new Map<string, CashCommissionDeduction>();
+  for (let start = 0; ; start += pageSize) {
+    const { data, error } = await supabase.from('cash_service_bookings')
+      .select('request_id,commission,payment_option,receipt_number,collected_at')
+      .eq('shop_id', shopId)
+      .eq('status', 'collected')
+      .order('collected_at', { ascending: false })
+      .order('request_id')
+      .range(start, start + pageSize - 1);
+    if (error) throw error;
+    const page = (data ?? []) as CashCommissionDeduction[];
+    for (const deduction of page) deductions.set(deduction.request_id, deduction);
+    if (page.length < pageSize) return [...deductions.values()];
+  }
+}
+
+export async function claimCashDeductionNotice(shopId: string) {
+  const { data, error } = await supabase.rpc('claim_cash_deduction_notice', { p_shop_id: shopId });
+  if (error) throw error;
+  return Number(data) || 0;
+}
+
 export async function getCashServiceBooking(requestId: string) {
   const { data, error } = await supabase.rpc('get_cash_service_booking', { p_request_id: requestId });
   if (error) throw error;

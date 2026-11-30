@@ -34,7 +34,7 @@ void import('./App.tsx')
               ? 'The website is missing required production configuration. Please contact the site administrator.'
               : 'Please refresh the page. If the problem continues, try again later.'}
           </p>
-          <button type={'button'} onClick={() => window.location.reload()}>
+          <button type={'button'} className="lc-refresh-button" onClick={() => window.location.reload()}>
             Refresh page
           </button>
         </section>

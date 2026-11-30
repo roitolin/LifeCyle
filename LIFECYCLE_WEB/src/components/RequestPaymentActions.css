@@ -160,8 +160,22 @@
 
 @media (max-width: 680px) {
   .request-payment-page { padding-block: 20px 32px; }
+  .request-payment-page:has(.request-payment-actions) {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
   .request-payment-layout {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "booking" "fields" "summary" "action";
+    grid-template-areas: "summary" "booking" "fields";
+  }
+  .request-payment-actions {
+    position: fixed;
+    z-index: 20;
+    inset: auto 0 0;
+    display: flex;
+    justify-content: center;
+    padding: 10px max(16px, env(safe-area-inset-right, 0px))
+      calc(10px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+    border-top: 1px solid var(--payment-border);
+    background: #fff;
   }
 }

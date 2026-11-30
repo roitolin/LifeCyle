@@ -320,7 +320,7 @@ function BalancePanel({ request, role = 'customer', checkoutPage = false }: Prop
         </div>
         <div className="rbp-header-right">
           <strong className={`rbp-amount${paid ? ' is-paid' : ''}`}>{peso(paid ? 0 : Number(request.remainingBalance))}</strong>
-          <button type="button" className="rbp-refresh" aria-label="Refresh balance payment status" disabled={loading || busy} onClick={() => setRefreshKey(key => key + 1)}>↻</button>
+          <button type="button" className="rbp-refresh lc-refresh-button" aria-label="Refresh balance payment status" disabled={loading || busy} onClick={() => setRefreshKey(key => key + 1)}>↻</button>
         </div>
       </header>
       {loading ? <p className="rbp-muted" role="status">Loading…</p> : loadError ? <p className="rbp-error" role="alert">{loadError}</p> : current ? (

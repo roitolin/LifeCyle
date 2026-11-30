@@ -356,7 +356,7 @@ export default function AdminAnalyticsPage() {
               ))}
             </select>
           </label>
-          <button type="button" className="analytics-button secondary" onClick={() => void load(true)} disabled={loading || refreshing}>
+          <button type="button" className="analytics-button secondary lc-refresh-button" onClick={() => void load(true)} disabled={loading || refreshing}>
             {refreshing ? 'Refreshing…' : 'Refresh'}
           </button>
           <button type="button" className="analytics-button primary" onClick={exportAnalytics} disabled={loading || analytics.trend.length === 0}>

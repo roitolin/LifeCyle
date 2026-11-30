@@ -63,7 +63,7 @@ export default function SellerAnalytics({
               {sellerAnalyticsRanges.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
             </select>
           </label>
-          <button type="button" className="analytics-button secondary" onClick={onRefresh} disabled={loading}>
+          <button type="button" className="analytics-button secondary lc-refresh-button" onClick={onRefresh} disabled={loading}>
             {loading ? 'Refreshing…' : 'Refresh'}
           </button>
           <button type="button" className="analytics-button primary" onClick={exportAnalytics} disabled={loading || analytics.total === 0}>

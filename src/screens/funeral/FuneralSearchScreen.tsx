@@ -10,6 +10,7 @@ import ProductCardMeta from '@/components/ProductCardMeta';
 import ProductDownpaymentBadge from '@/components/ProductDownpaymentBadge';
 import { supabase } from '@/services/supabaseClient';
 import { colors, radii, spacing } from '@/theme';
+import ProductSearchFilterButton from '@/components/ProductSearchFilterButton';
 import { formatPhilippinePeso } from '@/utils/funeralCatalog';
 import { summarizeProductRatings } from '@/utils/productRatings';
 import { loadFavoriteProductIds, subscribeFavoriteProducts, toggleFavoriteProduct } from '@/utils/favoriteProducts';
@@ -226,18 +227,7 @@ export default function FuneralSearchScreen({ navigation, route }: any) {
             </TouchableOpacity>
           ) : null}
           <View style={styles.searchDivider} />
-          <TouchableOpacity
-            accessibilityLabel='Show product filters'
-            accessibilityRole='button'
-            activeOpacity={0.72}
-            style={styles.filterButton}
-            onPress={openProductFilters}
-          >
-            <Ionicons name='options-outline' size={19} color={colors.text} />
-            {activeFilterCount > 0 ? (
-              <View style={styles.filterCountBadge}><Text style={styles.filterCountText}>{activeFilterCount}</Text></View>
-            ) : null}
-          </TouchableOpacity>
+          <ProductSearchFilterButton count={activeFilterCount} onPress={openProductFilters} />
         </View>
         {(normalizedQuery || showAllProducts) && !loading && !loadError ? (
           <Text style={styles.resultCount}>{results.length} {results.length === 1 ? 'product' : 'products'}</Text>
@@ -480,26 +470,6 @@ const styles = StyleSheet.create({
   },
   clearButton: { width: 32, height: 40, alignItems: 'center', justifyContent: 'center' },
   searchDivider: { width: 1, height: 24, backgroundColor: colors.borderWarm },
-  filterButton: {
-    position: 'relative',
-    width: 48,
-    height: 46,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  filterCountBadge: {
-    position: 'absolute',
-    top: -3,
-    right: -2,
-    minWidth: 18,
-    height: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.xs,
-    borderRadius: radii.pill,
-    backgroundColor: colors.primary,
-  },
-  filterCountText: { color: colors.surface, fontSize: 10, fontWeight: '800' },
   resultCount: {
     marginTop: spacing.sm,
     color: colors.textMuted,

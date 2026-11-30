@@ -94,12 +94,13 @@ export default function FuneralShopBankPayoutScreen({ navigation, route }: any) 
       : ""
   );
   const [bankDropdownOpen, setBankDropdownOpen] = useState(false);
-  const [draft, setDraft] = useState({ name: "", number: "", email: auth.currentUser?.email || "" });
+  const [draft, setDraft] = useState({ name: "", number: "", email: auth.currentUser?.email || "", confirmed: false });
   const [pendingVerification, setPendingVerification] = useState<PendingVerification | null>(null);
   const [verificationCode, setVerificationCode] = useState("");
   const [resendCooldown, setResendCooldown] = useState(0);
   const [codeFocused, setCodeFocused] = useState(false);
   const codeInputRef = useRef<TextInputInstance>(null);
+  const saveDisabled = saving || !draft.confirmed;
 
   const selectedChannel = useMemo(
     () => BANK_CHANNELS.find((item) => item.code === channelCode) || null,
@@ -123,7 +124,7 @@ export default function FuneralShopBankPayoutScreen({ navigation, route }: any) 
       }
       if (resolvedEmail) {
         setUserEmail(resolvedEmail);
-        setDraft((current) => (current.email ? current : { ...current, email: resolvedEmail }));
+        setDraft((current) => (current.email ? current : { ...current, email: resolvedEmail, confirmed: false }));
       }
       if (!resolvedShopId) {
         setShopId(null);
@@ -207,6 +208,7 @@ export default function FuneralShopBankPayoutScreen({ navigation, route }: any) 
       name: saved?.accountName || "",
       number: saved?.accountNumber || "",
       email: saved?.accountEmail || userEmail || "",
+      confirmed: false,
     });
     setBankDropdownOpen(false);
     setPendingVerification(null);
@@ -219,17 +221,22 @@ export default function FuneralShopBankPayoutScreen({ navigation, route }: any) 
     const saved = accounts.find((item) => item.channelCode === bank.code);
     setChannelCode(bank.code);
     setBankDropdownOpen(false);
-    if (saved) {
-      setDraft({
+    setDraft((current) => ({
+      ...(saved ? {
         name: saved.accountName,
         number: saved.accountNumber,
-        email: saved.accountEmail || draft.email || userEmail || "",
-      });
-    }
+        email: saved.accountEmail || current.email || userEmail || "",
+      } : current),
+      confirmed: false,
+    }));
+  };
+
+  const editPayoutField = (field: "name" | "number" | "email", value: string) => {
+    setDraft((current) => ({ ...current, [field]: value, confirmed: false }));
   };
 
   const saveBankAccount = async () => {
-    if (!shopId || saving) return;
+    if (!shopId || saveDisabled) return;
     const name = sanitizePlainText(draft.name, 120);
     const number = draft.number.trim().replace(/[\s-]+/g, "");
     const email = draft.email.trim().toLowerCase();
@@ -271,7 +278,7 @@ export default function FuneralShopBankPayoutScreen({ navigation, route }: any) 
         typeof data.maskedEmail === "string" &&
         typeof data.expiresAt === "string"
       ) {
-        setDraft({ name, number, email });
+        setDraft({ name, number, email, confirmed: false });
         setPendingVerification({
           challengeId: data.challengeId,
           maskedEmail: data.maskedEmail,
@@ -541,7 +548,7 @@ export default function FuneralShopBankPayoutScreen({ navigation, route }: any) 
                   <TextInput
                     style={styles.flatGrayInput}
                     value={draft.name}
-                    onChangeText={(name) => setDraft((current) => ({ ...current, name }))}
+                    onChangeText={(name) => editPayoutField("name", name)}
                     placeholder=""
                     placeholderTextColor="#9ca3af"
                     maxLength={120}
@@ -608,7 +615,7 @@ export default function FuneralShopBankPayoutScreen({ navigation, route }: any) 
                   <TextInput
                     style={styles.flatGrayInput}
                     value={draft.number}
-                    onChangeText={(number) => setDraft((current) => ({ ...current, number }))}
+                    onChangeText={(number) => editPayoutField("number", number)}
                     placeholder=""
                     placeholderTextColor="#9ca3af"
                     keyboardType="number-pad"
@@ -621,7 +628,7 @@ export default function FuneralShopBankPayoutScreen({ navigation, route }: any) 
                   <TextInput
                     style={styles.flatGrayInput}
                     value={draft.email}
-                    onChangeText={(email) => setDraft((current) => ({ ...current, email }))}
+                    onChangeText={(email) => editPayoutField("email", email)}
                     placeholder="example@email.com"
                     placeholderTextColor="#9ca3af"
                     keyboardType="email-address"
@@ -632,6 +639,17 @@ export default function FuneralShopBankPayoutScreen({ navigation, route }: any) 
                 </View>
               </View>
             </View>
+
+            <TouchableOpacity
+              style={styles.payoutConfirmation}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: draft.confirmed, disabled: saving }}
+              disabled={saving}
+              onPress={() => setDraft((current) => ({ ...current, confirmed: !current.confirmed }))}
+            >
+              <Ionicons name={draft.confirmed ? "checkbox" : "square-outline"} size={22} color="#117a6f" />
+              <Text style={styles.payoutConfirmationText}>I confirm that my payout details are correct.</Text>
+            </TouchableOpacity>
 
             <View style={styles.formActionsRow}>
               {accounts.length > 0 ? (
@@ -644,9 +662,11 @@ export default function FuneralShopBankPayoutScreen({ navigation, route }: any) 
                 </TouchableOpacity>
               ) : null}
               <TouchableOpacity
-                style={[styles.primaryBtn, styles.flexActionBtn, saving && styles.disabledBtn]}
+                style={[styles.primaryBtn, styles.flexActionBtn, saveDisabled && styles.disabledBtn]}
                 onPress={() => void saveBankAccount()}
-                disabled={saving}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: saveDisabled, busy: saving }}
+                disabled={saveDisabled}
               >
                 {saving ? <ActivityIndicator size="small" color="#ffffff" /> : null}
                 <Text style={styles.primaryBtnText}>
@@ -906,6 +926,14 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   noBottomBorder: { borderBottomWidth: 0 },
+  payoutConfirmation: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 44,
+    paddingVertical: 8,
+  },
+  payoutConfirmationText: { flex: 1, color: "#374151", fontSize: 13 },
   formActionsRow: {
     flexDirection: "row",
     alignItems: "center",

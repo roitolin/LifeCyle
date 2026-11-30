@@ -95,7 +95,7 @@ export default function AdminSecurityActivityPage() {
             <p className="panel-sub">Vercel firewall activity from the last 24 hours, including DDoS mitigation and enabled rule matches.</p>
           </div>
         </div>
-        <button type="button" className="admin-page-action" onClick={() => void load()} disabled={loading}>
+        <button type="button" className="admin-page-action lc-refresh-button" onClick={() => void load()} disabled={loading}>
           Refresh activity
         </button>
       </div>

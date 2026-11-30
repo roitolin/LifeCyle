@@ -119,7 +119,7 @@ function AdminLoginSecurityPage() {
           </span>
           <div><h2>Login &amp; Security</h2><p className='panel-sub'>Monitor account access, browser details, locations, and active sessions.</p></div>
         </div>
-        <button type='button' className='admin-page-action' onClick={() => void load()} disabled={loading}>{loading ? 'Refreshing...' : 'Refresh activity'}</button>
+        <button type='button' className='admin-page-action lc-refresh-button' onClick={() => void load()} disabled={loading}>{loading ? 'Refreshing...' : 'Refresh activity'}</button>
       </div>
 
       {notice ? <div className='admin-inline-alert success'>{notice}</div> : null}

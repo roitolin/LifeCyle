@@ -42,7 +42,7 @@ const sections = [
 export default function PoliciesPage() {
   return (
     <div className="sp-page policy-page">
-      <AccountMobileHeader showAccountMenu={false} />
+      <AccountMobileHeader />
       <header className="sp-header">
         <div className="sp-header-inner policy-header-inner">
           <BrandLogo compact />

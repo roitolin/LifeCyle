@@ -10,7 +10,7 @@ import { useConfirmDialog } from '@/hooks/useConfirmDialog'
 import { supabase } from '@/lib/supabase'
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh'
 import { canPayRemainingBalance } from '@/utils/remainingBalancePayments'
-import { acceptFuneralServiceRequest } from '@/utils/serviceRequestFlow'
+import { acceptFuneralServiceRequest, isNewShopRequest, markShopRequestViewed, type ShopRequestViewState } from '@/utils/serviceRequestFlow'
 import './SellerServiceRequestPage.css'
 
 type ShopSummary = {
@@ -19,7 +19,7 @@ type ShopSummary = {
   serviceFeeAmount?: number | string | null
 }
 
-type ServiceRequest = {
+type ServiceRequest = ShopRequestViewState & {
   id: string
   shopId: string
   requesterId: string
@@ -244,8 +244,12 @@ export default function SellerServiceRequestPage() {
       if (shopResult.error) throw shopResult.error
       if (requestResult.error) throw requestResult.error
       setShop((shopResult.data as ShopSummary | null) ?? null)
-      setRequest((requestResult.data as ServiceRequest | null) ?? null)
-      setError(requestResult.data ? '' : 'This service request was not found or is not assigned to your shop.')
+      const nextRequest = requestResult.data as ServiceRequest | null
+      setRequest(nextRequest)
+      setError(nextRequest ? '' : 'This service request was not found or is not assigned to your shop.')
+      if (nextRequest && isNewShopRequest(nextRequest)) {
+        void markShopRequestViewed(nextRequest.id, user.id).catch(error => console.warn('Could not mark request as viewed:', error))
+      }
     } catch (loadError: unknown) {
       if (!background) setError(loadError instanceof Error ? loadError.message : 'Unable to load this service request.')
     } finally {

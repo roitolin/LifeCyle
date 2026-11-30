@@ -12,6 +12,7 @@ import ProductDownpaymentBadge from "@/components/ProductDownpaymentBadge";
 import { useUnreadCount, useUnreadMessageCount } from "@/hooks";
 import { supabase } from "@/services/supabaseClient";
 import { colors, radii, spacing } from "@/theme";
+import ProductSearchFilterButton from '@/components/ProductSearchFilterButton';
 import { formatPhilippinePeso } from "@/utils/funeralCatalog";
 import { summarizeProductRatings } from "@/utils/productRatings";
 import { getHomeHeroContent, type HomeHeroContent } from '@/utils/homeHero';
@@ -473,20 +474,7 @@ export default function FuneralHomeScreen({ navigation, route }: any) {
             <Text numberOfLines={1} style={styles.searchPlaceholder}>Search...</Text>
           </TouchableOpacity>
           <View style={styles.searchDivider} />
-          <TouchableOpacity
-            accessibilityLabel='Show product filters'
-            accessibilityRole='button'
-            activeOpacity={0.78}
-            style={styles.filterButton}
-            onPress={openProductFilters}
-          >
-            <Ionicons name='options-outline' size={21} color={colors.primary} />
-            {activeFilterCount > 0 ? (
-              <View style={styles.filterCountBadge}>
-                <Text style={styles.filterCountText}>{activeFilterCount}</Text>
-              </View>
-            ) : null}
-          </TouchableOpacity>
+          <ProductSearchFilterButton count={activeFilterCount} onPress={openProductFilters} />
         </View>
 
         {heroContent?.imageUrl ? (
@@ -1039,30 +1027,6 @@ const styles = StyleSheet.create({
     color: colors.primary,
     fontSize: 13,
     fontWeight: '800',
-  },
-  filterButton: {
-    position: 'relative',
-    width: 48,
-    height: 46,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  filterCountBadge: {
-    position: 'absolute',
-    top: -3,
-    right: -2,
-    minWidth: 18,
-    height: 18,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: spacing.xs,
-    borderRadius: radii.pill,
-    backgroundColor: colors.primary,
-  },
-  filterCountText: {
-    color: colors.surface,
-    fontSize: 10,
-    fontWeight: "800",
   },
   filterModalRoot: {
     flex: 1,

@@ -1,0 +1,102 @@
+.shop-reply-editor-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 16px;
+}
+
+.shop-reply-editor-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid #e4ebe6;
+}
+
+.shop-reply-editor-row > div:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.shop-reply-editor-row small {
+  display: block;
+  margin-top: 4px;
+  color: #52665f;
+}
+
+.shop-reply-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.shop-reply-editor .sc-btn {
+  min-height: 44px;
+  white-space: normal;
+}
+
+.shop-reply-editor-form {
+  display: grid;
+  gap: 12px;
+  margin: 16px;
+}
+
+.shop-reply-editor-form fieldset {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #dbe5df;
+  border-radius: 8px;
+}
+
+.shop-reply-editor-form legend {
+  padding-inline: 4px;
+  font-weight: 700;
+}
+
+.shop-reply-editor-form label {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  font-weight: 600;
+}
+
+.shop-reply-editor-form input,
+.shop-reply-editor-form textarea,
+.shop-reply-editor-form select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid #bccdc4;
+  border-radius: 6px;
+  background: #fff;
+  color: #213a31;
+  font: inherit;
+  font-weight: 400;
+}
+
+.shop-reply-editor-form textarea {
+  resize: vertical;
+}
+
+.shop-reply-editor [role='alert'] {
+  color: #913a32;
+}
+
+.shop-reply-editor-state,
+.shop-reply-editor-feedback {
+  margin: 0;
+  padding: 12px 16px;
+}
+
+.shop-reply-editor-state p {
+  margin: 0 0 8px;
+}
+
+.shop-reply-editor-feedback:empty {
+  display: none;
+}

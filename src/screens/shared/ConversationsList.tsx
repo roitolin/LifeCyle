@@ -145,6 +145,7 @@ function ConversationActionRow({
 
 export default function ConversationsList({ navigation, route }: any) {
   const showConfirmation = useConfirmation();
+  const isShopMessages = route?.name === 'ShopMessages';
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [isShopAccount, setIsShopAccount] = useState(false);
   const [inboxMode, setInboxMode] = useState<"personal" | "shop">(
@@ -220,7 +221,7 @@ export default function ConversationsList({ navigation, route }: any) {
 
   useLayoutEffect(() => {
     navigation.setOptions({
-      title: "Messages",
+      title: isShopMessages ? "Shop Messages" : "Messages",
       headerBackVisible: false,
       headerLeft: () => (
         <AppHeaderBackButton onPress={() => navigation.goBack()} accessibilityLabel="Back" />
@@ -228,7 +229,7 @@ export default function ConversationsList({ navigation, route }: any) {
       headerStyle: { backgroundColor: "#ffffff" },
       headerTintColor: "#26332e",
     });
-  }, [navigation]);
+  }, [isShopMessages, navigation]);
 
   useEffect(() => {
     let active = true;

@@ -664,8 +664,8 @@ export default function MyServiceRequestsPage({ detailRequestId = '', showPaymen
     const backTo = returnToRequest ? `/user/requests/${encodeURIComponent(detailRequestId)}#booking-payment` : '/user/requests'
 
     return (
-      <div className="requests-shop-page requests-shop-page-detail">
-        <AccountTaskHeader title={balanceCheckout ? 'Balance Payment' : 'Payment'} profile={profile} />
+      <div className="requests-shop-page requests-shop-page-detail requests-shop-page-payment">
+        <AccountTaskHeader title={balanceCheckout ? 'Balance Payment' : 'Payment'} profile={profile} showAccountNavigation />
         <main className="request-payment-page">
           <Link className="request-payment-back" to={backTo} replace>
             <span aria-hidden="true">←</span> {returnToRequest ? 'Back to request' : 'Back to requests'}
@@ -701,7 +701,7 @@ export default function MyServiceRequestsPage({ detailRequestId = '', showPaymen
 
   return (
     <div className={`requests-shop-page${detailRequestId ? ' requests-shop-page-detail' : ''}`}>
-      <AccountTaskHeader title={detailRequestId ? 'Request Details' : 'My Service Requests'} profile={profile} />
+      <AccountTaskHeader title={detailRequestId ? 'Request Details' : 'My Service Requests'} profile={profile} showAccountNavigation />
 
       {!detailRequestId ? <main className="requests-main">
         <div className="page-back-row"><PageBackButton fallbackTo="/user/profile" /></div>
@@ -712,7 +712,7 @@ export default function MyServiceRequestsPage({ detailRequestId = '', showPaymen
           </div>
           <button
             type="button"
-            className="requests-refresh-btn"
+            className="requests-refresh-btn lc-refresh-button"
             disabled={loading}
             onClick={() => setRefreshKey(key => key + 1)}
           >

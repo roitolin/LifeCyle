@@ -75,6 +75,7 @@ const AdminUsersPage = lazy(() => import('./pages/admin/AdminUsersPage'))
 function RouteScopedChatWidget() {
   const { pathname } = useLocation()
   const normalizedPath = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
+  const isRequestPaymentRoute = /^\/user\/requests\/[^/]+\/payment$/i.test(normalizedPath)
   const isMarketplaceChatRoute = normalizedPath === '/funeral'
     || normalizedPath === '/funeral/shops'
     || normalizedPath.startsWith('/funeral/product/')
@@ -83,7 +84,7 @@ function RouteScopedChatWidget() {
     || normalizedPath.startsWith('/user/requests/')
     || normalizedPath.startsWith('/seller/requests/')
 
-  if (!isMarketplaceChatRoute) return null
+  if (!isMarketplaceChatRoute || isRequestPaymentRoute) return null
 
   return <ChatWidget />
 }

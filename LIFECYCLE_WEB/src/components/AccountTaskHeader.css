@@ -19,6 +19,13 @@
   --lc-brand-soft: #c7d1dc;
 }
 
+.account-task-brand-group {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+}
+
 .account-task-header h1 {
   min-width: 0;
   margin: 0;
@@ -125,7 +132,7 @@
     gap: 7px;
   }
 
-  .account-task-brand {
+  .account-task-brand-group {
     grid-area: brand;
   }
 

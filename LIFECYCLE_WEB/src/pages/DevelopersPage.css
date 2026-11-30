@@ -25,6 +25,12 @@
   align-items: center;
   gap: 12px;
 }
+.developers-header-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  --account-navigation-ink: #22312d;
+}
 @media (max-width: 768px) {
   .developers-standalone-page .developers-header-actions .sc-web-notif-wrap.is-seller-centre .sc-web-notif-dropdown--seller-centre {
     inset: 80px 8px max(12px, env(safe-area-inset-bottom)) 8px !important;

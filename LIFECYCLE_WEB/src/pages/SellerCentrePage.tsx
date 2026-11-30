@@ -1,9 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type UIEvent } from 'react'
 import PrepaidCommissionBalance from '@/components/PrepaidCommissionBalance'
+import { claimCashDeductionNotice, listCashCommissionDeductions, type CashCommissionDeduction } from '@/utils/cashServiceBooking'
 import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh'
-import { acceptFuneralServiceRequest } from '@/utils/serviceRequestFlow'
+import { acceptFuneralServiceRequest, isNewShopRequest, type ShopRequestViewState } from '@/utils/serviceRequestFlow'
 import type { User } from '@supabase/supabase-js'
 import './SellerCentrePage.css'
 import './SellerCentreShell.css'
@@ -15,6 +16,7 @@ import { fetchNotificationsForUser } from '@/utils/supabaseNotifications'
 import { getProfileAvatar } from '@/utils/profileAvatar'
 import { APP_ICON_TRANSPARENT_URL } from '@/assets/appIconAssets'
 import WorkspacePageSearch, { type WorkspaceSearchPage } from '@/components/WorkspacePageSearch'
+import ShopQuickReplyEditor from '@/components/ShopQuickReplyEditor'
 import { sellerNavigation, type SellerNavigationPage } from './sellerCentreNavigation'
 import { getSellerRequestMetrics, isCustomCasketRequest, SELLER_REQUEST_LIMIT } from './sellerAnalyticsData'
 import PageBackButton from '@/components/PageBackButton'
@@ -146,7 +148,7 @@ function normalizePackageItems(row?: Partial<ShopPackage> | null): PackageItem[]
   ].filter(item => Boolean(item.imageUrl))
 }
 
-type ServiceRequest = {
+type ServiceRequest = ShopRequestViewState & {
   id: string
   requesterId: string
   shopId?: string
@@ -247,7 +249,14 @@ type ShopWithdrawalRecord = {
   createdAt?: string | null
   completedAt?: string | null
 }
-type WithdrawalHistoryTab = 'all' | 'withdrawals' | 'earnings'
+const withdrawalHistoryTabs = [
+  { key: 'all', label: 'All', kind: null },
+  { key: 'withdrawals', label: 'Withdrawals', kind: 'withdrawal' },
+  { key: 'earnings', label: 'Earnings', kind: 'earning' },
+  { key: 'deductions', label: 'Deductions', kind: 'deduction' },
+] as const
+type WithdrawalHistoryTab = (typeof withdrawalHistoryTabs)[number]['key']
+type CashDeductionHistory = { shopId: string; rows: CashCommissionDeduction[]; failed: boolean }
 
 function formatSettlementDate(value: string | null | undefined): string {
   if (!value) return '—'
@@ -266,6 +275,37 @@ function formatPesoDecimal(value: number | string | null | undefined): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(clean)
+}
+
+function CashDeductionNotice({ shopId }: { shopId: string }) {
+  const [amount, setAmount] = useState(0)
+
+  useEffect(() => {
+    let open = true
+    let requested = false
+    const claimWhenVisible = () => {
+      if (requested || document.visibilityState !== 'visible') return
+      requested = true
+      void claimCashDeductionNotice(shopId).then(total => {
+        if (open) setAmount(total)
+      }).catch(() => { /* A failed request can be retried on the next visit. */ })
+    }
+    const timer = window.setTimeout(claimWhenVisible, 0)
+    document.addEventListener('visibilitychange', claimWhenVisible)
+    return () => {
+      open = false
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', claimWhenVisible)
+    }
+  }, [shopId])
+
+  if (amount <= 0) return null
+  return (
+    <div className="sc-cash-deduction-notice" role="status">
+      <div><strong>Cash commission deducted</strong><span>From your prepaid commission balance</span></div>
+      <strong className="sc-cash-deduction-amount">−₱{formatPesoDecimal(amount)}</strong>
+    </div>
+  )
 }
 
 async function notifyShopFollowersOnNewProduct(
@@ -381,13 +421,13 @@ type FamilyPaymentReceipt = {
   icon: FamilyPaymentIconName
   source: 'uploaded' | 'provider' | 'missing'
 }
-type SellerCentreTab = 'dashboard' | 'messages' | 'products' | 'packages' | 'orders' | 'customers' | 'calendar' | 'analytics' | 'payments' | 'withdrawals' | 'withdraw_funds' | 'withdrawal_details' | 'withdrawal_export_history' | 'payout_accounts' | 'payout_account_setup' | 'admin_payments' | 'settings' | 'registered_information' | 'product_editor'
+type SellerCentreTab = 'dashboard' | 'messages' | 'products' | 'packages' | 'orders' | 'customers' | 'calendar' | 'analytics' | 'payments' | 'withdrawals' | 'withdraw_funds' | 'withdrawal_details' | 'withdrawal_export_history' | 'payout_accounts' | 'payout_account_setup' | 'admin_payments' | 'settings' | 'registered_information' | 'quick_replies' | 'product_editor'
 
 function getRequestedSellerTab(tab: string | null): SellerCentreTab | null {
   if (tab === 'analytics' || tab === 'reports') return 'analytics'
   if (tab === 'dashboard' || tab === 'messages' || tab === 'products' || tab === 'packages' || tab === 'orders'
     || tab === 'customers' || tab === 'calendar' || tab === 'payments' || tab === 'withdrawals'
-    || tab === 'admin_payments' || tab === 'settings' || tab === 'registered_information') return tab
+    || tab === 'admin_payments' || tab === 'settings' || tab === 'registered_information' || tab === 'quick_replies') return tab
   return null
 }
 type WithdrawalExportRecord = {
@@ -943,12 +983,14 @@ export default function SellerCentrePage() {
     address: '',
     phone: '',
   })
-  const [payoutDraft, setPayoutDraft] = useState({ channel: '', name: '', number: '', email: '' })
+  const [payoutDraft, setPayoutDraft] = useState({ channel: '', name: '', number: '', email: '', confirmed: false })
   const [payoutAccounts, setPayoutAccounts] = useState<ShopPayoutAccount[]>([])
   const [shopWithdrawals, setShopWithdrawals] = useState<ShopWithdrawalRecord[]>([])
   const [withdrawalAmountDraft, setWithdrawalAmountDraft] = useState('')
   const [withdrawingCustom, setWithdrawingCustom] = useState(false)
   const [withdrawalHistoryTab, setWithdrawalHistoryTab] = useState<WithdrawalHistoryTab>('withdrawals')
+  const [cashDeductionHistory, setCashDeductionHistory] = useState<CashDeductionHistory | null>(null)
+  const cashDeductionRead = useRef(0)
   const [settlementDateFilter, setSettlementDateFilter] = useState('')
   const [withdrawalHistoryPage, setWithdrawalHistoryPage] = useState(1)
   const [withdrawalHistoryPageSize, setWithdrawalHistoryPageSize] = useState(10)
@@ -1332,8 +1374,12 @@ export default function SellerCentrePage() {
     }
   }
 
+  const editPayoutField = (field: 'name' | 'number' | 'email', value: string) => {
+    setPayoutDraft(current => ({ ...current, [field]: value, confirmed: false }))
+  }
+
   const savePayoutAccount = async () => {
-    if (!user || !shop || savingPayout) return
+    if (!user || !shop || savingPayout || !payoutDraft.confirmed) return
 
     const channel = payoutDraft.channel.trim().toUpperCase()
     const accountName = payoutDraft.name.trim()
@@ -1380,7 +1426,7 @@ export default function SellerCentrePage() {
         typeof data.maskedEmail === 'string' &&
         typeof data.expiresAt === 'string'
       ) {
-        setPayoutDraft({ channel, name: accountName, number: accountNumber, email: accountEmail })
+        setPayoutDraft({ channel, name: accountName, number: accountNumber, email: accountEmail, confirmed: false })
         setPayoutVerification({
           challengeId: data.challengeId,
           maskedEmail: data.maskedEmail,
@@ -1394,7 +1440,7 @@ export default function SellerCentrePage() {
         throw new Error('The payout account could not be submitted.')
       }
 
-      setPayoutDraft({ channel, name: accountName, number: accountNumber, email: accountEmail })
+      setPayoutDraft({ channel, name: accountName, number: accountNumber, email: accountEmail, confirmed: false })
       if (!data.unchanged) {
         setShop(current => current ? {
           ...current,
@@ -1507,12 +1553,13 @@ export default function SellerCentrePage() {
   }
 
   const openPayoutAccountEditor = (account?: ShopPayoutAccount, channelCode?: string) => {
-    setPayoutDraft(account ? {
-      channel: account.channelCode,
-      name: account.accountName,
-      number: account.accountNumber,
-      email: account.accountEmail || user?.email || '',
-    } : { channel: channelCode || '', name: '', number: '', email: user?.email || '' })
+    setPayoutDraft({
+      channel: account?.channelCode ?? channelCode ?? '',
+      name: account?.accountName ?? '',
+      number: account?.accountNumber ?? '',
+      email: account?.accountEmail || user?.email || '',
+      confirmed: false,
+    })
     setPayoutVerification(null)
     setPayoutVerificationCode('')
     setPayoutResendCooldown(0)
@@ -1938,6 +1985,7 @@ export default function SellerCentrePage() {
         name: String(shopData?.payoutAccountName || ''),
         number: String(shopData?.payoutAccountNumber || ''),
         email: userEmail,
+        confirmed: false,
       })
       if (!shopData || shopData.status === 'pending' || shopData.status === 'rejected') return
 
@@ -2074,6 +2122,31 @@ export default function SellerCentrePage() {
     { table: 'shop_payments', filter: `shopId=eq.${userId}` },
     { table: 'shop_withdrawals', filter: `shopId=eq.${userId}` },
   ], () => loadData(true), Boolean(userId) && !loading)
+
+  const withdrawalShopId = activeTab === 'withdrawals' && shop?.id === userId ? userId : undefined
+  const loadCashDeductions = useCallback(async () => {
+    if (!withdrawalShopId) return
+    const read = ++cashDeductionRead.current
+    try {
+      const rows = await listCashCommissionDeductions(withdrawalShopId)
+      if (read === cashDeductionRead.current) setCashDeductionHistory({ shopId: withdrawalShopId, rows, failed: false })
+    } catch {
+      if (read === cashDeductionRead.current) setCashDeductionHistory(current => ({
+        shopId: withdrawalShopId,
+        rows: current?.shopId === withdrawalShopId ? current.rows : [],
+        failed: true,
+      }))
+    }
+  }, [withdrawalShopId])
+
+  useEffect(() => {
+    void loadCashDeductions()
+    return () => { cashDeductionRead.current += 1 }
+  }, [loadCashDeductions])
+
+  useRealtimeRefresh([
+    { table: 'funeral_service_requests', filter: `shopId=eq.${withdrawalShopId}` },
+  ], loadCashDeductions, Boolean(withdrawalShopId))
 
   const openProductDetail = useCallback(async (product: ShopProduct) => {
     setSelectedProduct(product)
@@ -2939,10 +3012,30 @@ export default function SellerCentrePage() {
         paymentTypeLabel: isDownpayment ? 'Downpayment (70% net share)' : 'Full payment (70% net share)',
       }
     })
-    return [...withdrawalItems, ...earningItems].sort(
+    const deductions = cashDeductionHistory?.shopId === userId ? cashDeductionHistory?.rows ?? [] : []
+    const deductionItems = deductions.map(deduction => ({
+      id: `d-${deduction.request_id}`,
+      kind: 'deduction' as const,
+      timestamp: deduction.collected_at,
+      dateText: formatSettlementDate(deduction.collected_at),
+      fullTimeText: formatTimestamp(deduction.collected_at),
+      isoDate: deduction.collected_at.slice(0, 10),
+      amount: Number(deduction.commission),
+      status: 'deducted',
+      referenceNo: deduction.receipt_number,
+      title: 'Cash payment commission',
+      bankName: null,
+      accountName: null,
+      accountNumber: null,
+      failureCode: null,
+      serviceName: null,
+      customerName: null,
+      paymentTypeLabel: deduction.payment_option === 'downpayment' ? 'Cash down payment' : 'Full cash payment',
+    }))
+    return [...withdrawalItems, ...earningItems, ...deductionItems].sort(
       (a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime()
     )
-  }, [shopWithdrawals, withdrawalSales])
+  }, [shopWithdrawals, withdrawalSales, cashDeductionHistory, userId])
 
   const selectedWithdrawalDetailItem = useMemo(
     () => allWithdrawalDetailRows.find(item => item.id === selectedWithdrawalDetailId) || allWithdrawalDetailRows[0] || null,
@@ -2950,11 +3043,8 @@ export default function SellerCentrePage() {
   )
 
   const withdrawalHistoryRows = useMemo(() => {
-    const combined = withdrawalHistoryTab === 'withdrawals'
-      ? allWithdrawalDetailRows.filter(item => item.kind === 'withdrawal')
-      : withdrawalHistoryTab === 'earnings'
-        ? allWithdrawalDetailRows.filter(item => item.kind === 'earning')
-        : allWithdrawalDetailRows
+    const kind = withdrawalHistoryTabs.find(tab => tab.key === withdrawalHistoryTab)?.kind
+    const combined = kind ? allWithdrawalDetailRows.filter(item => item.kind === kind) : allWithdrawalDetailRows
 
     const filterVal = settlementDateFilter.trim().toLowerCase()
     if (!filterVal) return combined
@@ -2999,13 +3089,10 @@ export default function SellerCentrePage() {
     const escapeCsv = (val: string) => `"${String(val || '').replace(/"/g, '""')}"`
     const header = ['Time', 'Type', 'Description', 'Amount (PHP)', 'Status', 'Reference No.'].join(',')
     const lines = withdrawalHistoryRows.map(row => {
-      const isWithdrawal = row.kind === 'withdrawal'
-      const amountStr = isWithdrawal
-        ? `-${formatPesoDecimal(row.amount)}`
-        : `+${formatPesoDecimal(row.amount)}`
+      const amountStr = `${row.kind === 'earning' ? '+' : '-'}${formatPesoDecimal(row.amount)}`
       return [
         escapeCsv(row.dateText),
-        escapeCsv(isWithdrawal ? 'Withdrawal' : 'Earning'),
+        escapeCsv({ withdrawal: 'Withdrawal', earning: 'Earning', deduction: 'Deduction' }[row.kind]),
         escapeCsv(row.title),
         escapeCsv(amountStr),
         escapeCsv(row.status),
@@ -3014,12 +3101,7 @@ export default function SellerCentrePage() {
     })
     const csvContent = [header, ...lines].join('\n')
     const dateStamp = new Date().toISOString().slice(0, 10)
-    const categoryLabel =
-      withdrawalHistoryTab === 'withdrawals'
-        ? 'Withdrawals'
-        : withdrawalHistoryTab === 'earnings'
-          ? 'Earnings'
-          : 'All'
+    const categoryLabel = withdrawalHistoryTabs.find(tab => tab.key === withdrawalHistoryTab)?.label ?? 'All'
     const fileName = `withdrawals-${withdrawalHistoryTab}-${dateStamp}.csv`
 
     const record: WithdrawalExportRecord = {
@@ -3046,6 +3128,7 @@ export default function SellerCentrePage() {
 
   const customCasketRequests = useMemo(() => requests.filter(isCustomCasketRequest), [requests])
   const visibleArrangementRequests = arrangementFilter === 'custom_casket' ? customCasketRequests : requests
+  const newRequestCount = useMemo(() => requests.filter(isNewShopRequest).length, [requests])
 
   const filtered = useMemo(() => {
     if (productTab === 'all') return products
@@ -3166,7 +3249,8 @@ export default function SellerCentrePage() {
     ? arrangementFilter === 'custom_casket' ? 'custom_casket' : 'orders'
     : activeTab.startsWith('withdraw_') || activeTab.startsWith('withdrawal_') || activeTab.startsWith('payout_')
       ? 'withdrawals'
-      : activeTab === 'registered_information' ? 'settings' : activeTab === 'product_editor' ? 'products' : activeTab
+      : activeTab === 'registered_information' || activeTab === 'quick_replies' ? 'settings'
+        : activeTab === 'product_editor' ? 'products' : activeTab
   const selectPage = (page: SellerNavigationPage) => {
     if (!('tab' in page)) return
     setActiveTab(page.tab, page.id === 'custom_casket' ? 'custom_casket' : 'all')
@@ -3185,7 +3269,9 @@ export default function SellerCentrePage() {
     const to = pageLink(page)
     return to ? { ...result, to } : { ...result, id: page.id, action: () => selectPage(page) }
   }))
-  const pageTitle = searchPages.find(page => 'id' in page && page.id === selectedPage)?.label ?? 'Shop Center'
+  const pageTitle = activeTab === 'quick_replies'
+    ? 'Quick replies'
+    : searchPages.find(page => 'id' in page && page.id === selectedPage)?.label ?? 'Shop Center'
   const finishNavigation = () => {
     if (mobileNavOpen) closeMobileNav()
   }
@@ -3236,14 +3322,14 @@ export default function SellerCentrePage() {
               type="button"
               className="sc-header-btn sc-notification-button"
               title="Notifications"
-              aria-label="Notifications"
+              aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
               aria-haspopup="dialog"
               aria-expanded={notificationsOpen}
-              aria-controls="sc-notification-menu"
+              aria-controls={notificationsOpen ? 'sc-notification-menu' : undefined}
               onClick={() => setNotificationsOpen(prev => !prev)}
             >
               <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0" /></svg>
-              {unreadCount > 0 ? <span className="sc-notif-badge">{unreadCount > 9 ? '9+' : unreadCount}</span> : null}
+              {unreadCount > 0 ? <span className="sc-notif-badge" aria-hidden="true">{unreadCount > 9 ? '9+' : unreadCount}</span> : null}
             </button>
 
             {notificationsOpen ? (
@@ -3317,16 +3403,21 @@ export default function SellerCentrePage() {
                 {group.pages.map(page => {
                   const active = selectedPage === page.id
                   const to = pageLink(page)
+                  const badgeCount = page.id === 'orders' ? newRequestCount : 0
+                  const label = badgeCount > 0 ? `${page.label}, ${badgeCount} new` : page.label
                   const content = (
                     <>
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                         <path d={page.icon} />
                       </svg>
-                      <span>{page.label}</span>
+                      <span className="sc-shell-nav-label">{page.label}</span>
+                      {badgeCount > 0 ? (
+                        <span className="sc-shell-nav-count" aria-hidden="true">{badgeCount > 99 ? '99+' : badgeCount}</span>
+                      ) : null}
                     </>
                   )
                   return to ? (
-                    <Link key={page.id} className="sc-shell-nav-item" to={to} onClick={finishNavigation} aria-label={page.label} title={page.label}>{content}</Link>
+                    <Link key={page.id} className="sc-shell-nav-item" to={to} onClick={finishNavigation} aria-label={label} title={label}>{content}</Link>
                   ) : (
                     <button
                       key={page.id}
@@ -3334,8 +3425,8 @@ export default function SellerCentrePage() {
                       className="sc-shell-nav-item"
                       onClick={() => { selectPage(page); finishNavigation() }}
                       aria-current={active ? 'page' : undefined}
-                      aria-label={page.label}
-                      title={page.label}
+                      aria-label={label}
+                      title={label}
                     >{content}</button>
                   )
                 })}
@@ -3950,7 +4041,7 @@ export default function SellerCentrePage() {
                       <h2>Service Schedule</h2>
                     </div>
                     <div className='sc-schedule-head-actions'>
-                      <button className='sc-btn' onClick={() => void loadShopSchedule()} disabled={scheduleLoading}>Refresh</button>
+                      <button type='button' className='sc-btn lc-refresh-button' onClick={() => void loadShopSchedule()} disabled={scheduleLoading}>Refresh</button>
                       <button className='sc-btn sc-btn-primary' onClick={() => openNewScheduleEvent()}>+ Add event</button>
                     </div>
                   </div>
@@ -4452,6 +4543,7 @@ export default function SellerCentrePage() {
                               </td>
                               <td>
                                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
+                                  {isNewShopRequest(r) ? <span className="sc-status sc-request-new">New</span> : null}
                                   <span className={`sc-status sc-status-${(r.status || 'pending').toLowerCase()}`}>
                                     {getShopRequestStatusLabel(r)}
                                   </span>
@@ -4561,6 +4653,7 @@ export default function SellerCentrePage() {
               {activeTab === 'withdrawals' && (
                 <div className="sc-withdrawals-layout">
                   <h2 className="sc-withdrawals-page-title">Withdrawals</h2>
+                  <CashDeductionNotice key={shop.id} shopId={shop.id} />
 
                   <section className="sc-withdrawal-overview" aria-label="Available shop balance">
                     <div className="sc-withdrawal-balance">
@@ -4688,15 +4781,12 @@ export default function SellerCentrePage() {
 
                     <div className="sc-history-tabs-bar">
                       <nav className="sc-history-tabs" aria-label="History categories">
-                        {([
-                          { key: 'all', label: 'All' },
-                          { key: 'withdrawals', label: 'Withdrawals' },
-                          { key: 'earnings', label: 'Earnings' },
-                        ] as { key: WithdrawalHistoryTab; label: string }[]).map(tab => (
+                        {withdrawalHistoryTabs.map(tab => (
                           <button
                             type="button"
                             key={tab.key}
                             className={`sc-history-tab${withdrawalHistoryTab === tab.key ? ' is-active' : ''}`}
+                            aria-pressed={withdrawalHistoryTab === tab.key}
                             onClick={() => {
                               setWithdrawalHistoryTab(tab.key)
                               setWithdrawalHistoryPage(1)
@@ -4727,6 +4817,12 @@ export default function SellerCentrePage() {
                       </div>
                     </div>
 
+                    {cashDeductionHistory?.shopId === userId && cashDeductionHistory?.failed && (
+                      <div className="sc-cash-deduction-error" role="status">
+                        Cash deductions couldn’t be loaded.
+                        <button type="button" className="sc-history-export-btn" onClick={() => void loadCashDeductions()}>Retry</button>
+                      </div>
+                    )}
                     <div className="sc-history-table-wrap">
                       <table className="sc-history-table">
                         <thead>
@@ -4745,12 +4841,17 @@ export default function SellerCentrePage() {
                                   ? 'No withdrawals recorded yet.'
                                   : withdrawalHistoryTab === 'earnings'
                                     ? 'No settled earnings recorded yet.'
-                                    : 'No transactions match your filter.'}
+                                    : withdrawalHistoryTab === 'deductions'
+                                      ? cashDeductionHistory?.shopId !== userId
+                                        ? 'Loading cash deductions…'
+                                        : 'No cash deductions match your filter.'
+                                      : 'No transactions match your filter.'}
                               </td>
                             </tr>
                           ) : (
                             pagedWithdrawalHistoryRows.map(row => {
                               const isWithdrawal = row.kind === 'withdrawal'
+                              const isDeduction = row.kind === 'deduction'
                               const isFailed = row.status === 'failed' || row.status === 'cancelled' || row.status === 'reversed'
                               const isPending = row.status === 'in_progress' || row.status === 'pending' || row.status === 'requested'
                               const isTransferred = !isFailed && !isPending
@@ -4764,14 +4865,19 @@ export default function SellerCentrePage() {
                                     setActiveTab('withdrawal_details')
                                   }}
                                 >
-                                  <td className="col-time">{row.dateText}</td>
+                                  <td className="col-time">
+                                    {row.dateText}
+                                    {isDeduction && <span className="sc-cash-deduction-mobile-label">Cash deduction</span>}
+                                  </td>
                                   <td className="col-amount">
-                                    {isWithdrawal
+                                    {isDeduction
+                                      ? <span className="sc-cash-deduction-amount">−₱{formatPesoDecimal(row.amount)}</span>
+                                      : isWithdrawal
                                       ? `₱-${formatPesoDecimal(row.amount)}`
                                       : `₱+${formatPesoDecimal(row.amount)}`}
                                   </td>
                                   <td className="col-status">
-                                    <div className="sc-history-stepper">
+                                    {isDeduction ? <span className="sc-cash-deduction-status">Cash deduction</span> : <div className="sc-history-stepper">
                                       <div className="sc-history-stepper-line" aria-hidden="true" />
                                       <div className="sc-history-stepper-node is-done">
                                         <span className="sc-history-stepper-dot">
@@ -4803,7 +4909,7 @@ export default function SellerCentrePage() {
                                             : 'Credited'}
                                         </span>
                                       </div>
-                                    </div>
+                                    </div>}
                                   </td>
                                   <td className="col-ref">{row.referenceNo}</td>
                                 </tr>
@@ -4921,6 +5027,25 @@ export default function SellerCentrePage() {
                   </button>
 
                   {selectedWithdrawalDetailItem ? (() => {
+                    if (selectedWithdrawalDetailItem.kind === 'deduction') {
+                      return (
+                        <div className="sc-add-payout-wrapper">
+                          <h2 className="sc-add-payout-heading">Deduction details</h2>
+                          <section className="sc-tx-detail-card">
+                            <div className="sc-tx-detail-head">
+                              <span className="sc-tx-detail-eyebrow">Cash payment commission</span>
+                              <strong className="sc-tx-detail-amount sc-cash-deduction-amount">−₱{formatPesoDecimal(selectedWithdrawalDetailItem.amount)}</strong>
+                            </div>
+                            <dl className="sc-tx-detail-list">
+                              <div><dt>Recorded at</dt><dd>{selectedWithdrawalDetailItem.fullTimeText}</dd></div>
+                              <div><dt>Cash receipt</dt><dd>{selectedWithdrawalDetailItem.referenceNo}</dd></div>
+                              <div><dt>Payment option</dt><dd>{selectedWithdrawalDetailItem.paymentTypeLabel}</dd></div>
+                              <div><dt>Deducted from</dt><dd>Prepaid commission balance</dd></div>
+                            </dl>
+                          </section>
+                        </div>
+                      )
+                    }
                     const isWithdrawal = selectedWithdrawalDetailItem.kind === 'withdrawal'
                     const isFailed =
                       selectedWithdrawalDetailItem.status === 'failed' ||
@@ -5115,7 +5240,7 @@ export default function SellerCentrePage() {
                 <div className="sc-family-payments-layout">
                   <header className="sc-family-payments-header">
                     <div><h2>Family Payments</h2><p>Review customer payments for service requests.</p></div>
-                    <button type="button" className="sc-family-payments-refresh" onClick={() => void loadData()} disabled={loading}>
+                    <button type="button" className="sc-family-payments-refresh lc-refresh-button" onClick={() => void loadData()} disabled={loading}>
                       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></svg>
                       Refresh
                     </button>
@@ -5315,7 +5440,7 @@ export default function SellerCentrePage() {
                               value={payoutDraft.name}
                               maxLength={120}
                               autoComplete="name"
-                              onChange={event => setPayoutDraft(current => ({ ...current, name: event.target.value }))}
+                              onChange={event => editPayoutField('name', event.target.value)}
                             />
                           </div>
 
@@ -5334,6 +5459,7 @@ export default function SellerCentrePage() {
                                     name: saved ? saved.accountName : current.name,
                                     number: saved ? saved.accountNumber : current.number,
                                     email: saved?.accountEmail || current.email || user?.email || '',
+                                    confirmed: false,
                                   }))
                                 }}
                               >
@@ -5358,7 +5484,7 @@ export default function SellerCentrePage() {
                                 value={payoutDraft.number}
                                 maxLength={30}
                                 autoComplete="off"
-                                onChange={event => setPayoutDraft(current => ({ ...current, number: event.target.value }))}
+                                onChange={event => editPayoutField('number', event.target.value)}
                               />
                             </div>
 
@@ -5371,10 +5497,24 @@ export default function SellerCentrePage() {
                                 maxLength={120}
                                 placeholder="example@email.com"
                                 autoComplete="email"
-                                onChange={event => setPayoutDraft(current => ({ ...current, email: event.target.value }))}
+                                onChange={event => editPayoutField('email', event.target.value)}
                               />
                             </div>
                           </div>
+
+                          <label className="sc-payout-confirmation">
+                            <input
+                              type="checkbox"
+                              checked={payoutDraft.confirmed}
+                              required
+                              disabled={savingPayout}
+                              onChange={event => {
+                                const confirmed = event.target.checked
+                                setPayoutDraft(current => ({ ...current, confirmed }))
+                              }}
+                            />
+                            <span>I confirm that my payout details are correct.</span>
+                          </label>
 
                           <footer className="sc-add-payout-footer">
                             <button
@@ -5384,7 +5524,12 @@ export default function SellerCentrePage() {
                             >
                               Cancel
                             </button>
-                            <button type="submit" className="sc-settings-primary-btn" disabled={savingPayout}>
+                            <button
+                              type="submit"
+                              className="sc-settings-primary-btn"
+                              disabled={savingPayout || !payoutDraft.confirmed}
+                              aria-busy={savingPayout}
+                            >
                               {savingPayout ? 'Saving…' : 'Save payout method'}
                             </button>
                           </footer>
@@ -5557,6 +5702,19 @@ export default function SellerCentrePage() {
                 </div>
               )}
 
+              {activeTab === 'quick_replies' && (
+                <div className="sc-registered-layout sc-quick-replies-page">
+                  <button type="button" className="sc-registered-back" onClick={backToShopSettings}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+                    Back to Profile &amp; Settings
+                  </button>
+                  <header className="sc-settings-header"><h2>Quick replies</h2></header>
+                  {shopAccountApproved
+                    ? <ShopQuickReplyEditor key={shop.id} shopId={shop.id} />
+                    : <p>Quick replies are available after shop verification.</p>}
+                </div>
+              )}
+
               {/* FUNERAL SHOP SETTINGS VIEW */}
               {activeTab === 'settings' && (
                 <div className="sc-settings-layout">
@@ -5663,6 +5821,28 @@ export default function SellerCentrePage() {
                         </div>
                       </section>
 
+                      {shopAccountApproved ? (
+                        <section className="sc-settings-panel sc-settings-actions-panel">
+                          <header className="sc-settings-panel-header">
+                            <div><h3>Message Settings</h3></div>
+                          </header>
+                          <button
+                            type="button"
+                            className="sc-settings-row sc-settings-action-row"
+                            onClick={() => navigate('/seller?tab=quick_replies')}
+                          >
+                            <span className="sc-settings-row-icon">
+                              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4V5Zm4 4h8m-8 3h6" /></svg>
+                            </span>
+                            <span className="sc-settings-row-copy">
+                              <strong>Quick replies</strong>
+                              <small>Manage the options customers can tap in chat.</small>
+                            </span>
+                            <span className="sc-settings-row-value">Manage</span>
+                            <svg className="sc-settings-row-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+                          </button>
+                        </section>
+                      ) : null}
                       <section className="sc-settings-panel sc-settings-actions-panel">
                         <header className="sc-settings-panel-header">
                           <div>

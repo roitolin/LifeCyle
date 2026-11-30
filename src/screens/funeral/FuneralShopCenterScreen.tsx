@@ -36,6 +36,7 @@ import {
   type SalesOverview,
 } from "@/utils/salesAnalytics";
 import { hapticSuccess } from "@/utils/haptics";
+import { isNewShopRequest, type ShopRequestViewState } from '@/utils/serviceRequestFlow';
 import { useConfirmation, useConfirmationDialog } from '@/providers/ConfirmationProvider';
 
 type ShopStatus = "none" | "pending" | "verified" | "live" | "offline" | "rejected";
@@ -67,7 +68,7 @@ type ShopPayment = {
   paymentProvider?: string;
 };
 
-type ServiceRequest = {
+type ServiceRequest = ShopRequestViewState & {
   id: string;
   requesterId: string;
   shopId: string;
@@ -841,6 +842,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
   const availableProducts = useMemo(() => sortedProducts.filter((item: any) => getProductState(item) === "available"), [sortedProducts]);
   const soldOutProducts = useMemo(() => sortedProducts.filter((item: any) => getProductState(item) === "soldout"), [sortedProducts]);
   const visibleProducts = productTab === "all" ? sortedProducts : productTab === "available" ? availableProducts : soldOutProducts;
+  const newRequestCount = useMemo(() => requests.filter(isNewShopRequest).length, [requests]);
   const todoStats = useMemo(
     () => ({
       waitingForFamilyPayment: requests.filter((item) => String(item.status || "").toLowerCase() === "awaiting_payment").length,
@@ -1076,7 +1078,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
   };
 
   const openVerifiedScreen = (
-    routeName: "ServiceRequestsInbox" | "ServiceSchedule" | "ShopPayments" | "ShopCatalog" | "ShopPackages" | "ShopCustomers" | "ShopReports",
+    routeName: "ServiceRequestsInbox" | "ServiceSchedule" | "ShopMessages" | "ShopPayments" | "ShopCatalog" | "ShopPackages" | "ShopCustomers" | "ShopReports",
     featureName: string,
     params?: Record<string, unknown>
   ) => {
@@ -1585,14 +1587,21 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
       key: "requests",
       label: "Service Requests",
       description: isVerified
-        ? todoStats.requestsToReview > 0
-          ? `${todoStats.requestsToReview} waiting for review`
-          : "Open the full inbox"
+        ? newRequestCount > 0 ? `${newRequestCount} new` : "Open the full inbox"
         : "Available after approval",
       icon: isVerified ? "mail-open-outline" : "lock-closed-outline",
-      badge: todoStats.requestsToReview,
-      urgent: todoStats.requestsToReview > 0,
+      badge: isVerified ? newRequestCount : 0,
+      urgent: isVerified && newRequestCount > 0,
       onPress: () => openVerifiedScreen("ServiceRequestsInbox", "service requests"),
+    },
+    {
+      key: "messages",
+      label: "Shop Messages",
+      description: isVerified ? "Customer chats and quick replies" : "Available after approval",
+      icon: isVerified ? "chatbubbles-outline" : "lock-closed-outline",
+      badge: 0,
+      urgent: false,
+      onPress: () => openVerifiedScreen("ShopMessages", "shop messages"),
     },
     {
       key: "customers",
@@ -1642,7 +1651,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
   const shopSidebarGroups: { label: string; items: ShopTool[] }[] = [
     {
       label: "OPERATIONS",
-      items: [sidebarTool("requests"), sidebarTool("customers"), sidebarTool("schedule")],
+      items: [sidebarTool("messages"), sidebarTool("requests"), sidebarTool("customers"), sidebarTool("schedule")],
     },
     {
       label: "",

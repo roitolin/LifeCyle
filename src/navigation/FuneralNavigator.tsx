@@ -14,6 +14,7 @@ import FuneralSearchScreen from "@/screens/funeral/FuneralSearchScreen";
 import FuneralShopProductsScreen from "@/screens/funeral/FuneralShopProductsScreen";
 import FuneralShopsScreen from "@/screens/funeral/FuneralShopsScreen";
 import FuneralServiceRequestDetailsScreen from "@/screens/funeral/FuneralServiceRequestDetailsScreen";
+import FuneralServiceRequestPaymentScreen from "@/screens/funeral/FuneralServiceRequestPaymentScreen";
 import FuneralEditServiceRequestScreen from "@/screens/funeral/FuneralEditServiceRequestScreen";
 import FuneralShopPaymentReceiptScreen from "@/screens/funeral/FuneralShopPaymentReceiptScreen";
 import { ChatScreen, ConversationsList, DisputeReportScreen, NotificationsScreen } from "@/pages/shared";
@@ -186,6 +187,8 @@ function FuneralTabs() {
                 nestedRoute === "ShopCustomers" ||
                 nestedRoute === "ShopReports" ||
                 nestedRoute === "ShopSettings" ||
+                nestedRoute === "ShopQuickReplies" ||
+                nestedRoute === "ShopMessages" ||
                 nestedRoute === "MyServiceRequests" ||
                 nestedRoute === "ServiceRequestsInbox" ||
                 nestedRoute === "ServiceRequestDetails" ||
@@ -253,6 +256,7 @@ export default function FuneralNavigator() {
       <Stack.Screen name="Chat" component={ChatScreen} options={{ headerShown: true, title: "Chat" }} />
       <Stack.Screen name="Notifications" component={NotificationsScreen} options={{ headerShown: true, title: "Notifications" }} />
       <Stack.Screen name="NotificationServiceRequestDetails" component={FuneralServiceRequestDetailsScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="ServiceRequestPayment" component={FuneralServiceRequestPaymentScreen} options={{ headerShown: true, title: "Payment", contentStyle: { backgroundColor: "#f6f8f7" } }} />
       <Stack.Screen name="ShopPaymentReceipt" component={FuneralShopPaymentReceiptScreen} options={{ headerShown: false }} />
       <Stack.Screen name="EditServiceRequest" component={FuneralEditServiceRequestScreen} options={{ headerShown: false }} />
       <Stack.Screen name="ReportCenter" component={DisputeReportScreen} options={{ headerShown: true, title: "Report Center" }} />

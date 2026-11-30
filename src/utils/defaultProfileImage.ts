@@ -4,7 +4,7 @@ export type UserGender = "male" | "female" | "other" | string | null | undefined
 
 export const maleDefault = require("../../assets/Default Characters/Male.png");
 export const femaleDefault = require("../../assets/Default Characters/Female.png");
-export const neutralDefault = require("../../assets/Default Characters/Default.png");
+export const neutralDefault = require("../../assets/Default Characters/Default_Profile.png");
 export const otherDefault = neutralDefault;
 
 export const getDefaultProfileImage = (gender?: UserGender): ImageSourcePropType => {

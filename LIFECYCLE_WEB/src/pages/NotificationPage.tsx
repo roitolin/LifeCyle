@@ -362,7 +362,7 @@ export default function NotificationPage() {
 
   return (
     <div className="notification-page">
-      <AccountTaskHeader title="Notifications" profile={profile} showShopCenter />
+      <AccountTaskHeader title="Notifications" profile={profile} showShopCenter showAccountNavigation />
 
       <main className="notification-main">
         <div className="page-back-row notification-page-nav">
@@ -387,7 +387,7 @@ export default function NotificationPage() {
                 <span>Service requests, payments, and shop activity</span>
               </div>
               <div className="notification-toolbar-actions">
-                <button type="button" className="notification-refresh-btn" onClick={() => void refreshNotifications()} disabled={refreshing}>
+                <button type="button" className="notification-refresh-btn lc-refresh-button" onClick={() => void refreshNotifications()} disabled={refreshing}>
                   <svg className={refreshing ? 'spinning' : ''} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 6v5h-5M4 18v-5h5"/><path d="M18.5 9A7 7 0 0 0 6 6.5L4 9M5.5 15A7 7 0 0 0 18 17.5l2-2.5"/></svg>
                   Refresh
                 </button>

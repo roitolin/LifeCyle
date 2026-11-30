@@ -48,7 +48,7 @@ export default function PrivacyPolicyPage() {
 
   return (
     <div className="sp-page policy-page">
-      <AccountMobileHeader homeTo={returnPath} backTo={agreementReturn ? returnPath : undefined} homeLabel={agreementReturn ? 'agreement' : 'home'} showAccountMenu={false} />
+      <AccountMobileHeader homeTo={returnPath} backTo={agreementReturn ? returnPath : undefined} homeLabel={agreementReturn ? 'agreement' : 'home'} showAccountMenu={!agreementReturn} />
       <header className="sp-header">
         <div className="sp-header-inner policy-header-inner">
           <BrandLogo compact to={returnPath} ariaLabel={agreementReturn ? 'LifeCycle agreement' : 'LifeCycle home'} />

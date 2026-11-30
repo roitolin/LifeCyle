@@ -1,7 +1,10 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AppHeaderBackButton } from "@/components";
-import Reanimated, { Easing as ReanimatedEasing, Keyframe, ReduceMotion } from "react-native-reanimated";
+import Reanimated, { cancelAnimation, Easing as ReanimatedEasing, Keyframe, ReduceMotion, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
+import { watchConversationTyping } from "@/utils/conversationTyping";
 import ContentSkeleton, { SkeletonBlock, contentFade } from "@/components/ContentSkeleton";
+import ShopQuickReplyButtons from '@/components/ShopQuickReplyButtons';
+import { useShopQuickReplyVisibility } from '@/hooks/useShopQuickReplyVisibility';
 import { useFocusEffect, useIsFocused } from "@react-navigation/native";
 import { useHeaderHeight } from "@react-navigation/elements";
 import {
@@ -41,7 +44,7 @@ import {
   type AudioPlayer,
   type AudioRecorder,
 } from "expo-audio";
-import * as ImagePicker from "expo-image-picker";
+import * as ImagePicker from "@/utils/permissionImagePicker";
 import * as Clipboard from "expo-clipboard";
 import { captureScreen, releaseCapture } from "react-native-view-shot";
 import { supabase } from "@/services/supabaseClient";
@@ -129,6 +132,7 @@ type ChatProfile = {
 
 const APP_LOGO = require("../../../assets/Icon/IconTraparent.png");
 const MESSAGE_LIMIT = 200;
+const MESSAGE_LIST_TOP_PADDING = 10;
 const ADMIN_ROLES = new Set(["admin", "super_admin"]);
 const MESSAGE_COLUMNS = "id, conversationId, senderId, text, timestamp, readBy";
 const MESSAGE_COLUMNS_WITH_DELIVERY = `${MESSAGE_COLUMNS}, deliveredTo`;
@@ -425,12 +429,12 @@ const ChatMessageRow = memo(function ChatMessageRow({
           {item.replyToId ? (
             <View style={[styles.replyContext, mine ? styles.replyContextMine : styles.replyContextOther]}>
               <View style={styles.replyContextHeader}>
-                <Ionicons name="return-up-back" size={12} color="#78827e" />
-                <Text numberOfLines={1} style={styles.replyContextLabel}>{replyContextLabel}</Text>
+                <Ionicons name="return-up-back" size={14} color="#52645b" />
+                <Text numberOfLines={2} style={styles.replyContextLabel}>{replyContextLabel}</Text>
               </View>
               <View style={styles.replyQuote}>
                 <Text
-                  numberOfLines={3}
+                  numberOfLines={2}
                   style={[styles.replyQuoteText, !replyPreview && styles.replyQuoteUnavailable]}
                 >
                   {getMessagePreviewLabel(replyPreview) || "Message is no longer available"}
@@ -447,6 +451,7 @@ const ChatMessageRow = memo(function ChatMessageRow({
             style={({ pressed }) => [
               styles.bubble,
               mine ? styles.bubbleMine : styles.bubbleOther,
+              item.replyToId && styles.repliedBubble,
               pressed && styles.bubblePressed,
             ]}
           >
@@ -550,6 +555,23 @@ const ChatMessageRow = memo(function ChatMessageRow({
   );
 });
 
+function ChatTypingIndicator({ name }: { name: string }) {
+  const opacity = useSharedValue(1);
+  const dots = useAnimatedStyle(() => ({ opacity: opacity.value }));
+
+  useEffect(() => {
+    opacity.value = withRepeat(withTiming(0.25, { duration: 600 }), -1, true, undefined, ReduceMotion.System);
+    return () => cancelAnimation(opacity);
+  }, [opacity]);
+
+  return (
+    <View style={styles.typingIndicator} accessible accessibilityLabel={`${name} is typing`} accessibilityLiveRegion="polite">
+      <Text style={styles.typingText}>Typing</Text>
+      <Reanimated.Text style={[styles.typingText, dots]}>…</Reanimated.Text>
+    </View>
+  );
+}
+
 export default function ChatScreen({ route, navigation }: any) {
   const showConfirmation = useConfirmation();
   const {
@@ -567,6 +589,7 @@ export default function ChatScreen({ route, navigation }: any) {
   const headerHeight = useHeaderHeight();
   const isFocused = useIsFocused();
   const listRef = useRef<FlatList<ChatMessage>>(null);
+  const typingSessionRef = useRef<ReturnType<typeof watchConversationTyping> | null>(null);
   const isNearBottomRef = useRef(true);
   const shouldScrollToBottomRef = useRef(true);
   const loadGenerationRef = useRef(0);
@@ -598,9 +621,15 @@ export default function ChatScreen({ route, navigation }: any) {
 
   const [conversationId, setConversationId] = useState<string | undefined>(initialConversationId);
   const [conversationShopId, setConversationShopId] = useState<string | null>(initialShopId || null);
+  const quickReplyShopId = conversationShopId && conversationShopId === otherUserId ? conversationShopId : null;
+  const { ready: quickReplyPreferenceReady, hidden: quickRepliesHidden, setHidden: setQuickRepliesHidden } = useShopQuickReplyVisibility(userId, quickReplyShopId);
   const [conversationReady, setConversationReady] = useState(false);
   const [readyForUserId, setReadyForUserId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [typingConversationId, setTypingConversationId] = useState<string | null>(null);
+  const [quickRepliesAvailable, setQuickRepliesAvailable] = useState(false);
+  const [quickReplyHeight, setQuickReplyHeight] = useState(0);
+  const [messageListHeight, setMessageListHeight] = useState(0);
   const [inputText, setInputText] = useState("");
   const [pendingMedia, setPendingMedia] = useState<PendingMediaAttachment | null>(null);
   const [emojiTrayOpen, setEmojiTrayOpen] = useState(false);
@@ -949,14 +978,21 @@ export default function ChatScreen({ route, navigation }: any) {
           </TouchableOpacity>
         </View>
       ),
-      headerRight: () => currentUserIsAdmin ? null : (
+      headerRight: () => currentUserIsAdmin && !quickRepliesHidden ? null : (
         <View style={styles.headerActions}>
-          <IconButton icon="phone-outline" size={19} iconColor="#35584c" style={styles.headerActionButton} onPress={() => void openPhone()} />
-          <IconButton icon="shield-outline" size={19} iconColor="#35584c" style={styles.headerActionButton} onPress={openSafety} />
+          {!currentUserIsAdmin ? <IconButton icon="phone-outline" size={19} iconColor="#35584c" style={styles.headerActionButton} onPress={() => void openPhone()} /> : null}
+          <IconButton
+            icon={quickRepliesHidden ? "dots-horizontal" : "shield-outline"}
+            accessibilityLabel={quickRepliesHidden ? "Chat options" : "Conversation safety"}
+            size={19}
+            iconColor="#35584c"
+            style={styles.headerActionButton}
+            onPress={openSafety}
+          />
         </View>
       ),
     });
-  }, [currentUserIsAdmin, navigation, openPhone, openProfile, openSafety, profile]);
+  }, [currentUserIsAdmin, navigation, openPhone, openProfile, openSafety, profile, quickRepliesHidden]);
 
   useEffect(() => {
     let active = true;
@@ -1404,6 +1440,7 @@ export default function ChatScreen({ route, navigation }: any) {
 
   const startEdit = useCallback(() => {
     if (!selectedMessage || selectedMessage.senderId !== userId || selectedMessage.clientStatus === "sending" || !requireMessageActions()) return;
+    typingSessionRef.current?.stop();
     editPreviousDraftRef.current = inputText;
     setReplyingTo(null);
     setEditingMessage(selectedMessage);
@@ -1528,6 +1565,7 @@ export default function ChatScreen({ route, navigation }: any) {
       Alert.alert("Messaging unavailable", blockState.blockedByMe ? "Unblock this account before sending a message." : "You cannot message this account right now.");
       return;
     }
+    typingSessionRef.current?.stop();
     const optimisticId = `local-${generateId()}`;
     const optimisticMessage: ChatMessage = {
       id: optimisticId,
@@ -1739,11 +1777,6 @@ export default function ChatScreen({ route, navigation }: any) {
     setEmojiTrayOpen(false);
     setStickerTrayOpen(false);
     try {
-      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted) {
-        Alert.alert("Photo access required", "Allow photo and video library access in your settings to share media.");
-        return;
-      }
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ["images", "videos"],
         allowsEditing: false,
@@ -1931,6 +1964,28 @@ export default function ChatScreen({ route, navigation }: any) {
   }, [consumeMessageEntrance, latestOutgoingMessageId, latestSeenOutgoingMessageId, messageAvatarSource, messageById, openMessageActions, otherUserId, profile.name, userId]);
 
   const inputDisabled = blockState.blockedEitherWay || !conversationReady || readyForUserId !== otherUserId;
+  const peerIsTyping = Boolean(!inputDisabled && chatIsActive && conversationId && typingConversationId === conversationId);
+
+  useEffect(() => {
+    if (!chatIsActive || inputDisabled || !conversationId || !userId || !otherUserId) return;
+    const session = watchConversationTyping(supabase, conversationId, userId, otherUserId, typing => {
+      setTypingConversationId(typing ? conversationId : null);
+    });
+    typingSessionRef.current = session;
+    return () => {
+      session.dispose();
+      typingSessionRef.current = null;
+      setTypingConversationId(null);
+    };
+  }, [chatIsActive, conversationId, inputDisabled, otherUserId, userId]);
+
+  const isReplying = Boolean(replyingTo && !editingMessage);
+  const showQuickReplies = !inputDisabled && quickReplyPreferenceReady && !quickRepliesHidden;
+  const quickRepliesVisible = quickRepliesAvailable && showQuickReplies;
+  // Leave a full viewport for the latest messages when a short chat has quick replies.
+  const minMessageContentHeight = quickRepliesVisible && messages.length > 0 && messageListHeight > 0
+    ? messageListHeight + quickReplyHeight + MESSAGE_LIST_TOP_PADDING
+    : undefined;
   const hasSendableDraft = Boolean(editingMessage || inputText.trim() || pendingMedia);
   const sendDisabled = inputDisabled || sending || messageActionBusy || (editingMessage ? !inputText.trim() : !hasSendableDraft);
   const selectedMessageMine = selectedMessage?.senderId === userId;
@@ -2093,7 +2148,12 @@ export default function ChatScreen({ route, navigation }: any) {
                 windowSize={7}
                 removeClippedSubviews={Platform.OS === "android"}
                 style={styles.messageList}
-                contentContainerStyle={[styles.messageContent, messages.length === 0 && styles.emptyMessageContent]}
+                contentContainerStyle={[
+                  styles.messageContent,
+                  messages.length === 0 && !quickRepliesVisible && styles.emptyMessageContent,
+                  minMessageContentHeight === undefined ? undefined : { minHeight: minMessageContentHeight },
+                ]}
+                onLayout={({ nativeEvent }) => setMessageListHeight(nativeEvent.layout.height)}
                 keyboardShouldPersistTaps="handled"
                 keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
                 showsVerticalScrollIndicator={false}
@@ -2107,31 +2167,51 @@ export default function ChatScreen({ route, navigation }: any) {
                   isNearBottomRef.current = Math.max(0, nativeEvent.contentOffset.y) < 80;
                 }}
                 scrollEventThrottle={16}
-                ListEmptyComponent={
+                ListFooterComponentStyle={quickRepliesVisible ? styles.quickRepliesFooter : undefined}
+                ListFooterComponent={showQuickReplies && conversationId && quickReplyShopId ? (
+                  <View onLayout={({ nativeEvent }) => setQuickReplyHeight(nativeEvent.layout.height)}>
+                    <ShopQuickReplyButtons
+                      key={conversationId}
+                      shopId={quickReplyShopId}
+                      conversationId={conversationId}
+                      avatarSource={messageAvatarSource}
+                      onAvailabilityChange={setQuickRepliesAvailable}
+                      onDontShowAgain={() => setQuickRepliesHidden(true)}
+                      onReply={() => {
+                        queueScrollToBottom();
+                        void loadMessages();
+                      }}
+                    />
+                  </View>
+                ) : undefined}
+                ListEmptyComponent={quickRepliesVisible ? undefined : (
                   <View style={styles.emptyState}>
                     <View style={styles.emptyIcon}><Ionicons name="chatbubble-ellipses-outline" size={28} color="#c56a57" /></View>
                     <Text style={styles.emptyTitle}>Start the conversation</Text>
                     <Text style={styles.emptySubtitle}>Send a message to begin the conversation.</Text>
                   </View>
-                }
+                )}
               />
             </Reanimated.View>
           )}
 
           {!loading && !loadError ? (
             <View style={styles.composerSafeArea}>
+              {peerIsTyping ? <ChatTypingIndicator name={profile.name} /> : null}
               {replyingTo || editingMessage ? (
-                <View style={styles.composerContext}>
-                  <View style={styles.composerContextIcon}>
-                    <Ionicons name={editingMessage ? "create-outline" : "arrow-undo-outline"} size={16} color="#3d6656" />
-                  </View>
+                <View style={[styles.composerContext, isReplying && styles.replyComposer]}>
+                  {editingMessage ? (
+                    <View style={styles.composerContextIcon}>
+                      <Ionicons name="create-outline" size={16} color="#3d6656" />
+                    </View>
+                  ) : null}
                   <View style={styles.composerContextCopy}>
-                    <Text style={styles.composerContextTitle}>
+                    <Text numberOfLines={1} accessibilityLiveRegion={isReplying ? "polite" : undefined} style={[styles.composerContextTitle, isReplying && styles.replyComposerTitle]}>
                       {editingMessage
                         ? "Editing message"
                         : `Replying to ${replyingTo?.senderId === userId ? "yourself" : profile.name}`}
                     </Text>
-                    <Text numberOfLines={1} style={styles.composerContextText}>
+                    <Text numberOfLines={1} style={[styles.composerContextText, isReplying && styles.replyComposerText]}>
                       {getMessagePreviewLabel(editingMessage || replyingTo)}
                     </Text>
                   </View>
@@ -2140,7 +2220,7 @@ export default function ChatScreen({ route, navigation }: any) {
                     icon="close"
                     size={18}
                     onPress={cancelComposerAction}
-                    style={styles.composerContextClose}
+                    style={[styles.composerContextClose, isReplying && styles.replyComposerClose]}
                   />
                 </View>
               ) : null}
@@ -2184,7 +2264,10 @@ export default function ChatScreen({ route, navigation }: any) {
                         key={emoji}
                         accessibilityRole="button"
                         accessibilityLabel={`Insert ${emoji}`}
-                        onPress={() => setInputText((prev) => prev + emoji)}
+                        onPress={() => {
+                          setInputText(prev => prev + emoji);
+                          if (!editingMessage) typingSessionRef.current?.update(true);
+                        }}
                         style={styles.emojiCell}
                       >
                         <Text style={styles.emojiCellText}>{emoji}</Text>
@@ -2302,7 +2385,11 @@ export default function ChatScreen({ route, navigation }: any) {
                     <TextInput
                       ref={composerInputRef}
                       value={inputText}
-                      onChangeText={setInputText}
+                      onChangeText={text => {
+                        setInputText(text);
+                        if (!editingMessage) typingSessionRef.current?.update(Boolean(text.trim()));
+                      }}
+                      onBlur={() => typingSessionRef.current?.stop()}
                       accessibilityLabel="Message"
                       placeholder={blockState.blockedEitherWay ? "Unavailable" : editingMessage ? "Edit message..." : "Aa"}
                       placeholderTextColor="#8a948f"
@@ -2531,13 +2618,26 @@ export default function ChatScreen({ route, navigation }: any) {
             onPress={(event) => event.stopPropagation()}
           >
             <View style={styles.sheetHandle} />
-            <Text style={styles.sheetTitle}>Conversation safety</Text>
-            <Text style={styles.sheetSubtitle}>Report suspicious activity or control who can message you.</Text>
-            <TouchableOpacity style={styles.sheetAction} onPress={reportUser}>
-              <Ionicons name="flag-outline" size={21} color="#b44755" />
-              <Text style={[styles.sheetActionText, styles.destructiveText]}>Report account</Text>
-            </TouchableOpacity>
-            {!ADMIN_ROLES.has(profile.role.toLowerCase()) ? (
+            <Text style={styles.sheetTitle}>{quickRepliesHidden ? "Chat options" : "Conversation safety"}</Text>
+            {!currentUserIsAdmin && !quickRepliesHidden ? (
+              <Text style={styles.sheetSubtitle}>Report suspicious activity or control who can message you.</Text>
+            ) : null}
+            {quickRepliesHidden ? (
+              <TouchableOpacity accessibilityRole="button" style={styles.sheetAction} onPress={() => {
+                setQuickRepliesHidden(false);
+                setSafetyVisible(false);
+              }}>
+                <Ionicons name="chatbubbles-outline" size={21} color="#34433e" />
+                <Text style={styles.sheetActionText}>Unhide quick replies</Text>
+              </TouchableOpacity>
+            ) : null}
+            {!currentUserIsAdmin ? (
+              <TouchableOpacity style={styles.sheetAction} onPress={reportUser}>
+                <Ionicons name="flag-outline" size={21} color="#b44755" />
+                <Text style={[styles.sheetActionText, styles.destructiveText]}>Report account</Text>
+              </TouchableOpacity>
+            ) : null}
+            {!currentUserIsAdmin && !ADMIN_ROLES.has(profile.role.toLowerCase()) ? (
               <TouchableOpacity style={styles.sheetAction} onPress={() => void toggleBlock()}>
                 <Ionicons name={blockState.blockedByMe ? "lock-open-outline" : "ban-outline"} size={21} color="#34433e" />
                 <Text style={styles.sheetActionText}>{blockState.blockedByMe ? "Unblock account" : "Block account"}</Text>
@@ -2565,7 +2665,8 @@ const styles = StyleSheet.create({
   blockBanner: { paddingHorizontal: 14, paddingVertical: 10, backgroundColor: "#fff0f2", borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#efc4ca", flexDirection: "row", alignItems: "center", gap: 8 },
   blockBannerText: { flex: 1, color: "#8f3440", fontSize: 12, fontWeight: "700" },
   messageList: { flex: 1, minHeight: 0 },
-  messageContent: { flexGrow: 1, justifyContent: "flex-start", paddingHorizontal: 14, paddingTop: 20, paddingBottom: 10 },
+  messageContent: { flexGrow: 1, justifyContent: "flex-start", paddingHorizontal: 14, paddingTop: 20, paddingBottom: MESSAGE_LIST_TOP_PADDING },
+  quickRepliesFooter: { flexGrow: 1 },
   messagePlaceholders: { flex: 1, justifyContent: "flex-end", gap: 5, paddingBottom: 24 },
   placeholderAvatar: { width: 28, height: 28, borderRadius: 14 },
   placeholderIncoming: { width: "53%", height: 37, borderRadius: 18, borderBottomLeftRadius: 6 },
@@ -2618,14 +2719,15 @@ const styles = StyleSheet.create({
   voiceWaveBarOtherFilled: { backgroundColor: "#315f50" },
   voiceDurationText: { color: "#52605a", fontSize: 11, fontWeight: "600" },
   voiceDurationTextMine: { color: "rgba(255,255,255,0.9)" },
-  replyContext: { maxWidth: "100%", marginBottom: 6 },
+  replyContext: { maxWidth: "100%", marginBottom: -7 },
   replyContextMine: { alignItems: "flex-end" },
   replyContextOther: { alignItems: "flex-start" },
-  replyContextHeader: { maxWidth: "100%", flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 7, marginBottom: 5 },
-  replyContextLabel: { flexShrink: 1, color: "#6c7772", fontSize: 10, fontWeight: "700" },
-  replyQuote: { maxWidth: "100%", minWidth: 132, borderRadius: 10, paddingHorizontal: 11, paddingVertical: 8, backgroundColor: "#e8ecea" },
-  replyQuoteText: { color: "#5f6965", fontSize: 12, lineHeight: 17 },
-  replyQuoteUnavailable: { color: "#89918e", fontStyle: "italic" },
+  replyContextHeader: { maxWidth: "100%", flexDirection: "row", alignItems: "flex-start", gap: 4, paddingHorizontal: 7, marginBottom: 5 },
+  replyContextLabel: { flexShrink: 1, color: "#52645b", fontSize: 12, lineHeight: 16, fontWeight: "600" },
+  replyQuote: { maxWidth: "100%", borderRadius: 15, borderBottomLeftRadius: 6, borderBottomRightRadius: 6, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 15, backgroundColor: "#e5ede8" },
+  replyQuoteText: { color: "#495950", fontSize: 13, lineHeight: 18 },
+  replyQuoteUnavailable: { fontStyle: "italic" },
+  repliedBubble: { zIndex: 1 },
   messageText: { color: "#283630", fontSize: 14, lineHeight: 20 },
   messageTextMine: { color: "#ffffff" },
   messageMeta: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 3, marginTop: 4 },
@@ -2640,12 +2742,18 @@ const styles = StyleSheet.create({
   deliveryStatusText: { color: "#78847f", fontSize: 10, fontWeight: "600" },
   seenAvatar: { backgroundColor: "#ffffff", borderWidth: 1, borderColor: "#ffffff" },
   composerSafeArea: { flexShrink: 0, backgroundColor: "#ffffff", borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: "#e5e8e6" },
+  typingIndicator: { flexDirection: "row", alignItems: "center", minHeight: 24, paddingHorizontal: 14 },
+  typingText: { color: "#52665d", fontSize: 12, fontWeight: "600" },
   composerContext: { minHeight: 58, flexDirection: "row", alignItems: "center", paddingLeft: 16, paddingRight: 4, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#dce2de", backgroundColor: "#f2f5f3" },
   composerContextIcon: { width: 28, height: 34, marginRight: 8, alignItems: "center", justifyContent: "center" },
   composerContextCopy: { flex: 1, minWidth: 0 },
   composerContextTitle: { color: "#2f5f4e", fontSize: 11, fontWeight: "900" },
   composerContextText: { color: "#6f7b76", fontSize: 11, marginTop: 2 },
   composerContextClose: { margin: 0 },
+  replyComposer: { paddingLeft: 14, paddingRight: 8, paddingVertical: 6 },
+  replyComposerTitle: { color: "#223c31", fontSize: 14, fontWeight: "800" },
+  replyComposerText: { color: "#52645b", fontSize: 13 },
+  replyComposerClose: { width: 44, height: 44 },
   pendingMediaBar: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: "#f6f9f7", borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#dce4df" },
   pendingMediaThumbWrap: { width: 42, height: 42, borderRadius: 8, overflow: "hidden", backgroundColor: "#e3ece7", alignItems: "center", justifyContent: "center" },
   pendingMediaThumb: { width: 42, height: 42 },

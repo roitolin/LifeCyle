@@ -17,10 +17,11 @@ import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh';
 import { useAuth } from '@/context/AuthContext';
 import { auth } from "@/services";
 import { formatServiceDate, formatServiceTime } from "@/utils/serviceRequestSchedule";
+import { isNewShopRequest, type ShopRequestViewState } from '@/utils/serviceRequestFlow';
 
 const RequestCard = Reanimated.createAnimatedComponent(TouchableOpacity);
 
-type FuneralServiceRequest = {
+type FuneralServiceRequest = ShopRequestViewState & {
   id: string;
   requesterId: string;
   shopId: string;
@@ -187,10 +188,7 @@ export default function FuneralServiceRequestsInboxScreen() {
 
   useRealtimeRefresh([{ table: 'funeral_service_requests', filter: `shopId=eq.${accountId}` }], () => loadRequests(true), Boolean(accountId) && !loading);
 
-  const pendingCount = useMemo(
-    () => requests.filter((item: any) => String(item.status || "").toLowerCase() === "pending_shop_acceptance").length,
-    [requests]
-  );
+  const newRequestCount = useMemo(() => requests.filter(isNewShopRequest).length, [requests]);
 
   const openDetails = useCallback(
     (item: FuneralServiceRequest) => {
@@ -203,14 +201,16 @@ export default function FuneralServiceRequestsInboxScreen() {
     <SafeAreaView style={styles.screen} edges={["bottom"]}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.headerCard}>
-          <View>
+          <View style={styles.requestTextBlock}>
             <Text style={styles.headerTitle}>Incoming requests</Text>
             <Text style={styles.headerSubtitle}>Review incoming requests and respond so families know your next step.</Text>
           </View>
-          <View style={styles.pendingPill}>
-            <Text style={styles.pendingPillLabel}>New</Text>
-            <Text style={styles.pendingPillValue}>{pendingCount}</Text>
-          </View>
+          {newRequestCount > 0 ? (
+            <View style={styles.pendingPill} accessible accessibilityLabel={`${newRequestCount} new requests`}>
+              <Text style={styles.pendingPillLabel}>New</Text>
+              <Text style={styles.pendingPillValue}>{newRequestCount}</Text>
+            </View>
+          ) : null}
         </View>
 
         <TouchableOpacity style={styles.refreshButton} onPress={() => void loadRequests()}>
@@ -243,8 +243,9 @@ export default function FuneralServiceRequestsInboxScreen() {
             <Text style={styles.emptyText}>When a family sends a request, it will appear here for review.</Text>
           </View>
         ) : (
-          requests.map((item: any) => {
+          requests.map((item) => {
             const statusMeta = getStatusMeta(item.status, item.paymentOption);
+            const isNew = isNewShopRequest(item);
             const showDownpaymentBadge =
               String(item.paymentOption || "").toLowerCase() === "downpayment" &&
               Boolean(item.paymentVerifiedAt) &&
@@ -258,6 +259,11 @@ export default function FuneralServiceRequestsInboxScreen() {
                     <Text style={styles.requestProduct}>{item.productName}</Text>
                   </View>
                   <View style={{ alignItems: "flex-end", gap: 6 }}>
+                    {isNew ? (
+                      <View style={[styles.statusBadge, styles.newBadge]}>
+                        <Text style={[styles.statusBadgeText, styles.newBadgeText]}>New</Text>
+                      </View>
+                    ) : null}
                     <View style={[styles.statusBadge, { backgroundColor: statusMeta.background }]}>
                       <Text style={[styles.statusBadgeText, { color: statusMeta.text }]}>{statusMeta.label}</Text>
                     </View>
@@ -438,6 +444,12 @@ const styles = StyleSheet.create({
   statusBadgeText: {
     fontSize: 11,
     fontWeight: "900",
+  },
+  newBadge: {
+    backgroundColor: '#2e5d4e',
+  },
+  newBadgeText: {
+    color: '#fff',
   },
   viewDetailsRow: {
     flexDirection: "row",

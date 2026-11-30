@@ -1,7 +1,8 @@
-import { useCallback, useMemo, useState, type ComponentProps } from "react";
-import { ActivityIndicator, Alert, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { useCallback, useEffect, useMemo, useState, type ComponentProps } from "react";
+import { ActivityIndicator, Alert, AppState, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect, useIsFocused } from "@react-navigation/native";
+import Animated, { FadeInDown, ReduceMotion } from "react-native-reanimated";
 import { Ionicons } from "@expo/vector-icons";
 import { AppBackButton } from "@/components";
 import LoadingStatus from "@/components/LoadingStatus";
@@ -10,14 +11,16 @@ import { supabase } from "@/services/supabaseClient";
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh';
 import { syncServiceXenditCheckout } from "@/services/serviceXendit";
 import { requestCustomShopWithdrawal } from "@/services/shopPayout";
+import { claimCashDeductionNotice, listCashCommissionDeductions, type CashCommissionDeduction } from "@/services/cashServiceBooking";
 import { formatPhilippinePeso } from "@/utils/funeralCatalog";
 import { colors, radii, spacing } from "@/theme";
 import { useConfirmation } from '@/providers/ConfirmationProvider';
 
 type IoniconName = ComponentProps<typeof Ionicons>["name"];
 type PaymentFilter = "all" | "review" | "verified";
-type OverviewTransactionFilter = "all" | "withdrawal" | "earnings";
+type OverviewTransactionFilter = "all" | "withdrawal" | "earning" | "deduction";
 type WithdrawalScreenMode = "overview" | "withdraw" | "details";
+type CashDeductionHistory = { shopId: string; rows: CashCommissionDeduction[]; failed: boolean };
 const BANK_PAYOUT_LABELS: Record<string, string> = {
   PH_BDO: "BDO Unibank",
   PH_BPI: "Bank of the Philippine Islands",
@@ -144,6 +147,42 @@ function formatBalanceNumber(amount: number) {
   }).format(numeric);
 }
 
+const cashDeductionEntrance = FadeInDown.duration(280).reduceMotion(ReduceMotion.System);
+
+function CashDeductionNotice({ shopId }: { shopId: string }) {
+  const [amount, setAmount] = useState(0);
+
+  useEffect(() => {
+    let open = true;
+    let requested = false;
+    const claimWhenActive = () => {
+      if (requested || AppState.currentState === "background" || AppState.currentState === "inactive") return;
+      requested = true;
+      void claimCashDeductionNotice(shopId).then(total => {
+        if (open) setAmount(total);
+      }).catch(() => { /* A failed request can be retried on the next visit. */ });
+    };
+    const timer = setTimeout(claimWhenActive, 0);
+    const foreground = AppState.addEventListener("change", claimWhenActive);
+    return () => {
+      open = false;
+      clearTimeout(timer);
+      foreground.remove();
+    };
+  }, [shopId]);
+
+  if (amount <= 0) return null;
+  return (
+    <Animated.View entering={cashDeductionEntrance} style={styles.cashDeductionNotice} accessibilityLiveRegion="polite">
+      <View style={styles.cashDeductionNoticeCopy}>
+        <Text style={styles.cashDeductionNoticeTitle}>Cash commission deducted</Text>
+        <Text style={styles.cashDeductionNoticeSubtitle}>From your prepaid commission balance</Text>
+      </View>
+      <Text style={styles.cashDeductionNoticeAmount}>−₱{formatBalanceNumber(amount)}</Text>
+    </Animated.View>
+  );
+}
+
 function formatAmountInputWithCommas(raw: string) {
   const sanitized = raw.replace(/[^0-9.]/g, "");
   if (!sanitized) return "";
@@ -197,6 +236,7 @@ function formatDateGroupHeader(value?: string | null) {
 
 export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
   const showConfirmation = useConfirmation();
+  const isFocused = useIsFocused();
   const withdrawalsOnly = route?.params?.section === "withdrawals";
   const [withdrawalScreenMode, setWithdrawalScreenMode] = useState<WithdrawalScreenMode>("overview");
   const [selectedDetailRowId, setSelectedDetailRowId] = useState<string | null>(null);
@@ -208,6 +248,7 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
   const [requests, setRequests] = useState<PaymentRequest[]>([]);
   const [withdrawalSales, setWithdrawalSales] = useState<PaymentRequest[]>([]);
   const [shopWithdrawals, setShopWithdrawals] = useState<ShopWithdrawalRecord[]>([]);
+  const [cashDeductionHistory, setCashDeductionHistory] = useState<CashDeductionHistory | null>(null);
   const [withdrawalAmountDraft, setWithdrawalAmountDraft] = useState("");
   const [shopId, setShopId] = useState<string | null>(null);
   const [bankPayoutAccounts, setBankPayoutAccounts] = useState<ShopPayoutAccount[]>([]);
@@ -241,11 +282,12 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
         setRequests([]);
         setWithdrawalSales([]);
         setShopWithdrawals([]);
+        setCashDeductionHistory(null);
         setBankPayoutAccounts([]);
         return;
       }
       setShopId(userId);
-      const [salesResult, payoutAccountsResult, withdrawalsResult] = await Promise.all([
+      const [salesResult, payoutAccountsResult, withdrawalsResult, deductionsResult] = await Promise.all([
         supabase
           .from("funeral_service_requests")
           .select("*")
@@ -263,6 +305,7 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
           .select('id, "shopId", amount, "channelCode", "accountName", "accountNumber", "referenceNo", "payoutId", status, "failureCode", "createdAt", "completedAt"')
           .eq("shopId", userId)
           .order("createdAt", { ascending: false }),
+        withdrawalsOnly ? listCashCommissionDeductions(userId).catch(() => null) : Promise.resolve([]),
       ]);
       const { data, error } = salesResult;
       if (error) throw error;
@@ -297,6 +340,11 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
 
       setWithdrawalSales(allRequests.filter(isPaidXenditSale));
       setShopWithdrawals(withdrawalsResult.error ? [] : ((withdrawalsResult.data || []) as ShopWithdrawalRecord[]));
+      if (withdrawalsOnly) setCashDeductionHistory(current => ({
+        shopId: userId,
+        rows: deductionsResult ?? (current?.shopId === userId ? current.rows : []),
+        failed: deductionsResult === null,
+      }));
       setRequests(withdrawalsOnly ? [] : allRequests.filter((item) => {
         const status = String(item.status || "").toLowerCase();
         return Boolean(item.paymentProofImageUrl || item.paymentSubmittedAt || item.paymentVerifiedAt) ||
@@ -367,6 +415,32 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
     return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed * 100) / 100 : 0;
   }, [withdrawalAmountDraft]);
 
+  const deductionItems = useMemo(() => {
+    const deductions = cashDeductionHistory?.shopId === shopId ? cashDeductionHistory?.rows ?? [] : [];
+    return deductions.map(deduction => {
+      const paymentTypeLabel = deduction.payment_option === "downpayment" ? "Cash down payment" : "Full cash payment";
+      return {
+        id: `d-${deduction.request_id}`,
+        kind: "deduction" as const,
+        timestamp: deduction.collected_at,
+        dateText: formatSettlementDate(deduction.collected_at),
+        fullTimeText: formatTimestamp(deduction.collected_at),
+        amount: Number(deduction.commission),
+        status: "deducted",
+        referenceNo: deduction.receipt_number,
+        title: "Cash payment commission",
+        subtitle: `${paymentTypeLabel} · Prepaid commission balance`,
+        paymentTypeLabel,
+        bankName: null,
+        accountName: null,
+        accountNumber: null,
+        failureCode: null,
+        serviceName: null,
+        customerName: null,
+      };
+    });
+  }, [cashDeductionHistory, shopId]);
+
   const allDetailItems = useMemo(() => {
     const withdrawalItems = shopWithdrawals.map((w) => ({
       id: `w-${w.id}`,
@@ -409,10 +483,10 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
         paymentTypeLabel: isDownpayment ? "Downpayment (70% net share)" : "Full payment (70% net share)",
       };
     });
-    return [...withdrawalItems, ...earningItems].sort(
+    return [...withdrawalItems, ...earningItems, ...deductionItems].sort(
       (a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime()
     );
-  }, [shopWithdrawals, withdrawalSales]);
+  }, [shopWithdrawals, withdrawalSales, deductionItems]);
 
   const selectedDetailItem = useMemo(
     () => allDetailItems.find((item) => item.id === selectedDetailRowId) || allDetailItems[0] || null,
@@ -441,15 +515,9 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
       subtitle: `${String(sale.paymentOption || "").toLowerCase() === "downpayment" ? "Downpayment · " : ""}Added · Tap to view details`,
     }));
 
-    const allItems = (
-      overviewFilter === "withdrawal"
-        ? withdrawalItems
-        : overviewFilter === "earnings"
-        ? earningItems
-        : [...withdrawalItems, ...earningItems]
-    ).sort(
-      (a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime()
-    );
+    const allItems = [...withdrawalItems, ...earningItems, ...deductionItems]
+      .filter(item => overviewFilter === "all" || item.kind === overviewFilter)
+      .sort((a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime());
     const query = withdrawalSearch.trim().toLowerCase();
     const filtered = query
       ? allItems.filter(
@@ -471,7 +539,7 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
       }
     }
     return groups;
-  }, [overviewFilter, shopWithdrawals, withdrawalSales, withdrawalSearch]);
+  }, [overviewFilter, shopWithdrawals, withdrawalSales, withdrawalSearch, deductionItems]);
 
   const visibleRequests = useMemo(() => {
     if (filter === "review") return requests.filter((item) => String(item.status || "").toLowerCase() === "payment_submitted");
@@ -646,6 +714,7 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
             <View style={styles.withdrawalPage}>
               {withdrawalScreenMode === "overview" ? (
                 <>
+                  {isFocused && shopId ? <CashDeductionNotice key={shopId} shopId={shopId} /> : null}
                   <View style={styles.accountOverview}>
                     <View style={styles.accountIdentity}>
                       <View style={styles.accountMark}>
@@ -714,11 +783,12 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
                       ) : null}
                     </View>
 
-                    <View style={styles.overviewTabsRow}>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.overviewTabBar} contentContainerStyle={styles.overviewTabsRow}>
                       {([
                         { key: "all", label: "All" },
                         { key: "withdrawal", label: "Withdrawal" },
-                        { key: "earnings", label: "Earnings" },
+                        { key: "earning", label: "Earnings" },
+                        { key: "deduction", label: "Deductions" },
                       ] as { key: OverviewTransactionFilter; label: string }[]).map((tab) => {
                         const active = overviewFilter === tab.key;
                         return (
@@ -726,6 +796,8 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
                             key={tab.key}
                             style={[styles.overviewTabItem, active ? styles.overviewTabItemActive : null]}
                             onPress={() => setOverviewFilter(tab.key)}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: active }}
                           >
                             <Text style={[styles.overviewTabText, active ? styles.overviewTabTextActive : null]}>
                               {tab.label}
@@ -733,15 +805,21 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
                           </TouchableOpacity>
                         );
                       })}
-                    </View>
+                    </ScrollView>
+
+                    {cashDeductionHistory?.shopId === shopId && cashDeductionHistory?.failed ? (
+                      <Text style={styles.withdrawalEmptyText}>Cash deductions couldn’t be loaded. Pull down to retry.</Text>
+                    ) : null}
 
                     {groupedOverviewTransactions.length === 0 ? (
                       <Text style={styles.withdrawalEmptyText}>
-                        {withdrawalSales.length === 0 && shopWithdrawals.length === 0
+                        {overviewFilter === "deduction"
+                          ? "No cash deductions match your filter."
+                          : allDetailItems.length === 0
                           ? "Transactions will appear here once recorded."
                           : overviewFilter === "withdrawal"
                           ? "No withdrawals match your filter."
-                          : overviewFilter === "earnings"
+                          : overviewFilter === "earning"
                           ? "No earnings match your filter."
                           : "No transactions match your search."}
                       </Text>
@@ -751,7 +829,8 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
                           <Text style={styles.withdrawalDateHeader}>{group.title}</Text>
                           {group.items.map((item) => {
                             const isWithdrawal = item.kind === "withdrawal";
-                            const iconName: IoniconName = isWithdrawal ? "arrow-up" : "add";
+                            const isDeduction = item.kind === "deduction";
+                            const iconName: IoniconName = isDeduction ? "remove" : isWithdrawal ? "arrow-up" : "add";
                             return (
                               <TouchableOpacity
                                 key={item.id}
@@ -774,8 +853,10 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
                                       {item.subtitle}
                                     </Text>
                                   </View>
-                                  <Text style={styles.withdrawalSaleAmount}>
-                                    {isWithdrawal
+                                  <Text style={[styles.withdrawalSaleAmount, isDeduction && styles.cashDeductionAmount]}>
+                                    {isDeduction
+                                      ? `−₱${formatBalanceNumber(item.amount)}`
+                                      : isWithdrawal
                                       ? `-₱${formatBalanceNumber(item.amount)}`
                                       : `+₱${formatBalanceNumber(item.amount)}`}
                                   </Text>
@@ -857,6 +938,28 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
               ) : (
                 <View style={styles.historySection}>
                   {selectedDetailItem ? (() => {
+                    if (selectedDetailItem.kind === "deduction") {
+                      return (
+                        <View style={styles.fullDetailCard}>
+                          <Text style={styles.fullDetailEyebrow}>Deduction Details</Text>
+                          <Text style={[styles.fullDetailAmount, styles.cashDeductionAmount]}>−₱{formatBalanceNumber(selectedDetailItem.amount)}</Text>
+                          <Text style={styles.fullDetailTitle}>Cash payment commission</Text>
+                          <View style={styles.fullDetailRows}>
+                            {[
+                              { label: "Recorded at", value: selectedDetailItem.fullTimeText },
+                              { label: "Cash receipt", value: selectedDetailItem.referenceNo },
+                              { label: "Payment option", value: selectedDetailItem.paymentTypeLabel },
+                              { label: "Deducted from", value: "Prepaid commission balance" },
+                            ].map(row => (
+                              <View key={row.label} style={styles.fullDetailRow}>
+                                <Text style={styles.fullDetailRowLabel}>{row.label}</Text>
+                                <Text style={styles.fullDetailRowValue} selectable>{row.value}</Text>
+                              </View>
+                            ))}
+                          </View>
+                        </View>
+                      );
+                    }
                     const isWithdrawal = selectedDetailItem.kind === "withdrawal";
                     const isFailed =
                       selectedDetailItem.status === "failed" ||
@@ -1133,7 +1236,17 @@ const styles = StyleSheet.create({
   salesSection: { paddingHorizontal: 20, paddingTop: 18, backgroundColor: "#ffffff" },
   withdrawalSearchWrap: { minHeight: 46, borderRadius: 13, backgroundColor: "#f3f5f4", flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14 },
   withdrawalSearchInput: { flex: 1, color: "#18221e", fontSize: 14, fontWeight: "500", paddingVertical: 8 },
-  overviewTabsRow: { flexDirection: "row", alignItems: "center", gap: 22, marginTop: 16, borderBottomWidth: 1, borderBottomColor: "#eceff2" },
+  cashDeductionNotice: {
+    flexDirection: "row", alignItems: "center", gap: 12, padding: 12, marginBottom: 12,
+    borderWidth: 1, borderColor: "#eed5d0", borderRadius: 8, backgroundColor: "#fff6f3",
+  },
+  cashDeductionNoticeCopy: { flex: 1, gap: 4 },
+  cashDeductionNoticeTitle: { color: "#22312d", fontSize: 15, fontWeight: "700" },
+  cashDeductionNoticeSubtitle: { color: "#62706b", fontSize: 13 },
+  cashDeductionNoticeAmount: { flexShrink: 1, color: "#9b3127", fontSize: 17, fontWeight: "800" },
+  cashDeductionAmount: { color: "#9b3127" },
+  overviewTabBar: { flexGrow: 0, marginTop: 16, borderBottomWidth: 1, borderBottomColor: "#eceff2" },
+  overviewTabsRow: { flexDirection: "row", alignItems: "center", gap: 18 },
   overviewTabItem: { paddingBottom: 10, borderBottomWidth: 2.5, borderBottomColor: "transparent" },
   overviewTabItemActive: { borderBottomColor: "#146c60" },
   overviewTabText: { color: "#687570", fontSize: 14, fontWeight: "600" },

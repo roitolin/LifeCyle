@@ -4,6 +4,11 @@
 .requests-shop-page {
   @apply h-screen min-h-screen [background:#f5f5f5] [font-family:-apple-system,BlinkMacSystemFont,'Segoe_UI',Roboto,sans-serif] text-[#222] flex flex-col overflow-hidden;
 }
+.requests-shop-page.requests-shop-page-payment {
+  height: auto;
+  min-height: 100dvh;
+  overflow: visible;
+}
 .requests-topbar {
   @apply [background:#fafafa] text-[13px] flex justify-end gap-[12px] px-[24px] py-[8px] border-b-[#eee] border-b border-solid;
 }

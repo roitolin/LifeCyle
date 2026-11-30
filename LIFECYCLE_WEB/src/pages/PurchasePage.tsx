@@ -130,7 +130,7 @@ export default function PurchasePage() {
 
   return (
     <div className="purchase-shop-page">
-      <AccountTaskHeader title="My Payments" profile={profile} />
+      <AccountTaskHeader title="My Payments" profile={profile} showAccountNavigation />
 
       <main className="purchase-main">
         <div className="page-back-row purchase-page-nav"><PageBackButton fallbackTo="/user/profile" /></div>
@@ -148,7 +148,7 @@ export default function PurchasePage() {
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
             </span>
           </label>
-          <button type="button" className="payments-refresh" onClick={() => void loadPayments()} disabled={loading} aria-label="Refresh payments">
+          <button type="button" className="payments-refresh lc-refresh-button" onClick={() => void loadPayments()} disabled={loading} aria-label="Refresh payments">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 11a8 8 0 1 0-2.34 5.66" /><polyline points="20 4 20 11 13 11" /></svg>
             <span>{loading ? 'Refreshing' : 'Refresh'}</span>
           </button>

@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { useOutletContext } from 'react-router-dom'
+import type { User } from '@supabase/supabase-js'
+import AccountMobileNavigation from '@/components/AccountMobileNavigation'
 import BrandLogo from '@/components/BrandLogo'
 import ImageWithSkeleton from '@/components/ImageWithSkeleton'
 import PageBackButton from '@/components/PageBackButton'
@@ -52,6 +55,7 @@ function ContactMark({ kind }: { kind: 'email' | 'phone' }) {
 }
 
 export default function DevelopersPage() {
+  const viewer = useOutletContext<User | null>()
   const trackRef = useRef<HTMLDivElement>(null)
   const [activeIndex, setActiveIndex] = useState(0)
   const [selectedDeveloper, setSelectedDeveloper] = useState<Developer | null>(null)
@@ -98,7 +102,10 @@ export default function DevelopersPage() {
     <div className="developers-standalone-page">
       <header className="developers-page-header">
         <div className="developers-page-header-inner">
-          <PageBackButton to="/user/about" className="developers-back-button" />
+          <div className="developers-header-nav">
+            <AccountMobileNavigation email={viewer?.email} />
+            <PageBackButton to="/user/about" className="developers-back-button" />
+          </div>
           <div className="developers-header-actions">
             <BrandLogo compact className="developers-brand" />
           </div>

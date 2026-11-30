@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
-import { AppState, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { AppState, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   getCashServiceBooking,
   reserveCashServiceBooking,
@@ -13,22 +14,28 @@ const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP'
 type Props = {
   requestId: string;
   shopName?: string | null;
+  productName?: string | null;
+  productImageUrl?: string | null;
+  variationName?: string | null;
+  packageItems?: string[] | null;
   cashStatus?: 'reserved' | 'collected' | null;
   total: number;
   downpayment?: number;
   savedPaymentAmount?: number;
-  onPaymentChanged: () => void | Promise<void>;
+  paymentNotice?: string | null;
+  onPaymentChanged: () => Promise<unknown>;
 };
 
 export default function RequestPaymentActions({
-  requestId, shopName, cashStatus, total, downpayment = 0, savedPaymentAmount = 0, onPaymentChanged,
+  requestId, shopName, productName, productImageUrl, variationName, packageItems, cashStatus,
+  total, downpayment = 0, savedPaymentAmount = 0, paymentNotice, onPaymentChanged,
 }: Props) {
   const [cash, setCash] = useState<CashServiceBooking | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [method, setMethod] = useState<'cash' | 'online' | null>(null);
   const [selectedAmount, setSelectedAmount] = useState<ServicePaymentOption | null>(null);
-  const [waitingForOnline, setWaitingForOnline] = useState(false);
+  const waitingForOnline = useRef(false);
   const reserved = cashStatus === 'reserved' || cash?.status === 'reserved';
   const hasDownpayment = downpayment > 0 && downpayment <= total;
   const paymentOption = hasDownpayment ? selectedAmount : 'full';
@@ -37,6 +44,13 @@ export default function RequestPaymentActions({
   const selectedPrice = paymentOption === 'downpayment' ? downpayment : total;
   const amountDue = reserved ? (cash?.amount ?? (savedPaymentAmount || total))
     : method === 'cash' ? (cashAmount ?? selectedPrice) : selectedPrice;
+  const isDownpayment = reserved ? cash?.paymentOption === 'downpayment' : paymentOption === 'downpayment';
+  const isCashPayment = reserved || method === 'cash';
+  const remainingBalance = isDownpayment ? Math.max(0, total - amountDue) : 0;
+  const servicePrice = isCashPayment && !isDownpayment ? amountDue : total;
+  const inclusions = [...new Set((Array.isArray(packageItems) ? packageItems : [])
+    .filter(item => typeof item === 'string').map(item => item.trim()).filter(Boolean))];
+  const disabled = busy || !method || !paymentOption || (method === 'cash' && !canPayCash);
 
   useEffect(() => {
     let active = true;
@@ -49,14 +63,13 @@ export default function RequestPaymentActions({
   }, [requestId, cashStatus]);
 
   useEffect(() => {
-    if (!waitingForOnline) return;
     const subscription = AppState.addEventListener('change', state => {
-      if (state !== 'active') return;
-      setWaitingForOnline(false);
+      if (state !== 'active' || !waitingForOnline.current) return;
+      waitingForOnline.current = false;
       void syncServiceXenditCheckout(requestId).catch(() => null).then(onPaymentChanged);
     });
     return () => subscription.remove();
-  }, [waitingForOnline, requestId, onPaymentChanged]);
+  }, [requestId, onPaymentChanged]);
 
   const confirmPayment = async () => {
     if (busy || !method || !paymentOption || (method === 'cash' && (!canPayCash || cashAmount == null))) return;
@@ -68,7 +81,7 @@ export default function RequestPaymentActions({
         if (result.paid || result.status === 'payment_verified') {
           await onPaymentChanged();
         } else if (result.checkoutUrl) {
-          setWaitingForOnline(true);
+          waitingForOnline.current = true;
           await Linking.openURL(result.checkoutUrl);
         }
         return;
@@ -87,7 +100,7 @@ export default function RequestPaymentActions({
           if (!stillAvailable && latest.status !== 'reserved') setMethod(null);
         }
       } else {
-        setWaitingForOnline(false);
+        waitingForOnline.current = false;
       }
     } finally {
       setBusy(false);
@@ -95,82 +108,132 @@ export default function RequestPaymentActions({
   };
 
   return (
-    <View style={styles.actions}>
-      {reserved ? (
-        <View accessibilityLiveRegion="polite">
-          <Text style={styles.sectionLabel}>Cash booking confirmed</Text>
-          <Text style={styles.message}>Pay in cash at {shopName || 'the funeral shop'}.</Text>
-        </View>
-      ) : hasDownpayment && (
-        <>
-          <Text accessibilityRole="header" style={styles.sectionLabel}>Payment amount</Text>
-          {(['full', 'downpayment'] as const).map(option => (
-            <Pressable key={option} accessibilityRole="radio" accessibilityState={{ checked: paymentOption === option }}
-              style={[styles.option, option === 'downpayment' && styles.lastOption]}
-              disabled={busy} onPress={() => {
-                setSelectedAmount(option);
-                setMethod(null);
-                setError('');
-              }}>
-              <Ionicons name={paymentOption === option ? 'radio-button-on' : 'radio-button-off'} size={18} color="#2f6b55" />
+    <SafeAreaView style={styles.screen} edges={reserved ? ['left', 'right', 'bottom'] : ['left', 'right']}>
+      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+        <View style={styles.card}>
+          <Text accessibilityRole="header" style={styles.cardTitle}>Order summary</Text>
+          <View style={styles.cardBody}>
+            <View style={styles.product}>
+              {productImageUrl ? <Image source={{ uri: productImageUrl }} style={styles.productImage} /> : null}
               <View style={styles.optionCopy}>
-                <Text style={styles.optionLabel}>{option === 'full' ? 'Full payment' : 'Down payment'}</Text>
-                {option === 'downpayment' && <Text style={styles.message}>{peso.format(total - downpayment)} remaining</Text>}
+                <Text style={styles.optionLabel}>{productName || 'Funeral service'}</Text>
+                {variationName && variationName !== productName ? <Text style={styles.message}>{variationName}</Text> : null}
               </View>
-              <Text style={styles.optionLabel}>{peso.format(option === 'full' ? total : downpayment)}</Text>
-            </Pressable>
-          ))}
-        </>
-      )}
-      {!reserved && paymentOption && (
-        <>
-          <Text accessibilityRole="header" style={styles.sectionLabel}>Payment method</Text>
-          <Pressable accessibilityRole="radio" accessibilityState={{ checked: method === 'cash', disabled: !canPayCash }}
-            style={styles.option}
-            disabled={busy || !canPayCash} onPress={() => setMethod('cash')}>
-            <Ionicons name={method === 'cash' ? 'radio-button-on' : 'radio-button-off'} size={18} color={canPayCash ? '#2f6b55' : '#73857b'} />
-            <Text style={[styles.optionLabel, styles.optionCopy]}>Cash</Text>
-            {!canPayCash && <Text style={styles.message}>{cash ? 'Unavailable' : 'Checking…'}</Text>}
-          </Pressable>
-          <Pressable accessibilityRole="radio" accessibilityState={{ checked: method === 'online' }}
-            style={[styles.option, styles.lastOption]}
-            disabled={busy} onPress={() => setMethod('online')}>
-            <Ionicons name={method === 'online' ? 'radio-button-on' : 'radio-button-off'} size={18} color="#2f6b55" />
-            <Text style={[styles.optionLabel, styles.optionCopy]}>Online payment</Text>
-          </Pressable>
-        </>
-      )}
-      <View style={styles.total}>
-        <Text style={styles.message}>{reserved ? 'Cash due' : paymentOption ? 'Amount due' : 'Order total'}</Text>
-        <Text style={[styles.message, styles.strong]}>{amountDue > 0 ? peso.format(amountDue) : '—'}</Text>
-      </View>
-      {reserved && cash?.paymentOption === 'downpayment' && total > amountDue && (
-        <Text style={styles.message}>Balance after payment · {peso.format(total - amountDue)}</Text>
-      )}
+            </View>
+            {inclusions.length > 0 && (
+              <View style={styles.divided}>
+                <Text accessibilityRole="header" style={styles.sectionLabel}>Package inclusions</Text>
+                {inclusions.map(item => <Text key={item} style={styles.message}>• {item}</Text>)}
+              </View>
+            )}
+            <View style={styles.divided}>
+              <PaymentRow label="Service price" value={peso.format(servicePrice)} />
+              {remainingBalance > 0 && <PaymentRow label="Remaining balance" value={peso.format(remainingBalance)} />}
+            </View>
+            <View style={styles.divided}>
+              <PaymentRow strong label={isCashPayment ? 'Cash due' : isDownpayment ? 'Down payment due' : 'Total to pay'} value={peso.format(amountDue)} />
+            </View>
+          </View>
+        </View>
+        <View style={styles.card}>
+          <Text accessibilityRole="header" style={styles.cardTitle}>Booking</Text>
+          <View style={styles.cardBody}>
+            <PaymentRow label="Request" value={`#${requestId.slice(0, 8).toUpperCase()}`} />
+            {shopName ? <PaymentRow label="Funeral shop" value={shopName} /> : null}
+          </View>
+        </View>
+        <View style={styles.card}>
+          <Text accessibilityRole="header" style={styles.cardTitle}>Payment details</Text>
+          <View style={styles.cardBody}>
+            {!reserved && !!paymentNotice && <Text style={styles.error}>{paymentNotice}</Text>}
+            {reserved ? (
+              <View accessibilityLiveRegion="polite">
+                <Text style={styles.sectionLabel}>Cash booking confirmed</Text>
+                <Text style={styles.message}>Pay in cash at {shopName || 'the funeral shop'}.</Text>
+              </View>
+            ) : hasDownpayment && (
+              <View>
+                <Text accessibilityRole="header" style={styles.sectionLabel}>Payment amount</Text>
+                {(['full', 'downpayment'] as const).map(option => (
+                  <Pressable key={option} accessibilityRole="radio" accessibilityState={{ checked: paymentOption === option, disabled: busy }}
+                    style={[styles.option, option === 'downpayment' && styles.lastOption]}
+                    disabled={busy} onPress={() => {
+                      setSelectedAmount(option);
+                      setMethod(null);
+                      setError('');
+                    }}>
+                    <Ionicons name={paymentOption === option ? 'radio-button-on' : 'radio-button-off'} size={18} color="#2f6b55" />
+                    <View style={styles.optionCopy}>
+                      <Text style={styles.optionLabel}>{option === 'full' ? 'Full payment' : 'Down payment'}</Text>
+                      {option === 'downpayment' && <Text style={styles.message}>{peso.format(total - downpayment)} remaining</Text>}
+                    </View>
+                    <Text style={styles.optionLabel}>{peso.format(option === 'full' ? total : downpayment)}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
+            {!reserved && paymentOption && (
+              <View>
+                <Text accessibilityRole="header" style={styles.sectionLabel}>Payment method</Text>
+                <Pressable accessibilityRole="radio" accessibilityState={{ checked: method === 'cash', disabled: busy || !canPayCash }}
+                  style={styles.option} disabled={busy || !canPayCash} onPress={() => setMethod('cash')}>
+                  <Ionicons name={method === 'cash' ? 'radio-button-on' : 'radio-button-off'} size={18} color={canPayCash ? '#2f6b55' : '#73857b'} />
+                  <Text style={[styles.optionLabel, styles.optionCopy]}>Cash</Text>
+                  {!canPayCash && <Text style={styles.message}>{cash ? 'Unavailable' : 'Checking…'}</Text>}
+                </Pressable>
+                <Pressable accessibilityRole="radio" accessibilityState={{ checked: method === 'online', disabled: busy }}
+                  style={[styles.option, styles.lastOption]} disabled={busy} onPress={() => setMethod('online')}>
+                  <Ionicons name={method === 'online' ? 'radio-button-on' : 'radio-button-off'} size={18} color="#2f6b55" />
+                  <Text style={[styles.optionLabel, styles.optionCopy]}>Online payment</Text>
+                </Pressable>
+              </View>
+            )}
+            {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+          </View>
+        </View>
+      </ScrollView>
       {!reserved && (
-        <Pressable accessibilityRole="button" style={[styles.button, styles.primary, (!method || busy) && styles.disabled]}
-          disabled={busy || !method || !paymentOption || (method === 'cash' && !canPayCash)} onPress={() => void confirmPayment()}>
-          <Text style={styles.primaryText}>{busy ? 'Please wait…' : method === 'cash' ? 'Confirm booking' : method === 'online' ? 'Continue to Xendit' : 'Continue'}</Text>
-        </Pressable>
+        <SafeAreaView edges={['bottom']} style={styles.footer}>
+          <Pressable accessibilityRole="button" accessibilityState={{ disabled, busy }}
+            style={[styles.button, disabled && styles.disabled]} disabled={disabled} onPress={() => void confirmPayment()}>
+            <Text style={styles.primaryText}>{busy ? 'Please wait…' : method === 'cash' ? 'Confirm booking' : method === 'online' ? 'Continue to Xendit' : 'Continue'}</Text>
+          </Pressable>
+        </SafeAreaView>
       )}
-      {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+    </SafeAreaView>
+  );
+}
+
+function PaymentRow({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <View style={styles.row}>
+      <Text style={strong ? styles.optionLabel : styles.message}>{label}</Text>
+      <Text style={[styles.rowValue, strong && styles.due]}>{value}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  actions: { gap: 4, marginTop: 8 },
-  sectionLabel: { color: '#254839', fontWeight: '600' },
-  message: { color: '#526b61' },
-  strong: { fontWeight: '700' },
-  button: { alignItems: 'center', borderRadius: 8, minHeight: 44, justifyContent: 'center', padding: 10 },
-  primary: { backgroundColor: '#2f6b55' },
+  screen: { flex: 1 },
+  content: { width: '100%', maxWidth: 560, alignSelf: 'center', padding: 16, gap: 16 },
+  card: { backgroundColor: '#fff', borderColor: '#d8e0dc', borderWidth: 1, borderRadius: 4 },
+  cardTitle: { padding: 12, borderBottomWidth: 1, borderBottomColor: '#e8edeb', color: '#22312d', fontSize: 15, fontWeight: '700' },
+  cardBody: { padding: 12, gap: 8 },
+  product: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  productImage: { width: 52, height: 52, borderRadius: 4 },
+  divided: { borderTopWidth: 1, borderTopColor: '#e8edeb', paddingTop: 8, gap: 4 },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 },
+  rowValue: { flexShrink: 1, color: '#22312d', textAlign: 'right', fontSize: 13 },
+  due: { fontSize: 20, fontWeight: '700' },
+  sectionLabel: { color: '#254839', fontSize: 15, fontWeight: '600' },
+  message: { color: '#526b61', fontSize: 13 },
+  footer: { backgroundColor: '#fff', borderTopColor: '#d8e0dc', borderTopWidth: 1, paddingVertical: 8, paddingHorizontal: 16 },
+  button: { width: '100%', maxWidth: 528, alignSelf: 'center', alignItems: 'center', borderRadius: 4, minHeight: 48, justifyContent: 'center', padding: 8, backgroundColor: '#22312d' },
   primaryText: { color: '#fff', fontWeight: '700', textAlign: 'center' },
   option: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 7, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#e3e9e6' },
   lastOption: { borderBottomWidth: 0 },
   optionCopy: { flex: 1 },
   optionLabel: { color: '#254839', fontWeight: '600' },
-  total: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#e3e9e6', paddingTop: 10, paddingBottom: 4 },
   disabled: { opacity: 0.5 },
   error: { color: '#92372e' },
 });

@@ -28,7 +28,6 @@ import * as ImagePicker from "@/utils/permissionImagePicker";
 import { useFocusEffect } from "@react-navigation/native";
 import { AppBackButton } from "@/components";
 import DeathCertificateRequestCard from "@/components/DeathCertificateRequestCard";
-import RequestPaymentActions from "@/components/RequestPaymentActions";
 import RemainingBalancePaymentCard from "@/components/RemainingBalancePaymentCard";
 import ShopCashServiceBooking from "@/components/ShopCashServiceBooking";
 import { syncServiceXenditCheckout } from "@/services/serviceXendit";
@@ -36,7 +35,7 @@ import { requestShopSaleWithdrawal } from "@/services/shopPayout";
 import { supabase } from "@/services/supabaseClient";
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh';
 import { auth, uploadCertificate } from "@/services";
-import { acceptFuneralServiceRequest } from '@/utils/serviceRequestFlow';
+import { acceptFuneralServiceRequest, isNewShopRequest, markShopRequestViewed, type ShopRequestViewState } from '@/utils/serviceRequestFlow';
 import { hapticMedium, hapticSuccess } from "@/utils/haptics";
 import {
   paymentSubmissionErrorMessage,
@@ -52,7 +51,7 @@ import { formatServiceDate, formatServiceTime } from "@/utils/serviceRequestSche
 import { getProfileImageSource } from "@/utils/defaultProfileImage";
 import { useConfirmation } from '@/providers/ConfirmationProvider';
 
-type FuneralServiceRequest = {
+type FuneralServiceRequest = ShopRequestViewState & {
   id: string;
   requesterId: string;
   shopId: string;
@@ -654,11 +653,15 @@ export default function FuneralServiceRequestDetailsScreen({ navigation, route }
         setRequest(latest);
         setCustomPrice((current) => current || (Number(latest.paymentAmount) > 0 ? String(latest.paymentAmount) : ""));
         setCompletionProofUrl(latest.completionProofImageUrl || null);
+        const shopId = auth.currentUser?.uid;
+        if (!requesterView && shopId && latest.shopId === shopId && isNewShopRequest(latest)) {
+          void markShopRequestViewed(latest.id, shopId).catch(error => console.warn('Could not mark request as viewed:', error));
+        }
       })();
       return () => {
         active = false;
       };
-    }, [request.id, request.paymentProvider, request.providerCheckoutId, request.status])
+    }, [request.id, request.paymentProvider, request.providerCheckoutId, request.status, requesterView])
   );
 
   useRealtimeRefresh([{ table: 'funeral_service_requests', filter: `id=eq.${request.id}` }], async () => {
@@ -1340,6 +1343,8 @@ export default function FuneralServiceRequestDetailsScreen({ navigation, route }
 
   const statusMeta = getStatusMeta(request.status, request.paymentOption, requesterView);
   const normalizedRequestStatus = String(request.status || '').toLowerCase();
+  const openPayment = () => navigation.navigate("ServiceRequestPayment", { requestId: request.id });
+  const paymentActionLabel = request.cashBookingStatus === "reserved" ? "Cash booking details" : "Complete payment";
   const isPaidXenditSale =
     ["payment_verified", "awaiting_customer_confirmation", "completed"].includes(normalizedRequestStatus) ||
     Boolean(request.paymentVerifiedAt) ||
@@ -1430,10 +1435,10 @@ export default function FuneralServiceRequestDetailsScreen({ navigation, route }
     } else if (normalizedRequestStatus === "awaiting_payment") {
       stickyAction = {
         context: "Next action",
-        label: "Complete payment",
-        helper: "Use secure online checkout to complete payment.",
+        label: paymentActionLabel,
+        helper: request.cashBookingStatus === "reserved" ? "See how to pay at the funeral shop." : "Choose a payment method for your booking.",
         icon: "wallet-outline",
-        onPress: () => scrollToSection(paymentSectionY.current),
+        onPress: openPayment,
       };
     } else if (normalizedRequestStatus === "payment_submitted") {
       stickyAction = {
@@ -1892,19 +1897,10 @@ export default function FuneralServiceRequestDetailsScreen({ navigation, route }
                 ) : null}
 
                 {isRequestOwner && normalizedRequestStatus === "awaiting_payment" ? (
-                  <RequestPaymentActions
-                    key={request.id}
-                    requestId={request.id}
-                    shopName={request.shopName}
-                    cashStatus={request.cashBookingStatus}
-                    total={Number(request.productFullPrice ?? request.productPrice ?? request.paymentAmount) || 0}
-                    downpayment={Number(request.downpaymentPercentageSnapshot) > 0 ? Number(request.downpaymentAmountSnapshot) : 0}
-                    savedPaymentAmount={Number(request.paymentAmount) || 0}
-                    onPaymentChanged={async () => {
-                      const { data } = await supabase.from("funeral_service_requests").select("*").eq("id", request.id).maybeSingle();
-                      if (data) setRequest(data as FuneralServiceRequest);
-                    }}
-                  />
+                  <TouchableOpacity accessibilityRole="button" style={styles.stickyActionButton} onPress={openPayment}>
+                    <Ionicons name="wallet-outline" size={18} color="#ffffff" />
+                    <Text style={styles.stickyActionButtonText}>{paymentActionLabel}</Text>
+                  </TouchableOpacity>
                 ) : null}
 
                 {hasFamilyPaymentRecord ? (

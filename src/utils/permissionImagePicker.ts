@@ -67,9 +67,19 @@ export async function launchCameraAsync(
 export async function launchImageLibraryAsync(
   options: ExpoImagePicker.ImagePickerOptions = {},
 ): Promise<ExpoImagePicker.ImagePickerResult> {
-  // The browser file picker is itself the privacy boundary and must be opened
-  // synchronously from the user's click.
-  if (Platform.OS === "web") return ExpoImagePicker.launchImageLibraryAsync(options);
-  if (!(await ensurePhotoPermission())) return canceledResult();
+  // Android and web grant access to the selected files through the system picker.
+  // iOS may need library access to retrieve the original video asset.
+  const mediaTypes = options.mediaTypes;
+  const includesVideos = Array.isArray(mediaTypes)
+    ? mediaTypes.includes("videos")
+    : mediaTypes === "videos" ||
+      mediaTypes === ExpoImagePicker.MediaTypeOptions.Videos ||
+      mediaTypes === ExpoImagePicker.MediaTypeOptions.All;
+  const needsOriginalVideoAccess = Platform.OS === "ios" &&
+    includesVideos &&
+    !options.allowsEditing &&
+    (options.videoExportPreset ?? ExpoImagePicker.VideoExportPreset.Passthrough) === ExpoImagePicker.VideoExportPreset.Passthrough;
+
+  if (needsOriginalVideoAccess && !(await ensurePhotoPermission())) return canceledResult();
   return ExpoImagePicker.launchImageLibraryAsync(options);
 }

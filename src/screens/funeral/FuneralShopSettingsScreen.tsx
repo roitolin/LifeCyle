@@ -481,6 +481,27 @@ export default function FuneralShopSettingsScreen({ navigation }: any) {
             </View>
           </View>
 
+          {isVerified && shop ? (
+            <View>
+              <Text style={styles.sectionLabel}>Message Settings</Text>
+              <View style={styles.menuGroup}>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  style={styles.registeredRow}
+                  activeOpacity={0.78}
+                  onPress={() => navigation.navigate('ShopQuickReplies')}
+                >
+                  <View style={styles.settingsRowIcon}><Ionicons name="chatbox-ellipses-outline" size={20} color="#41514d" /></View>
+                  <View style={styles.availabilityCopy}>
+                    <Text style={styles.settingsRowTitle}>Quick replies</Text>
+                    <Text style={styles.settingsRowDescription}>Manage the options customers can tap in chat.</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color="#8a928d" />
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : null}
+
           <View>
             <Text style={styles.sectionLabel}>Shop account</Text>
             <View style={styles.menuGroup}>

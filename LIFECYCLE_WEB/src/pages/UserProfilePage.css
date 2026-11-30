@@ -864,8 +864,8 @@
 }
 
 /* Home-style mobile account header and full-height navigation drawer. */
-.profile-page .profile-mobile-menu-trigger,
-.profile-page .profile-mobile-menu-layer {
+.profile-mobile-menu-trigger,
+.profile-mobile-menu-layer {
   display: none;
 }
 .profile-page .profile-mobile-brand-row {
@@ -938,27 +938,27 @@
   .profile-page .profile-mobile-header-notification .sc-web-notif-wrap.is-seller-centre .sc-web-notif-dropdown--seller-centre {
     inset: 68px 8px max(12px, env(safe-area-inset-bottom)) 8px !important;
   }
-  .profile-page .profile-mobile-menu-trigger {
-    width: 34px;
-    height: 42px;
-    flex: 0 0 34px;
+  .profile-mobile-menu-trigger {
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
     display: inline-grid;
     place-items: center;
     padding: 0;
-    color: #ffffff;
+    color: var(--account-navigation-ink, #ffffff);
     background: transparent;
     border: 0;
     cursor: pointer;
   }
-  .profile-page .profile-mobile-menu-trigger:hover,
-  .profile-page .profile-mobile-menu-trigger:focus-visible {
+  .profile-mobile-menu-trigger:hover,
+  .profile-mobile-menu-trigger:focus-visible {
     opacity: 0.78;
   }
-  .profile-page .profile-mobile-menu-trigger:focus-visible {
-    outline: 2px solid rgba(255, 255, 255, 0.85);
+  .profile-mobile-menu-trigger:focus-visible {
+    outline: 2px solid currentColor;
     outline-offset: 2px;
   }
-  .profile-page .profile-mobile-menu-trigger svg {
+  .profile-mobile-menu-trigger svg {
     width: 25px;
     height: 25px;
     fill: none;
@@ -1080,7 +1080,7 @@
     text-align: left;
   }
 
-  .profile-page .profile-mobile-menu-layer {
+  .profile-mobile-menu-layer {
     position: fixed;
     inset: 0;
     z-index: 1400;
@@ -1091,12 +1091,12 @@
     pointer-events: none;
     transition: visibility 0s linear var(--sidebar-duration);
   }
-  .profile-page .profile-mobile-menu-layer[data-open='true'] {
+  .profile-mobile-menu-layer[data-open='true'] {
     visibility: visible;
     pointer-events: auto;
     transition-delay: 0s;
   }
-  .profile-page .profile-mobile-menu-backdrop {
+  .profile-mobile-menu-backdrop {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -1108,10 +1108,10 @@
     opacity: 0;
     transition: opacity var(--sidebar-fade);
   }
-  .profile-page .profile-mobile-menu-layer[data-open='true'] .profile-mobile-menu-backdrop {
+  .profile-mobile-menu-layer[data-open='true'] .profile-mobile-menu-backdrop {
     opacity: 1;
   }
-  .profile-page .profile-mobile-menu {
+  .profile-mobile-menu {
     position: fixed;
     inset: 0 auto 0 0;
     width: min(82dvw, 320px);
@@ -1129,10 +1129,10 @@
     transform: translateX(calc(-100% - 40px));
     transition: transform var(--sidebar-slide);
   }
-  .profile-page .profile-mobile-menu-layer[data-open='true'] .profile-mobile-menu {
+  .profile-mobile-menu-layer[data-open='true'] .profile-mobile-menu {
     transform: translateX(0);
   }
-  .profile-page .profile-mobile-menu-head {
+  .profile-mobile-menu-head {
     min-height: 58px;
     display: flex;
     align-items: center;
@@ -1143,7 +1143,7 @@
     font-size: 17px;
     font-weight: 800;
   }
-  .profile-page .profile-mobile-menu-close {
+  .profile-mobile-menu-close {
     width: 40px;
     height: 40px;
     display: grid;
@@ -1155,11 +1155,11 @@
     border-radius: 8px;
     cursor: pointer;
   }
-  .profile-page .profile-mobile-menu-close:hover,
-  .profile-page .profile-mobile-menu-close:focus-visible {
+  .profile-mobile-menu-close:hover,
+  .profile-mobile-menu-close:focus-visible {
     background: #f1f4f2;
   }
-  .profile-page .profile-mobile-menu-close svg {
+  .profile-mobile-menu-close svg {
     width: 22px;
     height: 22px;
     fill: none;
@@ -1167,7 +1167,7 @@
     stroke-width: 2;
     stroke-linecap: round;
   }
-  .profile-page .profile-mobile-menu-profile {
+  .profile-mobile-menu-profile {
     display: flex;
     align-items: center;
     gap: 13px;
@@ -1175,8 +1175,8 @@
     margin: 4px 18px 0;
     padding: 10px 0 8px;
   }
-  .profile-page .profile-mobile-menu-profile > img,
-  .profile-page .profile-mobile-menu-avatar {
+  .profile-mobile-menu-profile > img,
+  .profile-mobile-menu-avatar {
     width: 48px;
     height: 48px;
     flex: 0 0 48px;
@@ -1187,32 +1187,32 @@
     background: #e5ebe7;
     border-radius: 50%;
   }
-  .profile-page .profile-mobile-menu-avatar svg {
+  .profile-mobile-menu-avatar svg {
     width: 22px;
     height: 22px;
   }
-  .profile-page .profile-mobile-menu-profile > div {
+  .profile-mobile-menu-profile > div {
     min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 2px;
   }
-  .profile-page .profile-mobile-menu-profile strong,
-  .profile-page .profile-mobile-menu-profile div span {
+  .profile-mobile-menu-profile strong,
+  .profile-mobile-menu-profile div span {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .profile-page .profile-mobile-menu-profile strong {
+  .profile-mobile-menu-profile strong {
     font-size: 16px;
     line-height: 1.25;
   }
-  .profile-page .profile-mobile-menu-profile div span {
+  .profile-mobile-menu-profile div span {
     color: #6c7974;
     font-size: 13px;
     line-height: 1.3;
   }
-  .profile-page .profile-mobile-nav {
+  .profile-mobile-nav {
     min-height: 0;
     flex: 1 1 auto;
     overflow-x: hidden;
@@ -1222,16 +1222,16 @@
     scrollbar-width: thin;
     scrollbar-color: #c3cec8 transparent;
   }
-  .profile-page .profile-mobile-nav-group {
+  .profile-mobile-nav-group {
     display: flex;
     flex-direction: column;
     padding: 0;
     border: 0;
   }
-  .profile-page .profile-mobile-nav-group:first-child {
+  .profile-mobile-nav-group:first-child {
     border: 0;
   }
-  .profile-page .profile-mobile-nav a {
+  .profile-mobile-nav a {
     min-height: 42px;
     display: flex;
     align-items: center;
@@ -1244,16 +1244,16 @@
     line-height: 1.2;
     text-decoration: none;
   }
-  .profile-page .profile-mobile-nav a:hover,
-  .profile-page .profile-mobile-nav a:focus-visible {
+  .profile-mobile-nav a:hover,
+  .profile-mobile-nav a:focus-visible {
     color: #244b3d;
     background: #eef3f0;
   }
-  .profile-page .profile-mobile-nav a.active {
+  .profile-mobile-nav a.active {
     color: #244b3d;
     background: #e7efeb;
   }
-  .profile-page .profile-mobile-nav a:focus-visible {
+  .profile-mobile-nav a:focus-visible {
     outline: 2px solid #315f50;
     outline-offset: -2px;
   }

@@ -1,9 +1,24 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { watchConversationTyping } from '../../../src/utils/conversationTyping'
+import { useShopQuickReplyVisibility } from '@/hooks/useShopQuickReplyVisibility'
 import { supabase } from '@/lib/supabase'
 import { uploadChatMediaWeb, type ChatMediaType } from '@/lib/supabaseStorage'
 import { getDefaultProfileAvatar } from '@/utils/profileAvatar'
 import { SkeletonBlock, SkeletonRegion } from './ContentSkeleton'
+import ShopQuickReplyButtons from './ShopQuickReplyButtons'
+import { ChatMessageActionPopup, ChatMessageToolbar, type ChatMessageAction } from './ChatMessageActions'
 import './ChatWidget.css'
+
+const chatMessageReactions = [
+  { key: 'heart', emoji: '💗', label: 'Love' },
+  { key: 'laugh', emoji: '😆', label: 'Haha' },
+  { key: 'question', emoji: '😮', label: 'Wow' },
+  { key: 'emphasis', emoji: '😢', label: 'Sad' },
+  { key: 'dislike', emoji: '😡', label: 'Angry' },
+  { key: 'like', emoji: '👍', label: 'Like' },
+] as const
+
+type MessageReaction = (typeof chatMessageReactions)[number]['key']
 
 type Conversation = {
   id: string
@@ -34,9 +49,17 @@ type ChatMessage = {
   mediaName?: string | null
   senderId?: string
   replyToId?: string | null
+  reactions?: Record<string, MessageReaction> | null
+  editedAt?: string | null
   timestamp?: string
   readBy?: string[]
   deliveredTo?: string[]
+}
+
+type OpenMessageAction = {
+  messageId: string
+  action: ChatMessageAction
+  anchor: HTMLButtonElement
 }
 
 type PendingMediaAttachment = {
@@ -371,9 +394,16 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [userInfoMap, setUserInfoMap] = useState<Record<string, UserInfo>>({})
   const [activeConvId, setActiveConvId] = useState<string | null>(null)
+  const [typingConversationId, setTypingConversationId] = useState<string | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [quickRepliesAvailable, setQuickRepliesAvailable] = useState(false)
   const [chatInput, setChatInput] = useState('')
   const [replyingTo, setReplyingTo] = useState<ChatMessage | null>(null)
+  const [messageAction, setMessageAction] = useState<OpenMessageAction | null>(null)
+  const [touchMessageId, setTouchMessageId] = useState<string | null>(null)
+  const [messageActionError, setMessageActionError] = useState('')
+  const [messageEditDraft, setMessageEditDraft] = useState('')
+  const [messageActionBusy, setMessageActionBusy] = useState(false)
   const [pendingMedia, setPendingMedia] = useState<PendingMediaAttachment | null>(null)
   const [emojiTrayOpen, setEmojiTrayOpen] = useState(false)
   const [stickerTrayOpen, setStickerTrayOpen] = useState(false)
@@ -391,7 +421,9 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
 
   const messagesContainerRef = useRef<HTMLDivElement>(null)
   const dropdownRef = useRef<HTMLDivElement>(null)
+  const chatOptionsRef = useRef<HTMLButtonElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const typingSessionRef = useRef<ReturnType<typeof watchConversationTyping> | null>(null)
   const mediaInputRef = useRef<HTMLInputElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const mediaRecorderRef = useRef<MediaRecorder | null>(null)
@@ -404,10 +436,19 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
   const conversationsRef = useRef<Conversation[]>([])
   const userInfoMapRef = useRef<Record<string, UserInfo>>({})
   const pinToLatestRef = useRef(true)
+  const previousQuickRepliesAvailableRef = useRef(false)
   const initialConversationScrollRef = useRef(true)
   const scrollFrameRef = useRef<number | null>(null)
   const conversationLoadGenerationRef = useRef(0)
   const messageLoadGenerationRef = useRef(0)
+  const activeConversationRef = useRef(activeConvId)
+  const visibleMessageActionRef = useRef(messageAction)
+  const messageActionPendingRef = useRef(false)
+
+  useLayoutEffect(() => {
+    activeConversationRef.current = activeConvId
+    visibleMessageActionRef.current = messageAction
+  }, [activeConvId, messageAction])
 
   const scrollToLatest = useCallback((behavior: ScrollBehavior = 'smooth') => {
     if (scrollFrameRef.current !== null) cancelAnimationFrame(scrollFrameRef.current)
@@ -765,6 +806,8 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
     pinToLatestRef.current = true
     setMessages([])
     setReplyingTo(null)
+    setMessageAction(null)
+    setTouchMessageId(null)
     setEmojiTrayOpen(false)
     setStickerTrayOpen(false)
     clearPendingMedia()
@@ -864,11 +907,13 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
 
   // Auto-scroll to bottom
   useLayoutEffect(() => {
+    const quickReplyLayoutChanged = previousQuickRepliesAvailableRef.current !== quickRepliesAvailable
+    previousQuickRepliesAvailableRef.current = quickRepliesAvailable
     if (!open || !activeConvId || loadingMessages || !pinToLatestRef.current) return
-    const behavior = initialConversationScrollRef.current ? 'auto' : 'smooth'
+    const behavior = initialConversationScrollRef.current || quickReplyLayoutChanged ? 'auto' : 'smooth'
     scrollToLatest(behavior)
     initialConversationScrollRef.current = false
-  }, [activeConvId, isCollapsed, loadingMessages, messages, open, scrollToLatest])
+  }, [activeConvId, isCollapsed, loadingMessages, messages, open, quickRepliesAvailable, replyingTo, scrollToLatest, touchMessageId, typingConversationId])
 
   // Close header dropdown on outside click
   useEffect(() => {
@@ -905,6 +950,7 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
     const cleanText = (payload.text ?? '').trim()
     if (!cleanText && !payload.mediaFile) return
 
+    typingSessionRef.current?.stop()
     setSending(true)
     setChatError('')
     try {
@@ -1177,6 +1223,30 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
 
   const activeConv = conversations.find(c => c.id === activeConvId)
   const otherUserId = activeConv?.participants.find(p => p !== userId) ?? null
+  const peerIsTyping = Boolean(activeConvId && typingConversationId === activeConvId && open && !isCollapsed)
+
+  useEffect(() => {
+    if (!open || isCollapsed || !activeConvId || !userId || !otherUserId) return
+    const session = watchConversationTyping(supabase, activeConvId, userId, otherUserId, typing => {
+      setTypingConversationId(typing ? activeConvId : null)
+    })
+    typingSessionRef.current = session
+    const stopWhenHidden = () => {
+      if (document.hidden) session.stop()
+    }
+    document.addEventListener('visibilitychange', stopWhenHidden)
+
+    return () => {
+      document.removeEventListener('visibilitychange', stopWhenHidden)
+      session.dispose()
+      typingSessionRef.current = null
+      setTypingConversationId(null)
+    }
+  }, [activeConvId, isCollapsed, open, otherUserId, userId])
+
+  const quickReplyShopId = otherUserId && activeConv?.shopId === otherUserId ? otherUserId : null
+  const { hidden: quickRepliesHidden, setHidden: setQuickRepliesHidden } = useShopQuickReplyVisibility(userId, quickReplyShopId)
+  const quickRepliesVisible = Boolean(quickReplyShopId && quickRepliesAvailable && !quickRepliesHidden)
   const otherUser = otherUserId ? userInfoMap[otherUserId] : null
   const otherName = getChatDisplayName(otherUser)
   const otherAvatar = getChatAvatar(otherUser)
@@ -1184,6 +1254,81 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
     () => new Map(messages.map(message => [message.id, message])),
     [messages]
   )
+  const actionMessage = messageAction ? messageById.get(messageAction.messageId) : undefined
+  const closeMessageAction = useCallback((restoreFocus: boolean) => {
+    if (restoreFocus && messageAction?.anchor.isConnected) {
+      messageAction.anchor.focus({ preventScroll: true })
+    }
+    setMessageAction(null)
+    setMessageActionError('')
+  }, [messageAction])
+
+  const showMessageAction = (messageId: string, action: 'reaction' | 'more', anchor: HTMLButtonElement) => {
+    if (messageActionPendingRef.current) return
+    setMessageActionError('')
+    setMessageAction(current => current?.anchor === anchor ? null : { messageId, action, anchor })
+  }
+
+  const runMessageAction = async (work: () => Promise<void>, failure: string) => {
+    if (!messageAction || messageActionPendingRef.current) return
+    const selection = messageAction
+    messageActionPendingRef.current = true
+    setMessageActionBusy(true)
+    setMessageActionError('')
+    try {
+      await work()
+      if (visibleMessageActionRef.current === selection) closeMessageAction(true)
+    } catch {
+      if (visibleMessageActionRef.current === selection) setMessageActionError(failure)
+    } finally {
+      messageActionPendingRef.current = false
+      setMessageActionBusy(false)
+    }
+  }
+
+  const reactToMessage = (message: ChatMessage, reaction: MessageReaction) => {
+    if (!userId) return
+    void runMessageAction(async () => {
+      const { data, error } = await supabase.rpc('react_to_chat_message', {
+        target_message_id: message.id,
+        reaction: message.reactions?.[userId] === reaction ? null : reaction,
+      })
+      if (error) throw error
+      if (activeConversationRef.current !== activeConvId) return
+      setMessages(current => current.map(item => item.id === message.id ? { ...item, reactions: data ?? {} } : item))
+      void loadMessages(false)
+    }, 'Could not save the reaction. Try again.')
+  }
+
+  const editMessage = (message: ChatMessage) => {
+    const text = messageEditDraft.trim()
+    if (!text || message.senderId !== userId) return
+    if (text === message.text) {
+      closeMessageAction(true)
+      return
+    }
+    void runMessageAction(async () => {
+      const { data, error } = await supabase.rpc('edit_chat_message', { target_message_id: message.id, new_text: text })
+      if (error) throw error
+      if (activeConversationRef.current !== activeConvId) return
+      const editedAt = typeof data === 'string' ? data : new Date().toISOString()
+      setMessages(current => current.map(item => item.id === message.id ? { ...item, text, editedAt } : item))
+      setReplyingTo(current => current?.id === message.id ? { ...current, text, editedAt } : current)
+      void loadMessages(false)
+    }, 'Could not edit the message. Try again.')
+  }
+
+  const unsendMessage = (message: ChatMessage) => {
+    if (message.senderId !== userId) return
+    void runMessageAction(async () => {
+      const { error } = await supabase.rpc('unsend_chat_message', { target_message_id: message.id })
+      if (error) throw error
+      if (activeConversationRef.current !== activeConvId) return
+      setMessages(current => current.filter(item => item.id !== message.id))
+      setReplyingTo(current => current?.id === message.id ? null : current)
+      void loadMessages(false)
+    }, 'Could not undo sending the message. Try again.')
+  }
   const latestOutgoingMessageId = useMemo(
     () => [...messages].reverse().find(message => message.senderId === userId)?.id ?? null,
     [messages, userId]
@@ -1227,6 +1372,75 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
 
   return (
     <>
+      {open && messageAction && actionMessage ? (
+        <ChatMessageActionPopup
+          anchor={messageAction.anchor}
+          action={messageAction.action}
+          label={messageAction.action === 'reaction' ? 'Message reactions' : 'Message actions'}
+          onClose={closeMessageAction}
+        >
+          {messageAction.action === 'reaction' ? (
+            <div className="cw-message-reaction-options">
+              {chatMessageReactions.map(reaction => (
+                <button
+                  key={reaction.key}
+                  type="button"
+                  aria-label={reaction.label}
+                  aria-pressed={actionMessage.reactions?.[userId] === reaction.key}
+                  title={reaction.label}
+                  disabled={messageActionBusy}
+                  onClick={() => reactToMessage(actionMessage, reaction.key)}
+                >{reaction.emoji}</button>
+              ))}
+            </div>
+          ) : messageAction.action === 'edit' ? (
+            <form className="cw-message-action-form" onSubmit={event => { event.preventDefault(); editMessage(actionMessage) }}>
+              <label>
+                <strong>Edit message</strong>
+                <textarea value={messageEditDraft} rows={3} maxLength={1500} disabled={messageActionBusy} onChange={event => setMessageEditDraft(event.target.value)} />
+              </label>
+              <div className="cw-message-popup-footer">
+                <button type="button" onClick={() => closeMessageAction(true)}>Cancel</button>
+                <button type="submit" className="cw-popup-primary" disabled={!messageEditDraft.trim() || messageActionBusy}>Save</button>
+              </div>
+            </form>
+          ) : messageAction.action === 'unsend' ? (
+            <div className="cw-message-action-form">
+              <strong>Undo send?</strong>
+              <p>This message will be removed for everyone in the conversation.</p>
+              <div className="cw-message-popup-footer">
+                <button type="button" onClick={() => closeMessageAction(true)}>Cancel</button>
+                <button type="button" className="cw-popup-danger" disabled={messageActionBusy} onClick={() => unsendMessage(actionMessage)}>Undo send</button>
+              </div>
+            </div>
+          ) : (
+            <div className="cw-message-more-options">
+              {getMessagePreviewLabel(actionMessage) ? (
+                <button type="button" disabled={messageActionBusy} onClick={() => void runMessageAction(
+                  () => navigator.clipboard.writeText(getMessagePreviewLabel(actionMessage)),
+                  'Could not copy the message.',
+                )}>Copy</button>
+              ) : null}
+              {actionMessage.senderId === userId ? (
+                <>
+                  {actionMessage.text ? (
+                    <button type="button" onClick={() => {
+                      setMessageEditDraft(actionMessage.text ?? '')
+                      setMessageActionError('')
+                      setMessageAction({ ...messageAction, action: 'edit' })
+                    }}>Edit</button>
+                  ) : null}
+                  <button type="button" onClick={() => {
+                    setMessageActionError('')
+                    setMessageAction({ ...messageAction, action: 'unsend' })
+                  }}>Undo send</button>
+                </>
+              ) : null}
+            </div>
+          )}
+          {messageActionError ? <p className="cw-message-popup-error" role="alert">{messageActionError}</p> : null}
+        </ChatMessageActionPopup>
+      ) : null}
       {/* Floating Chat Button */}
       {!embedded && !open && (
         <button className="cw-fab" onClick={() => setOpen(true)} aria-label="Open Chat">
@@ -1240,7 +1454,7 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
 
       {/* Chat Panel Split View */}
       {open && (
-        <div className={`cw-panel${embedded ? ' cw-panel-embedded' : ''} ${isCollapsed ? 'collapsed' : ''} ${activeConvId ? 'has-active-conversation' : ''} ${replyingTo ? 'has-reply' : ''}`}>
+        <div className={`cw-panel${embedded ? ' cw-panel-embedded' : ''} ${isCollapsed ? 'collapsed' : ''} ${activeConvId ? 'has-active-conversation' : ''} ${replyingTo ? 'has-reply' : ''} ${peerIsTyping ? 'has-typing-indicator' : ''}`}>
           {/* Sidebar (Left) */}
           <div className="cw-sidebar">
             <div className="cw-sidebar-header">
@@ -1426,9 +1640,16 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
                     </button>
                     <img src={otherAvatar} alt="" className="cw-header-avatar" />
                     <div className="cw-main-identity">
-                      <span className="cw-main-title" onClick={() => setHeaderDropdownOpen(!headerDropdownOpen)}>
+                      <button
+                        ref={chatOptionsRef}
+                        type="button"
+                        className="cw-main-title"
+                        aria-label={`Chat options for ${otherName}`}
+                        aria-expanded={headerDropdownOpen}
+                        onClick={() => setHeaderDropdownOpen(open => !open)}
+                      >
                         {otherName} <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
-                      </span>
+                      </button>
                       <small>{activeConv?.shopId === userId ? 'Customer' : activeConv?.shopId === otherUserId ? 'Funeral shop' : 'Conversation'}</small>
                     </div>
                   </div>
@@ -1439,6 +1660,19 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
                         <span className="cw-dropdown-name">{otherName}</span>
                       </div>
                       <div className="cw-dropdown-divider" />
+                      {quickRepliesHidden ? (
+                        <button
+                          type="button"
+                          className="cw-dropdown-item cw-dropdown-clickable cw-dropdown-action"
+                          onClick={() => {
+                            setQuickRepliesHidden(false)
+                            setHeaderDropdownOpen(false)
+                            chatOptionsRef.current?.focus({ preventScroll: true })
+                          }}
+                        >
+                          Unhide quick replies
+                        </button>
+                      ) : null}
                       <div className="cw-dropdown-item">
                         <span>Mute</span>
                         <div className="cw-toggle off"><div className="cw-toggle-knob" /></div>
@@ -1488,12 +1722,38 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
                       </div>
                     </SkeletonRegion>
                   )}
-                  {!loadingMessages && messages.length === 0 && (
+                  {!loadingMessages && messages.length === 0 && !quickRepliesVisible && (
                     <div className="cw-empty" style={{ marginTop: '20px' }}>No messages yet. Say hello!</div>
                   )}
 
-                  {messages.map((msg, idx) => {
+                  {activeConvId && quickReplyShopId && !quickRepliesHidden ? (
+                    <ShopQuickReplyButtons
+                      key={activeConvId}
+                      shopId={quickReplyShopId}
+                      conversationId={activeConvId}
+                      avatarUrl={otherAvatar}
+                      onAvailabilityChange={setQuickRepliesAvailable}
+                      onDontShowAgain={() => {
+                        setQuickRepliesHidden(true)
+                        chatOptionsRef.current?.focus({ preventScroll: true })
+                      }}
+                      onReply={() => {
+                        pinToLatestRef.current = true
+                        void loadMessages(false)
+                        void loadConversations(false)
+                      }}
+                    />
+                  ) : null}
+
+                  <div className="cw-message-history">{messages.map((msg, idx) => {
                     const mine = msg.senderId === userId
+                    const openAction = messageAction?.messageId === msg.id ? messageAction.action : undefined
+                    const actionsActive = Boolean(openAction || touchMessageId === msg.id)
+                    const messageReactions = Object.values(msg.reactions ?? {})
+                    const reactionCounts = chatMessageReactions.map(reaction => ({
+                      ...reaction,
+                      count: messageReactions.filter(value => value === reaction.key).length,
+                    })).filter(reaction => reaction.count > 0)
                     const repliedMessage = msg.replyToId ? messageById.get(msg.replyToId) : null
                     const replyTargetName = repliedMessage
                       ? repliedMessage.senderId === userId
@@ -1521,7 +1781,14 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
                             <span>{dateLabel}</span>
                           </div>
                         )}
-                        <div className={`cw-msg ${mine ? 'cw-msg-mine' : 'cw-msg-other'}`}>
+                        <div
+                          className={`cw-msg cw-msg-with-actions ${mine ? 'cw-msg-mine' : 'cw-msg-other'}${actionsActive ? ' is-message-actions-active' : ''}`}
+                          onPointerUp={event => {
+                            if (event.pointerType !== 'touch' || !(event.target instanceof Element)
+                              || event.target.closest('button, a, input, video, audio')) return
+                            setTouchMessageId(current => current === msg.id ? null : msg.id)
+                          }}
+                        >
                           {!mine && <img src={otherAvatar} alt="" className="cw-msg-avatar" />}
                           <div className={`cw-msg-cluster ${mine ? 'cw-msg-cluster-mine' : 'cw-msg-cluster-other'}`}>
                             {msg.replyToId ? (
@@ -1530,8 +1797,8 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
                                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5" /><path d="M4 9h9a7 7 0 0 1 7 7v4" /></svg>
                                   <span>{replyContextLabel}</span>
                                 </div>
-                                <div className="cw-reply-quote">
-                                  {getMessagePreviewLabel(repliedMessage) || 'Message is no longer available'}
+                                <div className={`cw-reply-quote${repliedMessage ? '' : ' is-unavailable'}`}>
+                                  <span>{getMessagePreviewLabel(repliedMessage) || 'Message is no longer available'}</span>
                                 </div>
                               </div>
                             ) : null}
@@ -1587,22 +1854,25 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
                                 </a>
                               )}
                               {msg.text && <p className="cw-msg-text">{msg.text}</p>}
-                              <span className="cw-msg-time">{formatMsgTime(msg.timestamp)}</span>
+                              <span className="cw-msg-time">{msg.editedAt ? 'Edited · ' : ''}{formatMsgTime(msg.timestamp)}</span>
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            className="cw-msg-reply-btn"
-                            onClick={() => {
+                          <ChatMessageToolbar
+                            openAction={openAction}
+                            onOpen={(action, anchor) => showMessageAction(msg.id, action, anchor)}
+                            onReply={() => {
+                              closeMessageAction(false)
+                              setTouchMessageId(null)
                               setReplyingTo(msg)
                               inputRef.current?.focus()
                             }}
-                            aria-label={`Reply to ${mine ? 'your message' : otherName}`}
-                            title="Reply"
-                          >
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 14-5-5 5-5" /><path d="M4 9h9a7 7 0 0 1 7 7v4" /></svg>
-                          </button>
+                          />
                         </div>
+                        {reactionCounts.length ? (
+                          <div className="cw-message-reaction-summary" aria-label={reactionCounts.map(reaction => `${reaction.label}: ${reaction.count}`).join(', ')} role="group">
+                            {reactionCounts.map(reaction => <span key={reaction.key} aria-hidden="true">{reaction.emoji}{reaction.count > 1 ? ` ${reaction.count}` : ''}</span>)}
+                          </div>
+                        ) : null}
                         {showSeenAvatar ? (
                           <img
                             src={otherAvatar}
@@ -1615,7 +1885,7 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
                         ) : null}
                       </div>
                     )
-                  })}
+                  })}</div>
                 </div>
 
                 {/* Hidden File Pickers */}
@@ -1635,14 +1905,26 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
                 />
 
                 <div className="cw-input-area">
+                  <div role="status">
+                    {peerIsTyping ? (
+                      <div className="cw-typing-indicator">
+                        <span className="sr-only">{otherName} is typing</span>
+                        <span aria-hidden="true">Typing<span className="cw-typing-dots">…</span></span>
+                      </div>
+                    ) : null}
+                  </div>
                   {replyingTo ? (
                     <div className="cw-reply-composer">
-                      <svg className="cw-reply-composer-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 14-5-5 5-5" /><path d="M4 9h9a7 7 0 0 1 7 7v4" /></svg>
-                      <div className="cw-reply-composer-copy">
+                      <div className="cw-reply-composer-copy" aria-live="polite" aria-atomic="true">
                         <strong>Replying to {replyingTo.senderId === userId ? 'yourself' : otherName}</strong>
                         <span>{getMessagePreviewLabel(replyingTo) || 'Message'}</span>
                       </div>
-                      <button type="button" className="cw-reply-cancel" onClick={() => setReplyingTo(null)} aria-label="Cancel reply">×</button>
+                      <button type="button" className="cw-reply-cancel" onClick={() => {
+                        setReplyingTo(null)
+                        inputRef.current?.focus({ preventScroll: true })
+                      }} aria-label="Cancel reply">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+                      </button>
                     </div>
                   ) : null}
 
@@ -1696,6 +1978,7 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
                             className="cw-emoji-item"
                             onClick={() => {
                               setChatInput(prev => prev + emoji)
+                              typingSessionRef.current?.update(true)
                               inputRef.current?.focus()
                             }}
                           >
@@ -1834,7 +2117,12 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
                           placeholder="Aa"
                           value={chatInput}
                           disabled={sending}
-                          onChange={e => setChatInput(e.target.value)}
+                          onChange={e => {
+                            const text = e.target.value
+                            setChatInput(text)
+                            typingSessionRef.current?.update(Boolean(text.trim()))
+                          }}
+                          onBlur={() => typingSessionRef.current?.stop()}
                           onKeyDown={e => {
                             if (e.key === 'Enter' && !e.shiftKey) {
                               e.preventDefault()

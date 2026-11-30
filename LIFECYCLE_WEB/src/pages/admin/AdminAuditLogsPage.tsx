@@ -108,7 +108,7 @@ function AdminAuditLogsPage() {
           </span>
           <div><h2>Activity Logs</h2><p className='panel-sub'>Review administrator navigation, clicks, account changes, and security events.</p></div>
         </div>
-        <button type='button' className='admin-page-action' onClick={() => void load()} disabled={loading}>
+        <button type='button' className='admin-page-action lc-refresh-button' onClick={() => void load()} disabled={loading}>
           {loading ? 'Refreshing...' : 'Refresh logs'}
         </button>
       </div>

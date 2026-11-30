@@ -35,6 +35,7 @@ import FuneralShopPaymentReceiptScreen from "@/screens/funeral/FuneralShopPaymen
 import FuneralShopCatalogScreen from "@/screens/funeral/FuneralShopCatalogScreen";
 import FuneralShopPackagesScreen from "@/screens/funeral/FuneralShopPackagesScreen";
 import FuneralShopSettingsScreen from "@/screens/funeral/FuneralShopSettingsScreen";
+import FuneralShopQuickRepliesScreen from '@/screens/funeral/FuneralShopQuickRepliesScreen';
 import FuneralShopCenterScreen from "@/screens/funeral/FuneralShopCenterScreen";
 import FuneralShopInformationScreen from "@/screens/funeral/FuneralShopInformationScreen";
 
@@ -65,6 +66,7 @@ const SHOP_CENTER_ROUTES = new Set([
   "ShopCatalog",
   "ShopPackages",
   "ShopSettings",
+  "ShopQuickReplies",
   "ServiceRequestsInbox",
   "ServiceRequestDetails",
   "ServiceSchedule",
@@ -125,13 +127,14 @@ export default function FuneralProfileStackNavigator({ initialRouteName = "Profi
       <Stack.Screen name="ShopInformation" component={FuneralShopInformationScreen} options={{ title: "Shop Information" }} />
       <Stack.Screen name="BusinessInformation" component={FuneralBusinessInformationScreen} options={{ title: "Business Information" }} />
       <Stack.Screen name="ShopCenter" component={FuneralShopCenterScreen} options={{ headerShown: false }} />
-      <Stack.Screen name="ShopMessages" component={ConversationsList} initialParams={{ initialInbox: "shop" }} options={{ title: "Messages" }} />
+      <Stack.Screen name="ShopMessages" component={ConversationsList} initialParams={{ initialInbox: "shop" }} options={{ title: "Shop Messages" }} />
       <Stack.Screen name="Chat" component={ChatScreen} options={{ title: "Chat" }} />
       <Stack.Screen name="ProductEditor" component={FuneralProductEditorScreen} options={{ headerShown: false }} />
       <Stack.Screen name="ProductDetails" component={FuneralProductDetailsScreen} options={{ headerShown: false }} />
       <Stack.Screen name="ShopCatalog" component={FuneralShopCatalogScreen} options={{ headerShown: false }} />
       <Stack.Screen name="ShopPackages" component={FuneralShopPackagesScreen} options={{ headerShown: false }} />
       <Stack.Screen name="ShopSettings" component={FuneralShopSettingsScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="ShopQuickReplies" component={FuneralShopQuickRepliesScreen} options={{ title: "Quick replies" }} />
       <Stack.Screen
         name="ServiceRequestsInbox"
         component={FuneralServiceRequestsInboxScreen}

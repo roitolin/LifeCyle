@@ -325,7 +325,7 @@ export default function AdminPayoutAccountsPage() {
           <p className="panel-sub">Review each bank and wallet account submitted by partner shops.</p>
         </div>
         <div className="payout-header-actions">
-          <button type="button" className="ghost-btn" onClick={loadShops} disabled={loading}>
+          <button type="button" className="ghost-btn lc-refresh-button" onClick={loadShops} disabled={loading}>
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></svg>
             {loading ? 'Refreshing...' : 'Refresh'}
           </button>

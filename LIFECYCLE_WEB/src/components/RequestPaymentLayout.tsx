@@ -24,17 +24,6 @@ export default function RequestPaymentLayout({
 
   return (
     <div className="request-payment-layout">
-      <section className="request-payment-booking" aria-labelledby={`${id}-booking`}>
-        <h2 id={`${id}-booking`}>Booking</h2>
-        <dl>
-          <div><dt>Request</dt><dd>#{requestId.slice(0, 8).toUpperCase()}</dd></div>
-          {shopName && <div><dt>Funeral shop</dt><dd>{shopName}</dd></div>}
-        </dl>
-      </section>
-      <section className="request-payment-fields" aria-labelledby={`${id}-details`}>
-        <h2 id={`${id}-details`}>Payment details</h2>
-        {children}
-      </section>
       <aside className="request-payment-summary" aria-labelledby={`${id}-summary`}>
         <h2 id={`${id}-summary`}>Order summary</h2>
         <div className="request-payment-item">
@@ -60,6 +49,17 @@ export default function RequestPaymentLayout({
           </div>
         </dl>
       </aside>
+      <section className="request-payment-booking" aria-labelledby={`${id}-booking`}>
+        <h2 id={`${id}-booking`}>Booking</h2>
+        <dl>
+          <div><dt>Request</dt><dd>#{requestId.slice(0, 8).toUpperCase()}</dd></div>
+          {shopName && <div><dt>Funeral shop</dt><dd>{shopName}</dd></div>}
+        </dl>
+      </section>
+      <section className="request-payment-fields" aria-labelledby={`${id}-details`}>
+        <h2 id={`${id}-details`}>Payment details</h2>
+        {children}
+      </section>
       {action && <div className="request-payment-actions">{action}</div>}
     </div>
   )

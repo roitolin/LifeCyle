@@ -23,7 +23,6 @@ import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import { KeyboardAwareScrollView } from "@/components";
 import ServiceRequestScheduleFields from "@/components/ServiceRequestScheduleFields";
-import RequestPaymentActions from "@/components/RequestPaymentActions";
 import RemainingBalancePaymentCard from "@/components/RemainingBalancePaymentCard";
 import { syncServiceXenditCheckout } from "@/services/serviceXendit";
 import { supabase } from "@/services/supabaseClient";
@@ -1111,21 +1110,13 @@ export default function FuneralMyServiceRequestsScreen({ navigation }: any) {
                   {canShowPaymentSection(item) ? (
                     <TouchableOpacity
                       style={styles.cardPaymentButton}
-                      onPress={async () => {
+                      onPress={() => {
+                        if (String(item.status || "").toLowerCase() === "awaiting_payment") {
+                          navigation.navigate("ServiceRequestPayment", { requestId: item.id });
+                          return;
+                        }
                         setPaymentInfoExpanded(false);
                         setSubmittedProofExpanded(false);
-                        if (
-                          String(item.status || "").toLowerCase() === "awaiting_payment" &&
-                          (item.paymentProvider === "xendit" || Boolean((item as any).providerCheckoutId))
-                        ) {
-                          try {
-                            const res = await syncServiceXenditCheckout(item.id);
-                            if (res.paid) {
-                              await loadRequests();
-                              return;
-                            }
-                          } catch {}
-                        }
                         setPaymentRequest(item);
                       }}
                     >
@@ -1507,16 +1498,12 @@ export default function FuneralMyServiceRequestsScreen({ navigation }: any) {
                     ) : null}
 
                     {selectedRequest.requesterId === auth.currentUser?.uid && selectedRequest.status === "awaiting_payment" ? (
-                      <RequestPaymentActions
-                        key={selectedRequest.id}
-                        requestId={selectedRequest.id}
-                        shopName={selectedRequest.shopName}
-                        cashStatus={selectedRequest.cashBookingStatus}
-                        total={Number(selectedRequest.productFullPrice ?? selectedRequest.productPrice ?? selectedRequest.paymentAmount) || 0}
-                        downpayment={Number(selectedRequest.downpaymentPercentageSnapshot) > 0 ? Number(selectedRequest.downpaymentAmountSnapshot) : 0}
-                        savedPaymentAmount={Number(selectedRequest.paymentAmount) || 0}
-                        onPaymentChanged={() => { void loadRequests(true); }}
-                      />
+                      <TouchableOpacity accessibilityRole="button" style={styles.submitPaymentButton} onPress={() => {
+                        setSelectedRequest(null);
+                        navigation.navigate("ServiceRequestPayment", { requestId: selectedRequest.id });
+                      }}>
+                        <Text style={styles.submitPaymentButtonText}>{selectedRequest.cashBookingStatus === "reserved" ? "Cash booking details" : "Complete payment"}</Text>
+                      </TouchableOpacity>
                     ) : null}
 
                     {false && String(selectedRequest!.status || "").toLowerCase() === "awaiting_payment" ? (
@@ -1885,19 +1872,6 @@ export default function FuneralMyServiceRequestsScreen({ navigation }: any) {
                 </View>
                 {paymentRequest.requesterId === auth.currentUser?.uid ? (
                   <RemainingBalancePaymentCard request={paymentRequest} showConfirmation={showPaymentConfirmation} />
-                ) : null}
-
-                {paymentRequest.requesterId === auth.currentUser?.uid && paymentRequest.status === "awaiting_payment" ? (
-                  <RequestPaymentActions
-                    key={paymentRequest.id}
-                    requestId={paymentRequest.id}
-                    shopName={paymentRequest.shopName}
-                    cashStatus={paymentRequest.cashBookingStatus}
-                    total={Number(paymentRequest.productFullPrice ?? paymentRequest.productPrice ?? paymentRequest.paymentAmount) || 0}
-                    downpayment={Number(paymentRequest.downpaymentPercentageSnapshot) > 0 ? Number(paymentRequest.downpaymentAmountSnapshot) : 0}
-                    savedPaymentAmount={Number(paymentRequest.paymentAmount) || 0}
-                    onPaymentChanged={() => { void loadRequests(true); }}
-                  />
                 ) : null}
 
               </View>
