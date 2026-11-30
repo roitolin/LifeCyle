@@ -1,5 +1,11 @@
 .admin-profile-page {
+  width: 100%;
   max-width: 760px;
+  margin-inline: auto;
+}
+
+.admin-console-shell .admin-content-full-bleed > .panel.admin-profile-page {
+  margin-inline: auto;
 }
 
 .admin-profile-header {
