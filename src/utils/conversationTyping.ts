@@ -1,21 +1,27 @@
-import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
-
 const TYPING_EVENT = 'typing';
 const REFRESH_INTERVAL_MS = 1000;
 const IDLE_TIMEOUT_MS = 2400;
 const RECEIVE_TIMEOUT_MS = 4000;
 
-type ChatClient = Pick<SupabaseClient, 'channel' | 'removeChannel'>;
 type TypingPayload = { senderId: string; source: string; typing: boolean };
 type RoomListener = { onMessage: (payload: unknown) => void; onConnected: () => void };
 type Timer = ReturnType<typeof setTimeout>;
+type TypingChannel = {
+  on(type: 'broadcast', filter: { event: string }, callback: (message: { payload: unknown }) => void): TypingChannel;
+  subscribe(callback: (status: string) => void): TypingChannel;
+  send(message: { type: 'broadcast'; event: string; payload: TypingPayload }): Promise<unknown>;
+};
+type ChatClient<Channel extends TypingChannel> = {
+  channel(topic: string, options: { config: { private: true } }): Channel;
+  removeChannel(channel: Channel): Promise<unknown>;
+};
 
-const roomsByClient = new WeakMap<ChatClient, Map<string, ReturnType<typeof createRoom>>>();
+const roomsByClient = new WeakMap<object, Map<string, ReturnType<typeof createRoom>>>();
 
-function createRoom(client: ChatClient, conversationId: string, onEmpty: () => void) {
+function createRoom<Channel extends TypingChannel>(client: ChatClient<Channel>, conversationId: string, onEmpty: () => void) {
   const listeners = new Set<RoomListener>();
   const topic = `chat-typing:${conversationId}`;
-  let channel: RealtimeChannel | null = null;
+  let channel: Channel | null = null;
   let connected = false;
   let leaving = false;
 
@@ -63,8 +69,8 @@ function createRoom(client: ChatClient, conversationId: string, onEmpty: () => v
   };
 }
 
-export function watchConversationTyping(
-  client: ChatClient,
+export function watchConversationTyping<Channel extends TypingChannel>(
+  client: ChatClient<Channel>,
   conversationId: string,
   userId: string,
   otherUserId: string,
