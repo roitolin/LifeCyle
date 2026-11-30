@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { watchConversationTyping } from '../../../src/utils/conversationTyping'
+import { watchConversationTyping } from '../../../shared/conversationTyping'
 import { useShopQuickReplyVisibility } from '@/hooks/useShopQuickReplyVisibility'
 import { supabase } from '@/lib/supabase'
 import { uploadChatMediaWeb, type ChatMediaType } from '@/lib/supabaseStorage'

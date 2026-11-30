@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AppHeaderBackButton } from "@/components";
 import Reanimated, { cancelAnimation, Easing as ReanimatedEasing, Keyframe, ReduceMotion, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
-import { watchConversationTyping } from "@/utils/conversationTyping";
+import { watchConversationTyping } from "../../../shared/conversationTyping";
 import ContentSkeleton, { SkeletonBlock, contentFade } from "@/components/ContentSkeleton";
 import ShopQuickReplyButtons from '@/components/ShopQuickReplyButtons';
 import { useShopQuickReplyVisibility } from '@/hooks/useShopQuickReplyVisibility';
