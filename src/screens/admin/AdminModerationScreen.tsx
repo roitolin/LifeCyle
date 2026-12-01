@@ -1,3 +1,5 @@
+import { AttentionReason, MarkAttentionRead, attentionHighlight } from "@/components/NotificationAttention";
+import { useAttentionArea } from "@/providers/NotificationAttentionProvider";
 import { useEffect, useState } from "react";
 import { Alert, FlatList, Image, Linking, StyleSheet, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
@@ -36,6 +38,7 @@ type BlockRecord = {
 };
 
 export default function AdminModerationScreen() {
+  const { forRecord, markRead } = useAttentionArea("Moderation");
   const navigation = useNavigation<any>();
   const { isDesktop } = useResponsive();
   const [mode, setMode] = useState<ModerationMode>("reports");
@@ -123,6 +126,7 @@ export default function AdminModerationScreen() {
         updatedAt: new Date().toISOString(),
       }).eq("id", reportId);
       if (error) throw error;
+      void markRead(forRecord(reportId).map(item => item.id)).catch(() => {});
       
       setReports((prev) => prev.map((item: any) => (item.id === reportId ? { ...item, status } : item)));
       await logAdminAction({
@@ -167,8 +171,9 @@ export default function AdminModerationScreen() {
   };
 
   const renderReport = ({ item }: { item: AbuseReport }) => (
-    <Card style={styles.card} mode="outlined">
+    <Card style={[styles.card, forRecord(item.id).length > 0 && attentionHighlight]} mode="outlined">
       <Card.Content>
+        <AttentionReason items={forRecord(item.id)} />
         <View style={styles.rowBetween}>
           <Text style={styles.title}>Reason: {item.reason}</Text>
           <Text style={styles.status}>{(item.status || "open").toUpperCase()}</Text>
@@ -196,6 +201,7 @@ export default function AdminModerationScreen() {
         <Text style={styles.time}>
           Filed: {formatDate(item.createdAt)}
         </Text>
+        <MarkAttentionRead items={forRecord(item.id)} />
       </Card.Content>
       <Card.Actions>
         <Button mode="text" onPress={() => navigation.navigate("AdminUserDetail", { userId: item.reporterId })}>Reporter</Button>

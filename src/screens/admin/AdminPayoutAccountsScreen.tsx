@@ -1,3 +1,5 @@
+import { AttentionReason, attentionHighlight } from "@/components/NotificationAttention";
+import { useAttentionArea } from "@/providers/NotificationAttentionProvider";
 import { useCallback, useState } from "react";
 import LoadingStatus from "@/components/LoadingStatus";
 import {
@@ -20,8 +22,6 @@ import { verifyShopPayout } from "@/services/xenditAdmin";
 import { logAdminAction } from "@/utils/adminAuditLog";
 
 const PAYOUT_CHANNELS = [
-  { code: "PH_GCASH", label: "GCash" },
-  { code: "PH_MAYA", label: "Maya" },
   { code: "PH_BDO", label: "BDO" },
   { code: "PH_BPI", label: "BPI" },
   { code: "PH_UBP", label: "UnionBank" },
@@ -31,8 +31,8 @@ const PAYOUT_CHANNELS = [
   { code: "PH_RCBC", label: "RCBC" },
   { code: "PH_CHINABANK", label: "Chinabank" },
   { code: "PH_SECURITYBANK", label: "Security Bank" },
-  { code: "PH_EASTWESTBANK", label: "EastWest Bank" },
 ];
+const BANK_CHANNEL_CODES = new Set(PAYOUT_CHANNELS.map(channel => channel.code));
 
 function getChannelLabel(code?: string | null) {
   if (!code) return "Not set";
@@ -71,6 +71,7 @@ function receiverStatus(receiver: PayoutReceiver | null): Exclude<FilterMode, "a
 }
 
 export default function AdminPayoutAccountsScreen() {
+  const { forRecord, markRead } = useAttentionArea("PayoutAccounts");
   const [shops, setShops] = useState<ShopPayout[]>([]);
   const [receivers, setReceivers] = useState<PayoutReceiver[]>([]);
   const [loading, setLoading] = useState(true);
@@ -94,7 +95,7 @@ export default function AdminPayoutAccountsScreen() {
         body: { action: "list-all" },
       });
       if (receiverError) throw receiverError;
-      setReceivers((receiverData?.accounts || []) as PayoutReceiver[]);
+      setReceivers(((receiverData?.accounts || []) as PayoutReceiver[]).filter(receiver => BANK_CHANNEL_CODES.has(receiver.channelCode)));
       const rows: ShopPayout[] = (data || []).map((r: any) => ({
         id: r.id,
         shopName: r.shopName,
@@ -156,7 +157,7 @@ export default function AdminPayoutAccountsScreen() {
       }).catch(() => {});
       Alert.alert(
         "Withdrawal account approved",
-        `${selected.shopName || "This shop"}'s ${getChannelLabel(selectedReceiver.channelCode)} account is ready for checkout.`
+        `${selected.shopName || "This shop"}'s ${getChannelLabel(selectedReceiver.channelCode)} account is ready for withdrawals.`
       );
       setModalVisible(false);
       void load();
@@ -182,7 +183,7 @@ export default function AdminPayoutAccountsScreen() {
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Shop Withdrawal Accounts</Text>
         <Text style={styles.headerSub}>
-          Review each bank and wallet account submitted by partner shops.
+          Review bank accounts submitted by partner shops.
         </Text>
       </View>
 
@@ -204,7 +205,7 @@ export default function AdminPayoutAccountsScreen() {
       <View style={styles.searchWrap}>
         <TextInput style={styles.searchInput} value={search} onChangeText={setSearch} placeholder="Search shop or account" accessibilityLabel="Search withdrawal accounts" />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.channelRow}>
-          <TouchableOpacity style={[styles.channelChip, channelFilter === "all" && styles.channelChipActive]} onPress={() => setChannelFilter("all")}><Text style={styles.channelChipText}>All channels</Text></TouchableOpacity>
+          <TouchableOpacity style={[styles.channelChip, channelFilter === "all" && styles.channelChipActive]} onPress={() => setChannelFilter("all")}><Text style={styles.channelChipText}>All banks</Text></TouchableOpacity>
           {PAYOUT_CHANNELS.map((channel) => <TouchableOpacity key={channel.code} style={[styles.channelChip, channelFilter === channel.code && styles.channelChipActive]} onPress={() => setChannelFilter(channel.code)}><Text style={styles.channelChipText}>{channel.label}</Text></TouchableOpacity>)}
         </ScrollView>
       </View>
@@ -224,7 +225,7 @@ export default function AdminPayoutAccountsScreen() {
         renderItem={({ item: { shop, receiver } }) => {
           const status = receiverStatus(receiver);
           return (
-            <TouchableOpacity style={styles.card} onPress={() => openModal(shop, receiver)} activeOpacity={0.8}>
+            <TouchableOpacity style={[styles.card, forRecord(receiver?.id).length > 0 && attentionHighlight]} onPress={() => openModal(shop, receiver)} activeOpacity={0.8}>
               <View style={styles.cardRow}>
                 <Ionicons
                   name={status === "attention" ? "time" : status === "ready" ? "checkmark-circle" : "alert-circle"}
@@ -234,6 +235,7 @@ export default function AdminPayoutAccountsScreen() {
                 <View style={styles.cardBody}>
                   <Text style={styles.cardName}>{shop.shopName || "Unnamed Shop"}</Text>
                   <Text style={styles.cardEmail}>{shop.ownerEmail || shop.id}</Text>
+                  <AttentionReason items={forRecord(receiver?.id)} />
                   {receiver ? (
                     <Text style={styles.cardAccount}>
                       {getChannelLabel(receiver.channelCode)} · {receiver.accountName} · {receiver.accountNumber}
@@ -257,7 +259,8 @@ export default function AdminPayoutAccountsScreen() {
         }}
       />
 
-      <Modal visible={modalVisible} transparent animationType="slide" onRequestClose={() => setModalVisible(false)}>
+      <Modal visible={modalVisible} transparent animationType="slide" onRequestClose={() => setModalVisible(false)}
+        onShow={() => { void markRead(forRecord(selectedReceiverId).map(item => item.id)).catch(() => {}); }}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
             <View>

@@ -26,6 +26,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "@/utils/permissionImagePicker";
 import { useFocusEffect } from "@react-navigation/native";
+import { useAttentionArea } from "@/providers/NotificationAttentionProvider";
 import { AppBackButton } from "@/components";
 import DeathCertificateRequestCard from "@/components/DeathCertificateRequestCard";
 import RemainingBalancePaymentCard from "@/components/RemainingBalancePaymentCard";
@@ -35,7 +36,7 @@ import { requestShopSaleWithdrawal } from "@/services/shopPayout";
 import { supabase } from "@/services/supabaseClient";
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh';
 import { auth, uploadCertificate } from "@/services";
-import { acceptFuneralServiceRequest, isNewShopRequest, markShopRequestViewed, type ShopRequestViewState } from '@/utils/serviceRequestFlow';
+import { acceptFuneralServiceRequest, completeFuneralServiceRequest, getServiceProductForReview, hasCatalogReviewTarget, isNewShopRequest, markShopRequestViewed, type ShopRequestViewState } from '@/utils/serviceRequestFlow';
 import { hapticMedium, hapticSuccess } from "@/utils/haptics";
 import {
   paymentSubmissionErrorMessage,
@@ -595,6 +596,12 @@ export default function FuneralServiceRequestDetailsScreen({ navigation, route }
   const requesterView = Boolean(route.params?.requesterView);
   const focusPaymentOnOpen = Boolean(route.params?.focusPayment);
   const [request, setRequest] = useState<FuneralServiceRequest>(initialRequest);
+  const { forRecord, markRead } = useAttentionArea("MyServiceRequests");
+  const { forRecord: paymentUpdatesForRecord } = useAttentionArea("UserPayments");
+  const unreadIds = [...forRecord(request.id), ...paymentUpdatesForRecord(request.id)].map(item => item.id).join(",");
+  useFocusEffect(useCallback(() => {
+    if (requesterView && unreadIds) void markRead(unreadIds.split(",")).catch(() => {});
+  }, [markRead, requesterView, unreadIds]));
   const isRequestOwner = requesterView && request.requesterId === auth.currentUser?.uid;
   const [updatingRequestId, setUpdatingRequestId] = useState<string | null>(null);
   const [withdrawingPayout, setWithdrawingPayout] = useState(false);
@@ -1288,46 +1295,35 @@ export default function FuneralServiceRequestDetailsScreen({ navigation, route }
     [showConfirmation, completionProofUrl]
   );
 
+  const openProductReview = useCallback(async (requestItem: Parameters<typeof getServiceProductForReview>[0]) => {
+    const product = await getServiceProductForReview(requestItem);
+    if (!product || !navigation.isFocused()) return false;
+    navigation.navigate("ProductView", { product, reviewOnly: true });
+    return true;
+  }, [navigation]);
+
   const confirmRequestDone = useCallback(
     async (requestItem: FuneralServiceRequest) => {
       const user = auth.currentUser;
       if (!user || updatingRequestId) return;
 
-      showConfirmation("Mark as Done", "Confirm this request has been fully delivered and completed?", [
+      showConfirmation("Complete service", "Confirm this request has been fully delivered and completed?", [
         { text: "Not Yet", style: "cancel" },
         {
-          text: "Mark as Done",
+          text: "Complete service",
           onPress: async () => {
             hapticMedium();
             setUpdatingRequestId(requestItem.id);
             try {
-              const { error: confirmError } = await supabase.from("funeral_service_requests").update({
-                status: "completed",
-                completedAt: new Date().toISOString(),
-                updatedAt: new Date().toISOString(),
-              }).eq("id", requestItem.id)
-                .eq("requesterId", user.uid)
-                .eq("status", "awaiting_customer_confirmation");
-              if (confirmError) throw confirmError;
+              const completed = await completeFuneralServiceRequest(requestItem.id, user.uid);
 
               setRequest((current) =>
                 current?.id === requestItem.id
-                  ? { ...current, status: "completed", completedAt: new Date().toISOString() }
+                  ? { ...current, status: "completed", completedAt: completed.completedAt }
                   : current
               );
-              Alert.alert("Completed", "Thank you! This request is now marked as done.");
-
-              try {
-                await supabase.from("notifications").insert({
-                  userId: requestItem.shopId,
-                  type: "funeral_request_completed",
-                  title: "Request Confirmed Done",
-                  body: `The family confirmed the request for "${requestItem.productName || "a service request"}" as done.`,
-                  data: { requestId: requestItem.id, requesterId: user.uid },
-                  read: false,
-                });
-              } catch (notificationError) {
-                console.warn("Failed to create notification:", notificationError);
+              if (!await openProductReview(completed)) {
+                scrollViewRef.current?.scrollTo({ y: 0, animated: true });
               }
             } catch (error: any) {
               Alert.alert("Error", error?.message || "Failed to confirm this request as done.");
@@ -1338,7 +1334,7 @@ export default function FuneralServiceRequestDetailsScreen({ navigation, route }
         },
       ]);
     },
-    [showConfirmation, updatingRequestId]
+    [openProductReview, showConfirmation, updatingRequestId]
   );
 
   const statusMeta = getStatusMeta(request.status, request.paymentOption, requesterView);
@@ -1479,9 +1475,10 @@ export default function FuneralServiceRequestDetailsScreen({ navigation, route }
     } else if (normalizedRequestStatus === "awaiting_customer_confirmation") {
       stickyAction = {
         context: "Next action",
-        label: "Confirm service completion",
+        label: "Complete service",
         helper: "Review the delivery proof before confirming.",
         icon: "checkmark-done-outline",
+        disabled: updatingRequestId === request.id,
         onPress: () => void confirmRequestDone(request),
       };
     }
@@ -2109,9 +2106,23 @@ export default function FuneralServiceRequestDetailsScreen({ navigation, route }
                   onPress={() => void confirmRequestDone(request)}
                   disabled={updatingRequestId === request.id}
                 >
-                  <Text style={styles.acceptButtonText}>{updatingRequestId === request.id ? "Confirming..." : "Mark as Done"}</Text>
+                  <Text style={styles.acceptButtonText}>{updatingRequestId === request.id ? "Confirming..." : "Complete service"}</Text>
                 </TouchableOpacity>
               </View>
+            ) : null}
+
+            {isRequestOwner && normalizedRequestStatus === "completed" && hasCatalogReviewTarget(request) ? (
+              <TouchableOpacity
+                style={styles.acceptButton}
+                accessibilityRole="button"
+                onPress={async () => {
+                  if (!await openProductReview(request) && navigation.isFocused()) {
+                    Alert.alert("Review unavailable", "This product is currently unavailable for review.");
+                  }
+                }}
+              >
+                <Text style={styles.acceptButtonText}>Review product</Text>
+              </TouchableOpacity>
             ) : null}
 
             {isRequestOwner && isCancellable(request.status) ? (

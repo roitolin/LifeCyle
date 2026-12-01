@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase'
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh'
 import PageBackButton from '@/components/PageBackButton'
 import AccountTaskHeader from '@/components/AccountTaskHeader'
+import AttentionRecord from '@/components/AttentionRecord'
 import './PurchasePage.css'
 
 type ViewerProfile = {
@@ -194,7 +195,7 @@ export default function PurchasePage() {
                 <article key={payment.id} className="payment-history-card">
                   <div className="payment-history-head">
                     <div className="payment-history-title">
-                      <h3>{payment.productName || 'Funeral service'}</h3>
+                      <h3>{payment.productName || 'Funeral service'}<AttentionRecord pages={['/user/purchase']} target={payment.id} keys={['requestId', 'serviceRequestId']} /></h3>
                       <p>{payment.shopName || 'Funeral shop'}{payment.variationName ? ` · ${payment.variationName}` : ''}</p>
                     </div>
                     <span className="payment-history-status" style={{ color: status.color, backgroundColor: status.background }}>{status.label}</span>

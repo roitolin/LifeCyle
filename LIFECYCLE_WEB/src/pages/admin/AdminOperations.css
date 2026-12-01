@@ -89,7 +89,7 @@
 .operations-filter-tabs button.is-active {
   @apply shadow-[inset_0_0_0_1px_#cbd5e1];
 }
-.operations-filter-tabs button span {
+.operations-filter-tabs button span:not(.attention-badge) {
   @apply min-w-[20px] inline-flex justify-center [background:#e2e8f0] text-[11px] ml-[5px] px-[5px] py-[2px] rounded-[999px];
 }
 .operations-filter-tabs.compact button {

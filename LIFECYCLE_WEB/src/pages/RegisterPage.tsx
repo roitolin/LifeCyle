@@ -7,67 +7,11 @@ import { normalizeEmail } from '@/utils/inputSecurity'
 import { APP_ICON_TRANSPARENT_URL } from '@/assets/appIconAssets'
 import PageBackButton from '@/components/PageBackButton'
 import SocialAuthButtons from '@/components/SocialAuthButtons'
+import PasswordStrengthChecklist from '@/components/PasswordStrengthChecklist'
+import { isStrongPassword } from '@/utils/passwordStrength'
 
-const PASSWORD_SYMBOLS = "!@#$%^&*()_+-=[]{};'\\:\"|<>?,./`~"
-const PASSWORD_REQUIREMENTS = [
-  { id: 'length', label: 'At least 8 characters', test: (value: string) => value.length >= 8 },
-  { id: 'lowercase', label: 'One lowercase letter (a-z)', test: (value: string) => /[a-z]/.test(value) },
-  { id: 'uppercase', label: 'One uppercase letter (A-Z)', test: (value: string) => /[A-Z]/.test(value) },
-  { id: 'number', label: 'One number (0-9)', test: (value: string) => /[0-9]/.test(value) },
-  { id: 'symbol', label: 'One special character (!@#$...)', test: (value: string) => Array.from(value).some((character) => PASSWORD_SYMBOLS.includes(character)) },
-] as const
 const STRONG_PASSWORD_MESSAGE =
   'Use 8 or more characters with lowercase and uppercase letters, a number, and a special character.'
-
-function getPasswordChecks(value: string) {
-  return PASSWORD_REQUIREMENTS.map((requirement) => ({
-    id: requirement.id,
-    label: requirement.label,
-    met: requirement.test(value),
-  }))
-}
-
-function isStrongPassword(value: string): boolean {
-  return PASSWORD_REQUIREMENTS.every((requirement) => requirement.test(value))
-}
-
-function PasswordStrengthChecklist({ password }: { password: string }) {
-  const checks = getPasswordChecks(password)
-  const passedCount = checks.filter((check) => check.met).length
-  const level = password.length === 0 ? 0 : passedCount === checks.length ? 3 : passedCount >= 3 ? 2 : 1
-  const tone = level === 3 ? 'strong' : level === 2 ? 'medium' : level === 1 ? 'weak' : 'empty'
-  const label = level === 3 ? 'Strong' : level === 2 ? 'Medium' : level === 1 ? 'Weak' : 'Not started'
-
-  return (
-    <section className={`password-strength-card is-${tone}`} aria-live="polite">
-      <div className="password-strength-heading">
-        <strong>Password strength</strong>
-        <span>{label}</span>
-      </div>
-      <div
-        className="password-strength-track"
-        role="meter"
-        aria-label="Password strength"
-        aria-valuemin={0}
-        aria-valuemax={checks.length}
-        aria-valuenow={passedCount}
-        aria-valuetext={`${label}: ${passedCount} of ${checks.length} requirements met`}
-      >
-        {[1, 2, 3].map((segment) => (
-          <span key={segment} className={`password-strength-segment${segment <= level ? ' is-active' : ''}`} />
-        ))}
-      </div>
-      <ul className="password-requirements">
-        {checks.map((check) => (
-          <li key={check.id} className={check.met ? 'is-met' : ''}>
-            <span className="password-requirement-icon" aria-hidden="true">{check.met ? '\u2713' : '\u00d7'}</span>
-            <span>{check.label}</span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
-}
 
 function getRegisterErrorMessage(errorCode: string): string {
   if (errorCode === 'auth/email-already-in-use') return 'Email already in use.'

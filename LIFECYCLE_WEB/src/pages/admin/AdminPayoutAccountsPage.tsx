@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { PAYOUT_CHANNELS, getChannelInfo } from './adminPayoutChannels'
+import AttentionRecord from '@/components/AttentionRecord'
+import { SHOP_WITHDRAWAL_BANK_CODES, SHOP_WITHDRAWAL_BANKS, getChannelInfo } from './adminPayoutChannels'
 import { supabase } from '@/lib/supabase'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useConfirmDialog } from '@/hooks/useConfirmDialog'
@@ -91,7 +92,7 @@ export default function AdminPayoutAccountsPage() {
         body: { action: 'list-all' },
       })
       if (receiverError) throw receiverError
-      setReceivers((receiverData?.accounts || []) as PayoutReceiver[])
+      setReceivers(((receiverData?.accounts || []) as PayoutReceiver[]).filter(receiver => SHOP_WITHDRAWAL_BANK_CODES.has(receiver.channelCode)))
 
       const parsed: ShopPayoutRecord[] = (data || []).map((row: any) => ({
         id: row.id,
@@ -238,7 +239,7 @@ export default function AdminPayoutAccountsPage() {
 
       openAlert({
         title: 'Withdrawal Account Saved',
-        message: `${modalShop.shopName}'s ${channelObj?.shortName || selectedReceiver.channelCode} receiver is approved for checkout.`,
+        message: `${modalShop.shopName}'s ${channelObj?.shortName || selectedReceiver.channelCode} account is approved for withdrawals.`,
         tone: 'info',
       })
     } catch (err: any) {
@@ -322,7 +323,7 @@ export default function AdminPayoutAccountsPage() {
       <header className="payments-header">
         <div className="payments-header-text">
           <h2>Shop Withdrawal Accounts</h2>
-          <p className="panel-sub">Review each bank and wallet account submitted by partner shops.</p>
+          <p className="panel-sub">Review bank accounts submitted by partner shops.</p>
         </div>
         <div className="payout-header-actions">
           <button type="button" className="ghost-btn lc-refresh-button" onClick={loadShops} disabled={loading}>
@@ -350,7 +351,7 @@ export default function AdminPayoutAccountsPage() {
         </div>
         <div className="payout-filter-fields">
           <label><span className="sr-only">Filter by shop</span><select value={shopFilter} onChange={(event) => setShopFilter(event.target.value)}><option value="all">All shops</option>{shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.shopName}</option>)}</select></label>
-          <label><span className="sr-only">Filter by payout channel</span><select value={channelFilter} onChange={(event) => setChannelFilter(event.target.value)}><option value="all">All channels</option>{PAYOUT_CHANNELS.map((channel) => <option key={channel.code} value={channel.code}>{channel.shortName}</option>)}</select></label>
+          <label><span className="sr-only">Filter by bank</span><select value={channelFilter} onChange={(event) => setChannelFilter(event.target.value)}><option value="all">All banks</option>{SHOP_WITHDRAWAL_BANKS.map((channel) => <option key={channel.code} value={channel.code}>{channel.shortName}</option>)}</select></label>
           <label className="operations-search"><span className="sr-only">Search withdrawal accounts</span><input type="search" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search shop or account" /></label>
         </div>
       </div>
@@ -371,7 +372,7 @@ export default function AdminPayoutAccountsPage() {
                     <td data-label="Funeral Shop"><div className="payout-shop-cell"><div className="payout-shop-avatar">{shop.shopImageUrl ? <img src={shop.shopImageUrl} alt="" /> : <span>{shop.shopName.slice(0, 2).toUpperCase()}</span>}</div><div><span className="payout-primary">{shop.shopName}</span><span className="payout-secondary">{shop.ownerEmail || shop.ownerFullName || 'Owner details unavailable'}</span></div></div></td>
                     <td data-label="Withdrawal Account">{receiver ? <div className="payout-account-cell">{channel ? <span className={`payout-channel-mark ${channel.type}`}><img className={channel.code === 'PH_MAYA' ? 'is-maya' : undefined} src={channel.logoUrl} alt="" /></span> : null}<div><span className="payout-primary">{channel?.shortName || receiver.channelCode}</span><span className="payout-secondary">{receiver.accountName}</span></div></div> : <span className="row-muted">Not submitted</span>}</td>
                     <td data-label="Account Number"><span className="payout-account-number">{receiver?.accountNumber || 'Not provided'}</span></td>
-                    <td data-label="Status"><span className={`payout-status ${status === 'ready' ? 'verified' : status === 'attention' ? 'pending' : ''}`}>{status === 'attention' ? 'Needs review' : status === 'ready' ? 'Ready' : status === 'disabled' ? 'Disabled' : 'Not submitted'}</span>{receiver?.verifiedAt ? <div className="payout-verified-date">Approved {new Date(receiver.verifiedAt).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}</div> : null}</td>
+                    <td data-label="Status"><span className={`payout-status ${status === 'ready' ? 'verified' : status === 'attention' ? 'pending' : ''}`}>{status === 'attention' ? 'Needs review' : status === 'ready' ? 'Ready' : status === 'disabled' ? 'Disabled' : 'Not submitted'}</span>{receiver && <AttentionRecord admin markWhenVisible={false} pages={['/admin/payout-accounts']} target={receiver.id} keys={['payoutAccountId']} />}{receiver?.verifiedAt ? <div className="payout-verified-date">Approved {new Date(receiver.verifiedAt).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}</div> : null}</td>
                     <td data-label="Actions"><div className="payout-row-actions"><button type="button" className="ghost-btn table-action" onClick={() => handleOpenManage(shop, receiver)} disabled={savingId === receiver?.id}>{status === 'attention' ? 'Review' : 'View'}</button>{receiver && status === 'ready' ? <button type="button" className="ghost-btn table-action payout-danger-action" onClick={() => handleDisable(shop, receiver)} disabled={savingId === receiver.id}>Disable</button> : null}</div></td>
                   </tr>
                 )
@@ -402,12 +403,12 @@ export default function AdminPayoutAccountsPage() {
                   {selectedReceiverStatus === 'attention' ? 'Needs review' : selectedReceiverStatus === 'ready' ? 'Ready' : selectedReceiverStatus === 'disabled' ? 'Disabled' : 'Not submitted'}
                 </span>
               </div>
-              {!selectedReceiver ? <div className="payout-review-empty"><strong>No withdrawal account submitted</strong><p>The shop owner needs to add a bank or wallet account before it can be reviewed.</p></div> : (
+              {!selectedReceiver ? <div className="payout-review-empty"><strong>No bank account submitted</strong><p>The shop owner needs to add a bank account for review.</p></div> : (
                 <>
-                  <div className="payout-review-section-heading"><h4>Submitted account</h4><span>Read only</span></div>
+                  <div className="payout-review-section-heading"><h4>Submitted account<AttentionRecord admin pages={['/admin/payout-accounts']} target={selectedReceiver.id} keys={['payoutAccountId']} /></h4><span>Read only</span></div>
                   <dl className="payout-review-details">
                     <div className="payout-review-number-card">
-                      <div><dt>Account or mobile number</dt><dd className="payout-review-number">{formNumber || 'Not provided'}</dd></div>
+                      <div><dt>Bank account number</dt><dd className="payout-review-number">{formNumber || 'Not provided'}</dd></div>
                       {formNumber ? <button type="button" className="payout-review-copy" onClick={() => void handleCopyAccountNumber()} aria-label={copiedAccountNumber ? 'Account number copied' : 'Copy account number'}>{copiedAccountNumber ? 'Copied' : 'Copy number'}</button> : null}
                     </div>
                     <div className="payout-review-channel">
@@ -420,7 +421,7 @@ export default function AdminPayoutAccountsPage() {
                     <div><dt>Account holder name</dt><dd>{formName || 'Not provided'}</dd></div>
                   </dl>
                   <div className="payout-review-metadata" aria-label="Additional account details">
-                    <div><span>Account type</span><strong>{selectedChannel?.type === 'bank' ? 'Bank account' : selectedChannel?.type === 'wallet' ? 'Mobile wallet' : 'Not specified'}</strong></div>
+                    <div><span>Account type</span><strong>Bank account</strong></div>
                     <div><span>Shop owner</span><strong>{modalShop.ownerFullName || 'Not provided'}</strong></div>
                     <div><span>Owner email</span><strong>{modalShop.ownerEmail || 'Not provided'}</strong></div>
                     <div><span>Approved on</span><strong>{selectedReceiver.verifiedAt ? new Date(selectedReceiver.verifiedAt).toLocaleDateString('en-PH', { month: 'long', day: 'numeric', year: 'numeric' }) : 'Not yet approved'}</strong></div>
@@ -429,7 +430,7 @@ export default function AdminPayoutAccountsPage() {
                     <span className="payout-review-note-icon" aria-hidden="true">{selectedReceiverStatus === 'attention' ? '!' : 'i'}</span>
                     <div>
                       <strong>{selectedReceiverStatus === 'attention' ? 'Check before approving' : selectedReceiverStatus === 'ready' ? 'Account is ready' : 'Account is disabled'}</strong>
-                      <p>{selectedReceiverStatus === 'attention' ? 'Compare these details with the owner’s registered account. Ask the owner to correct any mismatch.' : selectedReceiverStatus === 'ready' ? 'This account is approved and available for checkout.' : 'This account was approved but is currently unavailable for checkout.'}</p>
+                      <p>{selectedReceiverStatus === 'attention' ? 'Compare these details with the owner’s registered account. Ask the owner to correct any mismatch.' : selectedReceiverStatus === 'ready' ? 'This account is approved for withdrawals.' : 'Enable this account to use it for withdrawals.'}</p>
                     </div>
                   </div>
                 </>

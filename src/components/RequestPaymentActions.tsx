@@ -196,7 +196,7 @@ export default function RequestPaymentActions({
         <SafeAreaView edges={['bottom']} style={styles.footer}>
           <Pressable accessibilityRole="button" accessibilityState={{ disabled, busy }}
             style={[styles.button, disabled && styles.disabled]} disabled={disabled} onPress={() => void confirmPayment()}>
-            <Text style={styles.primaryText}>{busy ? 'Please wait…' : method === 'cash' ? 'Confirm booking' : method === 'online' ? 'Continue to Xendit' : 'Continue'}</Text>
+            <Text style={styles.primaryText}>{busy ? 'Please wait…' : method === 'cash' ? 'Confirm booking' : method === 'online' ? 'Pay' : 'Continue'}</Text>
           </Pressable>
         </SafeAreaView>
       )}

@@ -94,6 +94,8 @@
 }
 .payout-modal-form {
   display: grid;
+  grid-auto-rows: max-content;
+  align-content: start;
   gap: 22px;
 }
 .payout-review-modal {
@@ -104,11 +106,13 @@
   box-shadow: 0 30px 80px rgba(19, 39, 48, 0.22);
 }
 .payout-review-modal .payments-modal-body {
+  min-height: 0;
   overflow-y: auto;
   max-height: none;
   padding: 24px;
 }
 .payout-review-header {
+  flex-shrink: 0;
   padding: 24px 24px 20px;
   border-bottom: 1px solid #e8edf0;
 }
@@ -243,6 +247,9 @@
   gap: 16px;
   padding: 18px 16px;
   background: #eef7f2;
+}
+.payout-review-number-card > div {
+  min-width: 0;
 }
 .payout-review-details dt {
   margin-bottom: 6px;
@@ -385,6 +392,7 @@
   font-size: 12px;
  }
 .payout-review-footer {
+  flex-shrink: 0;
   padding: 16px 24px;
   border-top: 1px solid #e8edf0;
   background: #fbfcfc;

@@ -137,7 +137,7 @@ export default function RequestPaymentActions({
         <button type="button" className="request-payment-submit"
           disabled={busy || !method || !paymentOption || (method === 'cash' && !canPayCash)}
           onClick={() => void confirmPayment()}>
-          {busy ? 'Please wait…' : method === 'cash' ? 'Confirm booking' : method === 'online' ? 'Continue to Xendit' : 'Continue'}
+          {busy ? 'Please wait…' : method === 'cash' ? 'Confirm booking' : method === 'online' ? 'Pay' : 'Continue'}
         </button>
       )}
     >

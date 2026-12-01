@@ -108,7 +108,6 @@ export default function ReportCenterScreen({ route, navigation }: any) {
     <KeyboardAwareScrollView style={styles.screen} contentContainerStyle={[styles.container, isDesktop && styles.containerDesktop]}>
       <Card style={styles.card} mode="outlined">
         <Card.Content>
-          <Text style={styles.title}>Report Center</Text>
           <Text style={styles.subtitle}>
             Report suspicious behavior, abuse, scams, or fake information. Admin reviews all reports in Moderation Queue.
           </Text>
@@ -205,14 +204,8 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: 12,
   },
-  title: {
-    fontSize: 24,
-    fontWeight: "800",
-    color: "#b91c1c",
-  },
   subtitle: {
     color: "#4b5563",
-    marginTop: 4,
     marginBottom: 8,
   },
   uidBanner: {

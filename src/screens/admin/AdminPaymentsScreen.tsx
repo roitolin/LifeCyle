@@ -12,13 +12,17 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { Button, Card, SegmentedButtons, Text } from "react-native-paper";
+import { Button, Card, Text } from "react-native-paper";
 import { supabase } from "@/services/supabaseClient";
 import { createNotification } from "@/utils/supabaseNotifications";
 import { formatPhilippinePeso } from "@/utils/funeralCatalog";
 import { useResponsive } from "@/utils/responsive";
 import AdminSettlementCard from "./AdminSettlementCard";
 import { useConfirmation } from '@/providers/ConfirmationProvider';
+import { AttentionCount, AttentionReason, AttentionUpdates, attentionHighlight } from "@/components/NotificationAttention";
+import { useAttentionArea } from "@/providers/NotificationAttentionProvider";
+import { attentionTarget, paymentSection, unreadLabel } from "@/utils/notificationAttention";
+import { colors } from "@/theme";
 
 type PaymentStatus = "pending" | "verified" | "rejected";
 
@@ -97,10 +101,17 @@ function getPaymentMethodInfo(payment: PaymentSubmission) {
   return { label, logo };
 }
 
-export default function AdminPaymentsScreen() {
+const paymentTabs = [
+  { id: "submissions", label: "Submissions" },
+  { id: "commissions", label: "Commissions" },
+  { id: "setup", label: "Payment Setup" },
+] as const;
+
+export default function AdminPaymentsScreen({ navigation, route }: any) {
   const showConfirmation = useConfirmation();
   const { isDesktop } = useResponsive();
-  const [tab, setTab] = useState<"submissions" | "setup">("submissions");
+  const [tab, setTab] = useState<(typeof paymentTabs)[number]["id"]>("submissions");
+  const { updates, forRecord, markRead } = useAttentionArea("Payments");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -112,6 +123,23 @@ export default function AdminPaymentsScreen() {
   const [feeAmount, setFeeAmount] = useState("");
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [proofZoom, setProofZoom] = useState(false);
+  const paymentIds = new Set(payments.map(payment => payment.id));
+  const tabUpdates = updates.filter(item => paymentSection(item) === tab && !paymentIds.has(attentionTarget(item, "Payments") ?? ""));
+
+  useEffect(() => {
+    const nextTab = route.params?.tab;
+    if (!paymentTabs.some(item => item.id === nextTab)) return;
+    setTab(nextTab);
+    navigation.setParams({ tab: undefined });
+  }, [navigation, route.params?.tab]);
+
+  useEffect(() => {
+    const paymentId = route.params?.paymentId;
+    if (!paymentId || loading) return;
+    const payment = payments.find(item => item.id === paymentId);
+    if (payment) setSelected(payment);
+    navigation.setParams({ paymentId: undefined });
+  }, [loading, navigation, payments, route.params?.paymentId]);
 
   const loadData = useCallback(async () => {
     try {
@@ -356,17 +384,37 @@ export default function AdminPaymentsScreen() {
           </View>
         </View>
 
-        <SegmentedButtons
-          value={tab}
-          onValueChange={(value) => setTab(value as "submissions" | "setup")}
-          buttons={[
-            { value: "submissions", label: `Submissions (${pendingCount})`, icon: "receipt" },
-            { value: "setup", label: "Payment Setup", icon: "shield-checkmark" },
-          ]}
-          style={styles.segmentedButtons}
+        <View style={styles.paymentTabs}>
+          {paymentTabs.map(item => {
+            const count = updates.filter(update => paymentSection(update) === item.id).length;
+            return (
+              <TouchableOpacity
+                key={item.id}
+                accessibilityRole="tab"
+                accessibilityLabel={unreadLabel(item.label, count)}
+                accessibilityState={{ selected: tab === item.id }}
+                onPress={() => setTab(item.id)}
+                style={[styles.paymentTab, tab === item.id && styles.paymentTabSelected]}
+              >
+                <Text style={styles.paymentTabLabel}>{item.label}</Text>
+                <AttentionCount count={count} />
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <AttentionUpdates
+          items={tabUpdates}
+          onOpenOrder={tab === "commissions" ? requestId => navigation.navigate("Orders", { requestId }) : undefined}
         />
 
-        {tab === "setup" ? (
+        {tab === "commissions" ? (
+          tabUpdates.length ? null : (
+            <View style={[styles.card, styles.emptyCard]}>
+              <Text style={styles.emptyTitle}>No unread commission updates</Text>
+            </View>
+          )
+        ) : tab === "setup" ? (
           <>
           <View style={styles.card}>
             <View style={styles.cardHeader}>
@@ -418,12 +466,14 @@ export default function AdminPaymentsScreen() {
           shownPayments.map((payment) => {
             const meta = statusMeta(payment.status);
             const method = getPaymentMethodInfo(payment);
+            const unread = forRecord(payment.id);
             return (
-              <TouchableOpacity key={payment.id} activeOpacity={0.88} onPress={() => setSelected(payment)} style={styles.submissionCard}>
+              <TouchableOpacity key={payment.id} activeOpacity={0.88} onPress={() => setSelected(payment)} style={[styles.submissionCard, unread.length > 0 && attentionHighlight]}>
                 <View style={styles.submissionTop}>
                   <View style={styles.flex}>
                     <Text style={styles.submissionShop}>{payment.shopName}</Text>
                     <Text style={styles.submissionOwner}>{payment.ownerName || payment.ownerEmail || payment.payerName}</Text>
+                    <AttentionReason items={unread} />
                   </View>
                   <View style={[styles.badgePill, { backgroundColor: meta.background, borderColor: meta.border }]}>
                     <Text style={[styles.badgeText, { color: meta.color }]}>{meta.label}</Text>
@@ -464,7 +514,8 @@ export default function AdminPaymentsScreen() {
       </ScrollView>
 
       {/* Payment Receipt Modal */}
-      <Modal visible={Boolean(selected)} transparent animationType="fade" onRequestClose={() => setSelected(null)}>
+      <Modal visible={Boolean(selected)} transparent animationType="fade" onRequestClose={() => setSelected(null)}
+        onShow={() => { void markRead(forRecord(selected?.id).map(item => item.id)).catch(() => {}); }}>
         <View style={styles.modalOverlay}>
           <View style={styles.receiptModal}>
             <ScrollView contentContainerStyle={styles.receiptContent} showsVerticalScrollIndicator={false}>
@@ -641,6 +692,10 @@ export default function AdminPaymentsScreen() {
 }
 
 const styles = StyleSheet.create({
+  paymentTabs: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  paymentTab: { flexGrow: 1, minHeight: 44, flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: 5, paddingHorizontal: 8, borderRadius: 6, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  paymentTabSelected: { backgroundColor: colors.surfaceMuted, borderColor: colors.primary },
+  paymentTabLabel: { color: colors.text, fontSize: 12, fontWeight: "700" },
   page: { flex: 1, backgroundColor: "#fcfbf9" },
   content: { padding: 16, gap: 12, paddingBottom: 36 },
   contentDesktop: { width: "100%", maxWidth: 900, alignSelf: "center" },
@@ -695,10 +750,6 @@ const styles = StyleSheet.create({
   },
   summaryLabel: { fontSize: 10, fontWeight: "700", color: "#64748b", textTransform: "uppercase" },
   summaryValue: { fontSize: 16, fontWeight: "800", color: "#1f2937", marginTop: 2 },
-  segmentedButtons: {
-    backgroundColor: "#ffffff",
-    borderRadius: 12,
-  },
   card: {
     backgroundColor: "#ffffff",
     borderRadius: 14,

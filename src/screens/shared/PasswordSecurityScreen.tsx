@@ -55,7 +55,7 @@ export default function PasswordSecurityScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['left', 'right', 'bottom']}>
       <KeyboardAwareScrollView
         style={styles.screen}
         contentContainerStyle={styles.content}

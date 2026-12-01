@@ -172,7 +172,7 @@ export default function FuneralBusinessInformationScreen({ navigation, route }: 
   };
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['left', 'right', 'bottom']}>
       <KeyboardAwareScrollView style={styles.screen} contentContainerStyle={styles.content}>
         <View style={styles.pageContent}>
           <View style={styles.stepRow}>
@@ -184,7 +184,6 @@ export default function FuneralBusinessInformationScreen({ navigation, route }: 
           </View>
 
           <View style={styles.heading}>
-            <Text style={styles.title}>Business information</Text>
             <Text style={styles.subtitle}>Provide the registered business and tax details used for verification.</Text>
           </View>
 
@@ -395,15 +394,8 @@ const styles = StyleSheet.create({
     marginTop: 34,
     marginBottom: 30,
   },
-  title: {
-    color: "#1f2d29",
-    fontSize: 30,
-    fontWeight: "800",
-    letterSpacing: -0.6,
-  },
   subtitle: {
     maxWidth: 520,
-    marginTop: 9,
     color: "#66736e",
     fontSize: 15,
     lineHeight: 22,

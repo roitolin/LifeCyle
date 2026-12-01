@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import AttentionRecord from '@/components/AttentionRecord'
 import { supabase } from '@/lib/supabase'
 import { useConfirmDialog } from '@/hooks/useConfirmDialog'
 import { buildCsv, csvTimestamp, dateStamp, downloadCsv } from '@/utils/exportCsv'
@@ -246,7 +247,7 @@ function AdminFuneralShopsPage() {
                 const busy = savingId === item.id
                 return (
                   <tr key={item.id}>
-                    <td data-label="Shop">{item.shopName || '-'}</td>
+                    <td data-label="Shop">{item.shopName || '-'}<AttentionRecord admin markWhenVisible={false} pages={['/admin/funeral-shops']} target={item.id} keys={['shopId']} /></td>
                     <td data-label="Owner">{item.ownerFullName || '-'}</td>
                     <td data-label="Email">{item.ownerEmail || '-'}</td>
                     <td data-label="Business">{item.businessName || '-'}</td>

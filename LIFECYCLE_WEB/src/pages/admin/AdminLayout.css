@@ -1801,6 +1801,9 @@
   .admin-console-shell .admin-responsive-table tbody td:first-child {
     grid-template-columns: minmax(0, 1fr);
     padding-top: 13px;
+  }
+
+  .admin-console-shell .admin-responsive-table tbody tr:not(:has(.attention-record)) td:first-child {
     background: #fbfcfb;
   }
 

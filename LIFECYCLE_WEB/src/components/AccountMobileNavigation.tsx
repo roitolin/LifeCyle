@@ -4,6 +4,9 @@ import { NavLink } from 'react-router-dom'
 import type { HeaderAccountProfile } from '@/components/HeaderAccountMenu'
 import { accountLinks, accountPolicyLinks, accountSupportLinks } from '@/utils/accountNavigation'
 import { getProfileAvatar } from '@/utils/profileAvatar'
+import AttentionBadge from '@/components/AttentionBadge'
+import { useNotificationAttention } from '@/hooks/useNotificationAttention'
+import { attentionLabel, countAttentionByPage } from '@/utils/notificationAttention'
 import '@/pages/UserProfilePage.css'
 
 const navigationGroups = [accountLinks, accountSupportLinks, accountPolicyLinks]
@@ -13,6 +16,8 @@ export default function AccountMobileNavigation({ profile, email }: {
   email?: string | null
 }) {
   const [open, setOpen] = useState(false)
+  const { items } = useNotificationAttention()
+  const attentionCounts = countAttentionByPage(items, false)
   const drawerId = useId()
   const triggerRef = useRef<HTMLButtonElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
@@ -66,12 +71,13 @@ export default function AccountMobileNavigation({ profile, email }: {
         type="button"
         className="profile-mobile-menu-trigger"
         onClick={() => setOpen(true)}
-        aria-label="Open account navigation"
+        aria-label={attentionLabel('Open account navigation', items.length)}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={drawerId}
       >
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+        <AttentionBadge count={items.length} />
       </button>
       {createPortal(
         <div className="profile-mobile-menu-layer" data-open={open} inert={!open}>
@@ -93,7 +99,10 @@ export default function AccountMobileNavigation({ profile, email }: {
             <nav className="profile-mobile-nav" aria-label="Mobile account navigation">
               {navigationGroups.map(links => (
                 <div key={links[0].to} className="profile-mobile-nav-group">
-                  {links.map(link => <NavLink key={link.to} to={link.to} onClick={close}>{link.label}</NavLink>)}
+                  {links.map(link => {
+                    const count = attentionCounts.get(link.to) ?? 0
+                    return <NavLink key={link.to} to={link.to} onClick={close} aria-label={attentionLabel(link.label, count)}>{link.label}<AttentionBadge count={count} /></NavLink>
+                  })}
                 </div>
               ))}
             </nav>

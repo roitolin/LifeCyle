@@ -4,6 +4,7 @@ import { Image, Pressable, StyleSheet, TextInput, View, type AccessibilityState 
 import { Button, Text } from "react-native-paper";
 import { getProfileImageSource } from "@/utils/defaultProfileImage";
 import { MAX_FEEDBACK_LENGTH, type FeedbackReply } from "@/services/feedbackBoard";
+import { radii } from "@/theme/spacing";
 
 const AVATAR_SIZE = 32;
 const ROW_PADDING = 8;
@@ -171,6 +172,7 @@ export default function FeedbackThread({
           <Button
             mode="contained"
             compact
+            style={styles.submitButton}
             buttonColor={ACCENT}
             loading={posting}
             disabled={busy || missingTarget || !draft.trim()}
@@ -255,13 +257,14 @@ const styles = StyleSheet.create({
   checkbox: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: ACTION_HEIGHT },
   checkboxLabel: { color: INK, fontSize: 13 },
   disabled: { opacity: 0.55 },
-  action: { minHeight: ACTION_HEIGHT, paddingHorizontal: 6, justifyContent: "center", borderRadius: 4 },
+  action: { minHeight: ACTION_HEIGHT, paddingHorizontal: 6, justifyContent: "center", borderRadius: radii.sm },
+  submitButton: { borderRadius: radii.md },
   actionPressed: { backgroundColor: "#eef4f1" },
   actionText: { color: ACCENT, fontSize: 13, fontWeight: "600" },
   dangerText: { color: "#9f2d2d" },
-  composer: { marginTop: 8, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: "transparent", backgroundColor: "#f4f6f5" },
+  composer: { marginTop: 8, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radii.md, borderWidth: 1, borderColor: "transparent", backgroundColor: "#f4f6f5" },
   composerFocused: { borderColor: ACCENT },
-  input: { minHeight: 44, padding: 0, color: INK, fontSize: 14, textAlignVertical: "top" },
+  input: { minHeight: 44, maxHeight: 144, padding: 0, color: INK, fontSize: 14, textAlignVertical: "top" },
   composerActions: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 4 },
   actions: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 2 },
   thread: { marginTop: 6 },

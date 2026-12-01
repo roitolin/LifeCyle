@@ -181,9 +181,6 @@ export default function ActiveSessionsScreen() {
             <Ionicons name='phone-portrait-outline' size={27} color='#ffffff' />
           </View>
           <View style={styles.heroCopy}>
-            <Text accessibilityRole='header' style={styles.heroTitle}>
-              Active sessions
-            </Text>
             <Text style={styles.heroText}>
               Review devices currently signed in to your LifeCycle account.
             </Text>
@@ -396,16 +393,10 @@ const styles = StyleSheet.create({
   heroCopy: {
     flex: 1,
   },
-  heroTitle: {
-    color: '#ffffff',
-    fontSize: 21,
-    fontWeight: '900',
-  },
   heroText: {
     color: '#d6dfda',
     fontSize: 12,
     lineHeight: 18,
-    marginTop: 3,
   },
   refreshButton: {
     width: 38,

@@ -6,7 +6,10 @@ import { APP_ICON_TRANSPARENT_URL } from '@/assets/appIconAssets'
 import { getDefaultProfileAvatar } from '@/utils/profileAvatar'
 import { logWebAdminActivity, recordWebAdminLoginActivity } from '@/utils/adminActivity'
 import { useConfirmDialog } from '@/hooks/useConfirmDialog'
-import NotificationDropdown, { type WebNotification } from '@/components/NotificationDropdown'
+import NotificationDropdown from '@/components/NotificationDropdown'
+import AttentionBadge from '@/components/AttentionBadge'
+import { useNotificationAttention } from '@/hooks/useNotificationAttention'
+import { adminAttentionDestination, attentionLabel, countAttentionByPage } from '@/utils/notificationAttention'
 import RouteLoading from '@/components/RouteLoading'
 import WorkspacePageSearch from '@/components/WorkspacePageSearch'
 import '@/components/ContentSkeleton.css'
@@ -26,27 +29,6 @@ const MOBILE_NAVIGATION = '(max-width: 700px)'
 function getDefaultAvatar(gender: string) {
   return getDefaultProfileAvatar(gender)
 }
-
-function resolveAdminNotificationRoute(item: WebNotification) {
-  const type = String(item.type || '').toLowerCase()
-  const data = item.data || {}
-  const requestId = data.requestId || data.serviceRequestId
-  const shopId = data.shopId
-  const userId = data.userId
-
-  if (requestId) return '/admin/orders/' + encodeURIComponent(String(requestId))
-  if (type.includes('order') || type.includes('request') || type.includes('booking') || type.includes('casket')) return '/admin/orders'
-  if (type.includes('payout')) return '/admin/payout-accounts'
-  if (type.includes('payment')) return '/admin/payments'
-  if (shopId) return '/admin/funeral-shops/' + encodeURIComponent(String(shopId)) + '/details'
-  if (type.includes('shop')) return '/admin/funeral-shops'
-  if (type.includes('feedback') || type.includes('review')) return '/admin/feedback'
-  if (type.includes('support') || type.includes('message') || type.includes('chat')) return '/admin/support'
-  if (userId) return '/admin/users/' + encodeURIComponent(String(userId))
-  if (type.includes('user') || type.includes('account')) return '/admin/users'
-  return adminHomePath
-}
-
 
 function AdminLayout() {
   const navigate = useNavigate()
@@ -68,6 +50,8 @@ function AdminLayout() {
   const lastWorkspaceScrollTop = useRef(0)
   const lastTrackedClickRef = useRef({ signature: '', time: 0 })
   const { openConfirm, confirmDialog } = useConfirmDialog()
+  const { items: unseenItems } = useNotificationAttention()
+  const attentionCounts = countAttentionByPage(unseenItems, true)
 
   useEffect(() => {
     if (!menuOpen) return undefined
@@ -285,7 +269,7 @@ function AdminLayout() {
             ref={sidebarToggleRef}
             className="admin-sidebar-toggle"
             onClick={handleSidebarToggle}
-            aria-label="Toggle admin navigation"
+            aria-label={attentionLabel('Toggle admin navigation', unseenItems.length)}
             aria-controls="admin-sidebar"
             aria-expanded={isMobile ? mobileSidebarOpen : sidebarOpen}
             title="Toggle admin navigation"
@@ -294,6 +278,7 @@ function AdminLayout() {
               <rect x="3" y="5" width="18" height="14" rx="2.5" />
               <path d="M9 5v14" />
             </svg>
+            <AttentionBadge count={unseenItems.length} />
           </button>
         </div>
 
@@ -305,7 +290,7 @@ function AdminLayout() {
             <NotificationDropdown
               variant="seller-centre"
               className="admin-home-notifications"
-              routeResolver={resolveAdminNotificationRoute}
+              routeResolver={adminAttentionDestination}
               viewAllPath="/user/notifications"
             />
           )}
@@ -384,13 +369,16 @@ function AdminLayout() {
           {navigationGroups.map(group => (
             <div className="admin-sidebar-group" key={group.label}>
               <h2>{group.label}</h2>
-              {group.items.map(item => (
+              {group.items.map(item => {
+                const count = attentionCounts.get(item.to) ?? 0
+                const label = attentionLabel(item.label, count)
+                return (
                 <NavLink
                   key={item.to}
                   to={item.to}
                   end={item.to === adminHomePath}
-                  aria-label={item.label}
-                  title={item.label}
+                  aria-label={label}
+                  title={label}
                   onClick={isMobile ? closeMobileSidebar : undefined}
                   className={({ isActive }) => [
                     'admin-sidebar-link',
@@ -401,9 +389,11 @@ function AdminLayout() {
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     {item.icon}
                   </svg>
-                  <span>{item.label}</span>
+                  <span className="admin-sidebar-label">{item.label}</span>
+                  <AttentionBadge count={count} />
                 </NavLink>
-              ))}
+                )
+              })}
             </div>
           ))}
         </nav>

@@ -22,6 +22,9 @@ export const PAYOUT_CHANNELS: PayoutChannel[] = [
   { code: 'PH_SECURITYBANK', label: 'Security Bank', type: 'bank', shortName: 'Security Bank', logoUrl: PAYOUT_CHANNEL_LOGOS.PH_SECURITYBANK },
 ]
 
+export const SHOP_WITHDRAWAL_BANKS = PAYOUT_CHANNELS.filter(channel => channel.type === 'bank')
+export const SHOP_WITHDRAWAL_BANK_CODES = new Set(SHOP_WITHDRAWAL_BANKS.map(channel => channel.code))
+
 export function getChannelInfo(code?: string | null): PayoutChannel | null {
   if (!code) return null
   return PAYOUT_CHANNELS.find((channel) => channel.code === code) || null

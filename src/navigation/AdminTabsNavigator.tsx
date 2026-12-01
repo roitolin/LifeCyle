@@ -1,6 +1,6 @@
 import { createDrawerNavigator } from '@react-navigation/drawer';
 import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useAuth } from '@/context/AuthContext';
 import { AdminSidebarContent } from '@/components';
@@ -23,6 +23,9 @@ import { AppFeedbackScreen } from '@/pages/shared';
 import { useAdminNotificationCount } from '@/hooks';
 import { logAdminAction } from '@/utils/adminAuditLog';
 import { colors } from '@/theme';
+import { AttentionCount } from '@/components/NotificationAttention';
+import { useNotificationAttention } from '@/providers/NotificationAttentionProvider';
+import { attentionArea, unreadLabel } from '@/utils/notificationAttention';
 
 const Drawer = createDrawerNavigator();
 
@@ -45,14 +48,17 @@ const routeLabels: Record<string, string> = {
 };
 
 function HeaderMenuButton({ navigation }: { navigation: any }) {
+  const { items } = useNotificationAttention();
+  const count = items.filter(item => attentionArea(item, true)).length;
   return (
     <TouchableOpacity
-      accessibilityLabel="Open admin navigation"
+      accessibilityLabel={unreadLabel("Open admin navigation", count)}
       accessibilityRole="button"
       onPress={() => navigation.openDrawer()}
       style={styles.menuButton}
     >
       <Ionicons name="menu-outline" size={27} color={colors.surface} />
+      <AttentionCount count={count} style={styles.badge} />
     </TouchableOpacity>
   );
 }
@@ -67,23 +73,15 @@ function NotificationBell() {
 
   return (
     <TouchableOpacity
-      accessibilityLabel="Open notifications"
+      accessibilityLabel={unreadLabel("Open notifications", unreadCount)}
       onPress={openNotifications}
       style={styles.notificationButton}
     >
       <View>
         <Ionicons name="notifications-outline" size={24} color={colors.surface} />
-        {unreadCount > 0 ? <CountBadge count={unreadCount} /> : null}
+        <AttentionCount count={unreadCount} style={styles.badge} />
       </View>
     </TouchableOpacity>
-  );
-}
-
-function CountBadge({ count }: { count: number }) {
-  return (
-    <View style={styles.badgeWrap}>
-      <Text style={styles.badgeText}>{count > 9 ? '9+' : count}</Text>
-    </View>
   );
 }
 
@@ -162,22 +160,10 @@ const styles = StyleSheet.create({
     marginRight: 15,
     padding: 5,
   },
-  badgeWrap: {
+  badge: {
     position: 'absolute',
     right: -6,
     top: -3,
-    minWidth: 16,
-    height: 16,
-    paddingHorizontal: 3,
-    backgroundColor: colors.accent,
-    borderRadius: 10,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  badgeText: {
-    color: colors.surface,
-    fontSize: 10,
-    fontWeight: '800',
   },
   drawerLabel: {
     fontSize: 14,

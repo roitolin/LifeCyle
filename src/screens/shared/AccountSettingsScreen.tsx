@@ -158,7 +158,7 @@ export default function AccountSettingsScreen({ navigation }: any) {
   })() : null;
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['left', 'right', 'bottom']}>
       <KeyboardAwareScrollView style={styles.screen} contentContainerStyle={styles.content}>
         <Card style={styles.headerCard}>
           <Card.Content>

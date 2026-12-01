@@ -102,14 +102,13 @@ export default function BlockedAccountsScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['left', 'right', 'bottom']}>
       <KeyboardAwareScrollView style={styles.screen} contentContainerStyle={styles.content}>
         <View style={styles.hero}>
           <View style={styles.heroIcon}>
             <Ionicons name='ban-outline' size={28} color='#ffffff' />
           </View>
           <View style={styles.heroCopy}>
-            <Text style={styles.heroTitle}>Blocked accounts</Text>
             <Text style={styles.heroText}>Manage people you have blocked from contacting you.</Text>
           </View>
         </View>
@@ -179,8 +178,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.12)',
   },
   heroCopy: { flex: 1 },
-  heroTitle: { color: '#ffffff', fontSize: 20, fontWeight: '900' },
-  heroText: { color: '#d6dfda', fontSize: 12, lineHeight: 18, marginTop: 3 },
+  heroText: { color: '#d6dfda', fontSize: 12, lineHeight: 18 },
   sectionHeader: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 10,
   },

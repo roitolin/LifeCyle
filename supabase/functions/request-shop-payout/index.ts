@@ -1,21 +1,10 @@
 // eslint-disable-next-line import/no-unresolved
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { consumeUserRateLimit } from '../_shared/security.ts';
-import { xenditPayoutChannelCode } from '../_shared/xenditPayoutChannels.ts';
+import { BANK_PAYOUT_CHANNEL_CODES, xenditPayoutChannelCode } from '../_shared/xenditPayoutChannels.ts';
 
 const XENDIT_PAYOUTS_URL = 'https://api.xendit.co/v2/payouts';
 const MAX_BODY_BYTES = 8 * 1024;
-const BANK_PAYOUT_CHANNEL_CODES = [
-  'PH_BDO',
-  'PH_BPI',
-  'PH_UBP',
-  'PH_METROBANK',
-  'PH_LANDBANK',
-  'PH_PNB',
-  'PH_RCBC',
-  'PH_CHINABANK',
-  'PH_SECURITYBANK',
-] as const;
 
 function corsHeaders(request: Request) {
   return {
@@ -161,7 +150,7 @@ Deno.serve(async (request) => {
   const requestedPayoutChannelCode = input?.payoutChannelCode == null
     ? ''
     : String(input.payoutChannelCode).trim().toUpperCase();
-  if (requestedPayoutChannelCode && !BANK_PAYOUT_CHANNEL_CODES.includes(requestedPayoutChannelCode as typeof BANK_PAYOUT_CHANNEL_CODES[number])) {
+  if (requestedPayoutChannelCode && !BANK_PAYOUT_CHANNEL_CODES.includes(requestedPayoutChannelCode)) {
     return jsonResponse(request, { error: 'Shop withdrawals can only be sent to a supported bank account.' }, 400);
   }
 

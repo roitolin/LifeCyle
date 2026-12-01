@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
+import AttentionBadge from '@/components/AttentionBadge'
+import AttentionRecord from '@/components/AttentionRecord'
+import { useNotificationAttention } from '@/hooks/useNotificationAttention'
+import { adminPaymentSection, adminPaymentRecordKeys, attentionLabel, notificationTarget } from '@/utils/notificationAttention'
 import { supabase } from '@/lib/supabase'
 import { buildCsv, csvTimestamp, dateStamp, downloadCsv } from '@/utils/exportCsv'
+import AdminPaymentUpdates from './AdminPaymentUpdates'
 import './AdminPaymentsPage.css'
 import './AdminOperations.css'
 
@@ -28,8 +33,9 @@ export type CommissionRecord = {
   payoutAmount: number | null
 }
 
-type FilterStatus = 'all' | 'completed' | 'delivered' | 'in_service'
+type FilterStatus = 'all' | 'unseen' | 'completed' | 'delivered' | 'in_service'
 type TimeRange = 'all' | '30d' | '7d'
+const COMMISSION_RECORD_KEYS = adminPaymentRecordKeys('commissions')
 
 function formatPeso(value: number | string | null | undefined): string {
   const num = Number(String(value ?? '').replace(/[^\d.]/g, ''))
@@ -69,7 +75,21 @@ export default function AdminCommissionsPanel() {
   const [query, setQuery] = useState('')
   const [filterStatus, setFilterStatus] = useState<FilterStatus>('all')
   const [timeRange, setTimeRange] = useState<TimeRange>('all')
-  const [selectedCommission, setSelectedCommission] = useState<CommissionRecord | null>(null)
+  const [params, setParams] = useSearchParams()
+  const selectedRequestId = params.get('requestId')
+  const selectedCommission = records.find(record => record.id === selectedRequestId)
+  const { items } = useNotificationAttention()
+  const commissionUpdates = useMemo(() => items.filter(item => adminPaymentSection(item) === 'commissions'), [items])
+  const unseenRecordIds = useMemo(() => new Set(commissionUpdates.map(item => notificationTarget(item, COMMISSION_RECORD_KEYS))), [commissionUpdates])
+  const recordIds = new Set(records.map(record => record.id))
+  const unlinkedUpdates = commissionUpdates.filter(item => !recordIds.has(notificationTarget(item, COMMISSION_RECORD_KEYS) ?? ''))
+
+  const setSelectedCommission = (record: CommissionRecord | null) => {
+    const next = new URLSearchParams(params)
+    if (record) next.set('requestId', record.id)
+    else next.delete('requestId')
+    setParams(next, { replace: true })
+  }
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -166,6 +186,7 @@ export default function AdminCommissionsPanel() {
       }
 
       if (filterStatus === 'completed' && rec.status !== 'completed') return false
+      if (filterStatus === 'unseen' && !unseenRecordIds.has(rec.id)) return false
       if (filterStatus === 'delivered' && rec.status !== 'awaiting_customer_confirmation' && rec.status !== 'completed') return false
       if (filterStatus === 'in_service' && (rec.status === 'completed' || rec.status === 'awaiting_customer_confirmation')) return false
 
@@ -180,7 +201,7 @@ export default function AdminCommissionsPanel() {
         rec.providerPaymentId.toLowerCase().includes(q)
       )
     })
-  }, [records, query, filterStatus, timeRange])
+  }, [records, query, filterStatus, timeRange, unseenRecordIds])
 
   const totalCommission = useMemo(() => {
     return records.reduce((sum, r) => sum + r.commissionAmount, 0)
@@ -265,6 +286,21 @@ export default function AdminCommissionsPanel() {
           >
             All <span>{records.length}</span>
           </button>
+          {(commissionUpdates.length > 0 || filterStatus === 'unseen') && (
+            <button
+              type="button"
+              className={filterStatus === 'unseen' ? 'is-active' : ''}
+              aria-label={attentionLabel('Unseen commissions', commissionUpdates.length)}
+              aria-pressed={filterStatus === 'unseen'}
+              onClick={() => {
+                setFilterStatus('unseen')
+                setQuery('')
+                setTimeRange('all')
+              }}
+            >
+              Unseen <AttentionBadge count={commissionUpdates.length} />
+            </button>
+          )}
           <button
             type="button"
             className={filterStatus === 'completed' ? 'is-active' : ''}
@@ -313,9 +349,13 @@ export default function AdminCommissionsPanel() {
 
       {error ? <p className="auth-message auth-message-error payments-error">{error}</p> : null}
       {loading ? <p className="panel-sub payments-loading">Loading platform commissions...</p> : null}
+      {!loading && !error ? <AdminPaymentUpdates items={unlinkedUpdates} heading="Other unseen commission updates" /> : null}
+      {!loading && !error && selectedRequestId && !selectedCommission ? (
+        <p className="panel-sub">This order has no commission breakdown. <Link to={`/admin/orders/${encodeURIComponent(selectedRequestId)}`}>View order details</Link></p>
+      ) : null}
 
       {!loading && filtered.length === 0 ? (
-        <p className="panel-sub">No commission records found.</p>
+        <p className="panel-sub">{filterStatus === 'unseen' ? 'No unseen commission records match these filters.' : 'No commission records found.'}</p>
       ) : null}
 
       {/* Clean Financial Ledger Table */}
@@ -340,6 +380,7 @@ export default function AdminCommissionsPanel() {
                 <tr key={rec.id}>
                   <td data-label="Arrangement / Order">
                     <strong>{rec.deceasedFullName || 'Funeral Service'}</strong>
+                    <AttentionRecord admin markWhenVisible={false} pages={['/admin/payments']} paymentSection="commissions" target={rec.id} keys={COMMISSION_RECORD_KEYS} />
                     <div className="row-muted">Order #{rec.id.slice(0, 8).toUpperCase()}</div>
                   </td>
                   <td data-label="Funeral Shop">{rec.shopName}</td>
@@ -399,6 +440,7 @@ export default function AdminCommissionsPanel() {
             <div className="payments-modal-header">
               <div className="payments-modal-heading">
                 <h3 id="commission-breakdown-title">Commission Breakdown</h3>
+                <AttentionRecord admin pages={['/admin/payments']} paymentSection="commissions" target={selectedCommission.id} keys={COMMISSION_RECORD_KEYS} />
                 <p>Order #{selectedCommission.id.slice(0, 8).toUpperCase()} • {selectedCommission.deceasedFullName || 'Funeral Arrangement'}</p>
               </div>
               <button

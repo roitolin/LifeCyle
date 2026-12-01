@@ -1,3 +1,9 @@
+html:has(.admin-shell-layout),
+body:has(.admin-shell-layout) {
+  height: 100dvh;
+  overflow: clip;
+}
+
 .admin-console-shell.admin-shell-layout {
   --admin-topbar-height: 54px;
   --workspace-sidebar-width: 208px;
@@ -99,7 +105,7 @@
 
 .admin-topbar-brand-link strong,
 .admin-topbar-page,
-.admin-sidebar-link span {
+.admin-sidebar-link .admin-sidebar-label {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -203,6 +209,7 @@
   min-height: 0;
   padding: 0;
   overflow: auto;
+  overscroll-behavior: contain;
   background: var(--admin-bg);
 }
 
@@ -226,7 +233,7 @@
   }
   .admin-topbar-brand { transition: padding-inline var(--sidebar-slide), gap var(--sidebar-slide); }
   .admin-topbar-brand-link,
-  .admin-sidebar-link span {
+  .admin-sidebar-link .admin-sidebar-label {
     min-width: 0;
     max-inline-size: 160px;
     overflow: hidden;
@@ -246,7 +253,7 @@
     padding-inline: 10px;
   }
   .admin-sidebar-collapsed .admin-topbar-brand-link,
-  .admin-sidebar-collapsed .admin-sidebar-link span {
+  .admin-sidebar-collapsed .admin-sidebar-link .admin-sidebar-label {
     max-inline-size: 0;
     opacity: 0;
     visibility: hidden;
@@ -257,7 +264,22 @@
     opacity: 0;
     visibility: hidden;
   }
-  .admin-sidebar-collapsed .admin-sidebar-link { gap: 0; padding-inline: 11px; }
+  .admin-sidebar-collapsed .admin-sidebar-link {
+    position: relative;
+    justify-content: center;
+    gap: 0;
+    padding-inline: 0;
+  }
+  .admin-sidebar-collapsed .admin-sidebar-link .attention-badge {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+    min-inline-size: 14px;
+    block-size: 14px;
+    padding-inline: 3px;
+    font-size: 9px;
+    outline: 1px solid var(--admin-surface);
+  }
 }
 
 @media (max-width: 900px) {

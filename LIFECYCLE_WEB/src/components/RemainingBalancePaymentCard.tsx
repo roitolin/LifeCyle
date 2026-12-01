@@ -277,8 +277,8 @@ function BalancePanel({ request, role = 'customer', checkoutPage = false }: Prop
           <button type="button" className="request-payment-submit" disabled={busy || (choosingMethod && !paymentMethod)} onClick={continuePayment}>
             {busy ? (payingCash ? 'Saving…' : 'Opening checkout…')
               : payingCash ? 'Confirm cash payment'
-              : current ? 'Resume Xendit checkout'
-              : paymentMethod === 'online' ? 'Continue to Xendit' : 'Continue'}
+              : current ? 'Resume payment'
+              : paymentMethod === 'online' ? 'Pay' : 'Continue'}
           </button>
         )}
       >
@@ -301,7 +301,7 @@ function BalancePanel({ request, role = 'customer', checkoutPage = false }: Prop
               <>
                 <h3>{paid ? 'Balance paid' : paymentPendingReview ? 'Awaiting shop confirmation' : 'Online payment'}</h3>
                 <p>{paid ? 'Your remaining balance has been received.' : paymentPendingReview
-                  ? 'The shop is reviewing your balance payment.' : 'Resume your payment in Xendit.'}</p>
+                  ? 'The shop is reviewing your balance payment.' : 'Resume your online payment.'}</p>
               </>
             )}
           </div>

@@ -11,6 +11,9 @@ import { useAdminNotificationCount, useUnreadSupportCount } from '@/hooks';
 import { useAppDialog } from '@/hooks/useAppDialog';
 import { colors } from '@/theme';
 import { confirmLogout } from '@/utils/logoutConfirmation';
+import { AttentionCount } from '@/components/NotificationAttention';
+import { useNotificationAttention } from '@/providers/NotificationAttentionProvider';
+import { attentionArea, unreadLabel, type AttentionArea } from '@/utils/notificationAttention';
 
 type SidebarItemConfig = {
   label: string;
@@ -28,11 +31,7 @@ function SidebarLabel({ label, color, badge }: { label: string; color: string; b
   return (
     <View style={styles.labelRow}>
       <Text style={[styles.itemLabel, { color }]}>{label}</Text>
-      {badge ? (
-        <View style={styles.badge}>
-          <Text style={styles.badgeText}>{badge > 9 ? '9+' : badge}</Text>
-        </View>
-      ) : null}
+      <AttentionCount count={badge} />
     </View>
   );
 }
@@ -57,7 +56,7 @@ function SidebarNavItem({
 }) {
   return (
     <DrawerItem
-      accessibilityLabel={`Open ${item.label}`}
+      accessibilityLabel={unreadLabel(`Open ${item.label}`, item.badge)}
       focused={currentRoute === item.route}
       icon={({ color, size }) => <Ionicons name={item.icon} size={size} color={color} />}
       label={({ color }) => <SidebarLabel label={item.label} color={color} badge={item.badge} />}
@@ -75,6 +74,12 @@ export default function AdminSidebarContent(props: DrawerContentComponentProps) 
   const { dialog, showDialog } = useAppDialog();
   const unreadNotifications = useAdminNotificationCount();
   const unreadSupport = useUnreadSupportCount();
+  const { items } = useNotificationAttention();
+  const counts = new Map<AttentionArea, number>();
+  for (const item of items) {
+    const area = attentionArea(item, true);
+    if (area) counts.set(area, (counts.get(area) ?? 0) + 1);
+  }
   const isRootAdmin = role === 'super_admin' || role === 'admin';
   const currentRoute = props.state.routeNames[props.state.index];
 
@@ -99,11 +104,11 @@ export default function AdminSidebarContent(props: DrawerContentComponentProps) 
       : []),
     ...(isRootAdmin
       ? [
-          { label: 'Funeral Shops', route: 'Funeral', icon: 'business-outline' as const },
+          { label: 'Funeral Shops', route: 'Funeral', icon: 'business-outline' as const, badge: counts.get('Funeral') },
           { label: 'Products', route: 'Products', icon: 'cube-outline' as const },
-          { label: 'Service Requests', route: 'Orders', icon: 'receipt-outline' as const },
-          { label: 'Payments', route: 'Payments', icon: 'wallet-outline' as const },
-          { label: 'Withdrawal Accounts', route: 'PayoutAccounts', icon: 'card-outline' as const },
+          { label: 'Service Requests', route: 'Orders', icon: 'receipt-outline' as const, badge: counts.get('Orders') },
+          { label: 'Payments', route: 'Payments', icon: 'wallet-outline' as const, badge: counts.get('Payments') },
+          { label: 'Withdrawal Accounts', route: 'PayoutAccounts', icon: 'card-outline' as const, badge: counts.get('PayoutAccounts') },
         ]
       : []),
   ];
@@ -118,9 +123,9 @@ export default function AdminSidebarContent(props: DrawerContentComponentProps) 
   ];
 
   const administrationItems: SidebarItemConfig[] = [
-    { label: 'Users', route: 'Users', icon: 'people-outline' },
-    { label: 'Moderation', route: 'Moderation', icon: 'shield-checkmark-outline' },
-    { label: 'Feedback', route: 'Feedback', icon: 'star-outline' },
+    { label: 'Users', route: 'Users', icon: 'people-outline', badge: counts.get('Users') },
+    { label: 'Moderation', route: 'Moderation', icon: 'shield-checkmark-outline', badge: counts.get('Moderation') },
+    { label: 'Feedback', route: 'Feedback', icon: 'star-outline', badge: counts.get('Feedback') },
     { label: 'Support', route: 'Support', icon: 'chatbubble-ellipses-outline', badge: unreadSupport },
     { label: 'Activity Logs', route: 'ActivityLogs', icon: 'pulse-outline' },
     { label: 'Login & Security', route: 'LoginSecurity', icon: 'lock-closed-outline' },
@@ -312,24 +317,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 6,
     paddingRight: 8,
   },
   itemLabel: {
     fontSize: 14,
     fontWeight: '600',
-  },
-  badge: {
-    minWidth: 20,
-    height: 20,
-    paddingHorizontal: 5,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.accent,
-  },
-  badgeText: {
-    color: colors.surface,
-    fontSize: 10,
-    fontWeight: '800',
+    flexShrink: 1,
   },
 });

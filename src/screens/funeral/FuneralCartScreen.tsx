@@ -581,12 +581,7 @@ export default function FuneralCartScreen({ navigation }: any) {
 
       {/* ── Fixed Bottom Checkout Bar (Edge-to-Edge) ────────────── */}
       {items.length > 0 ? (
-        <View
-          style={[
-            styles.bottomBar,
-            { paddingBottom: Math.max(12, insets.bottom) },
-          ]}
-        >
+        <View style={[styles.bottomBar, { paddingBottom: Math.max(12, insets.bottom) }]}>
           {/* Select All */}
           <TouchableOpacity
             style={styles.allSelectRow}

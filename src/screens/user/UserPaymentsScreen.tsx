@@ -1,3 +1,5 @@
+import { AttentionReason, MarkAttentionRead, attentionHighlight } from "@/components/NotificationAttention";
+import { useAttentionArea } from "@/providers/NotificationAttentionProvider";
 import { useCallback, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -9,19 +11,20 @@ import { auth } from '@/services/supabaseAuth';
 import { supabase } from '@/services/supabaseClient';
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh';
 import { useAuth } from '@/context/AuthContext';
+import { isInitialPaymentDue, isPaymentSettled, type PaymentState } from '@/utils/notificationAttention';
 
-type UserPayment = {
+type UserPayment = PaymentState & {
   id: string;
   shopName?: string;
   productName?: string;
   variationName?: string;
   status: string;
   paymentAmount?: number | string | null;
+  remainingBalance?: number | string | null;
   paymentPayerName?: string | null;
   paymentGcashName?: string | null;
   paymentReferenceNumber?: string | null;
   paymentSubmittedAt?: string | null;
-  paymentVerifiedAt?: string | null;
   paymentRejectionReason?: string | null;
   createdAt?: string | null;
 };
@@ -37,20 +40,25 @@ const formatDate = (value?: string | null) => {
   return Number.isNaN(date.getTime()) ? 'Not available' : date.toLocaleString(undefined, { hour12: true });
 };
 
-const getPaymentStatus = (payment: UserPayment) => {
-  if (payment.paymentRejectionReason) {
-    return { label: 'Needs attention', color: '#991b1b', background: '#fee2e2' };
-  }
-  if (payment.status === 'payment_verified' || payment.status === 'completed') {
-    return { label: 'Paid', color: '#166534', background: '#dcfce7' };
+const getPaymentStatus = (payment: UserPayment, unread: boolean) => {
+  if (isPaymentSettled(payment)) {
+    return { label: Number(payment.remainingBalance) > 0 ? 'Down payment paid' : 'Paid', color: '#166534', background: '#dcfce7' };
   }
   if (payment.status === 'payment_submitted') {
     return { label: 'Under review', color: '#8a5a16', background: '#fef3c7' };
   }
-  return { label: 'Payment due', color: '#7f1d1d', background: '#fee2e2' };
+  if (isInitialPaymentDue(payment)) {
+    const label = payment.paymentRejectionReason ? 'Payment needs correction' : 'Payment due';
+    return unread ? { label, color: '#7f1d1d', background: '#fee2e2' } : { label, color: '#41514d', background: '#ebf1e8' };
+  }
+  const label = payment.cashBookingStatus === 'reserved'
+    ? 'Cash booking reserved'
+    : ['cancelled', 'cancelled_by_requester', 'declined_by_shop'].includes(payment.status) ? 'Closed' : 'Awaiting shop';
+  return { label, color: '#41514d', background: '#ebf1e8' };
 };
 
 export default function UserPaymentsScreen({ navigation }: any) {
+  const { forRecord } = useAttentionArea("UserPayments");
   const [payments, setPayments] = useState<UserPayment[]>([]);
   const { user: account } = useAuth();
   const accountId = account?.id;
@@ -66,7 +74,7 @@ export default function UserPaymentsScreen({ navigation }: any) {
     try {
       const result = await supabase
         .from('funeral_service_requests')
-        .select('id,shopName,productName,variationName,status,paymentAmount,paymentPayerName,paymentGcashName,paymentReferenceNumber,paymentSubmittedAt,paymentVerifiedAt,paymentRejectionReason,createdAt')
+        .select('id,shopName,productName,variationName,status,paymentAmount,remainingBalance,paymentPayerName,paymentGcashName,paymentReferenceNumber,paymentSubmittedAt,paymentVerifiedAt,providerPaymentCompletedAt,cashBookingStatus,paymentRejectionReason,createdAt')
         .eq('requesterId', currentUserId)
         .gt('paymentAmount', 0)
         .order('createdAt', { ascending: false });
@@ -86,14 +94,13 @@ export default function UserPaymentsScreen({ navigation }: any) {
   useRealtimeRefresh([{ table: 'funeral_service_requests', filter: `requesterId=eq.${accountId}` }], () => loadPayments(true), Boolean(accountId) && !loading);
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['left', 'right', 'bottom']}>
       <KeyboardAwareScrollView style={styles.screen} contentContainerStyle={styles.content}>
         <View style={styles.hero}>
           <View style={styles.heroIcon}>
             <Ionicons name='wallet-outline' size={28} color='#ffffff' />
           </View>
           <View style={styles.heroCopy}>
-            <Text style={styles.heroTitle}>My payments</Text>
             <Text style={styles.heroText}>Only payments connected to your account are shown here.</Text>
           </View>
           <TouchableOpacity accessibilityLabel='Refresh payments' disabled={loading} onPress={() => void loadPayments()} style={styles.refreshButton}>
@@ -147,9 +154,11 @@ export default function UserPaymentsScreen({ navigation }: any) {
         ) : null}
 
         {!loading && !errorMessage ? payments.map((payment) => {
-          const status = getPaymentStatus(payment);
+          const paymentDue = isInitialPaymentDue(payment);
+          const unread = paymentDue ? forRecord(payment.id) : [];
+          const status = getPaymentStatus(payment, unread.length > 0);
           return (
-            <ContentReveal key={payment.id} style={styles.paymentCard}>
+            <ContentReveal key={payment.id} style={[styles.paymentCard, unread.length > 0 && attentionHighlight]}>
               <View style={styles.paymentHeader}>
                 <View style={styles.paymentIcon}>
                   <Ionicons name='receipt-outline' size={21} color='#41514d' />
@@ -157,6 +166,7 @@ export default function UserPaymentsScreen({ navigation }: any) {
                 <View style={styles.paymentTitleCopy}>
                   <Text numberOfLines={1} style={styles.paymentTitle}>{payment.productName || 'Funeral service'}</Text>
                   <Text numberOfLines={1} style={styles.shopName}>{payment.shopName || 'Funeral shop'}</Text>
+                  <AttentionReason items={unread} />
                 </View>
                 <Text style={[styles.statusBadge, { color: status.color, backgroundColor: status.background }]}>{status.label}</Text>
               </View>
@@ -174,14 +184,15 @@ export default function UserPaymentsScreen({ navigation }: any) {
                 label={payment.paymentVerifiedAt ? 'Verified' : payment.paymentSubmittedAt ? 'Submitted' : 'Created'}
                 value={formatDate(payment.paymentVerifiedAt || payment.paymentSubmittedAt || payment.createdAt)}
               />
-              {payment.paymentRejectionReason ? (
+              {paymentDue && payment.paymentRejectionReason ? (
                 <View style={styles.rejectionCard}>
-                  <Text style={styles.rejectionTitle}>Payment needs attention</Text>
+                  <Text style={styles.rejectionTitle}>Payment correction</Text>
                   <Text style={styles.rejectionText}>{payment.paymentRejectionReason}</Text>
                 </View>
               ) : null}
 
-              <TouchableOpacity onPress={() => navigation.navigate('MyServiceRequests')} style={styles.requestButton}>
+              <MarkAttentionRead items={unread} />
+              <TouchableOpacity onPress={() => navigation.navigate('MyServiceRequests', { requestId: payment.id })} style={styles.requestButton}>
                 <Text style={styles.requestButtonText}>View service request</Text>
                 <Ionicons name='chevron-forward' size={16} color='#41514d' />
               </TouchableOpacity>
@@ -214,8 +225,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.12)',
   },
   heroCopy: { flex: 1 },
-  heroTitle: { color: '#ffffff', fontSize: 20, fontWeight: '900' },
-  heroText: { color: '#d6dfda', fontSize: 12, lineHeight: 18, marginTop: 3 },
+  heroText: { color: '#d6dfda', fontSize: 12, lineHeight: 18 },
   refreshButton: {
     width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center',
     backgroundColor: 'rgba(255,255,255,0.12)',

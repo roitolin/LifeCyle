@@ -1,3 +1,5 @@
+import { AttentionReason, attentionHighlight } from "@/components/NotificationAttention";
+import { useAttentionArea } from "@/providers/NotificationAttentionProvider";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import LoadingStatus from '@/components/LoadingStatus';
 import {
@@ -82,6 +84,7 @@ function getChannelLabel(code?: string | null) {
 }
 
 export default function AdminFuneralShopVerificationsScreen() {
+  const { forRecord, markRead } = useAttentionArea("Funeral");
   const { isDesktop } = useResponsive();
   const [items, setItems] = useState<ShopApplicant[]>([]);
   const [loading, setLoading] = useState(true);
@@ -301,7 +304,8 @@ export default function AdminFuneralShopVerificationsScreen() {
   };
 
   const renderItem = ({ item }: { item: ShopApplicant }) => (
-    <TouchableOpacity style={styles.itemCard} onPress={() => openModal(item)}>
+    <TouchableOpacity style={[styles.itemCard, forRecord(item.id).length > 0 && attentionHighlight]} onPress={() => openModal(item)}>
+      <AttentionReason items={forRecord(item.id)} />
       <Text style={styles.itemTitle}>{item.shopName || "Unnamed shop"}</Text>
       <Text style={styles.itemMeta}>Owner: {item.ownerFullName || "Unknown"}</Text>
       <Text style={styles.itemMeta}>Email: {item.ownerEmail || "N/A"}</Text>
@@ -349,7 +353,8 @@ export default function AdminFuneralShopVerificationsScreen() {
         ListEmptyComponent={<Text style={styles.emptyText}>No funeral shop records found.</Text>}
       />
 
-      <Modal visible={modalVisible} transparent animationType="slide" onRequestClose={closeModal}>
+      <Modal visible={modalVisible} transparent animationType="slide" onRequestClose={closeModal}
+        onShow={() => { void markRead(forRecord(selectedItem?.id).map(item => item.id)).catch(() => {}); }}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
             <ScrollView showsVerticalScrollIndicator={false}>

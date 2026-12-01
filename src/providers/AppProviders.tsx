@@ -6,6 +6,7 @@ import { KeyboardProvider } from "react-native-keyboard-controller";
 import { AuthProvider, SidebarProvider } from "@/context";
 import { theme } from "@/theme";
 import { ConfirmationProvider } from "./ConfirmationProvider";
+import { NotificationAttentionProvider } from "./NotificationAttentionProvider";
 
 export default function AppProviders({ children }: PropsWithChildren) {
   return (
@@ -14,7 +15,9 @@ export default function AppProviders({ children }: PropsWithChildren) {
         <PaperProvider theme={theme}>
           <SidebarProvider>
             <AuthProvider>
-              <ConfirmationProvider>{children}</ConfirmationProvider>
+              <NotificationAttentionProvider>
+                <ConfirmationProvider>{children}</ConfirmationProvider>
+              </NotificationAttentionProvider>
             </AuthProvider>
           </SidebarProvider>
         </PaperProvider>

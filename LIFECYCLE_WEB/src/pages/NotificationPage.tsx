@@ -14,6 +14,7 @@ import {
   markNotificationsUnread,
 } from '@/utils/supabaseNotifications'
 import { getNotificationPreferences, isNotificationTypeEnabled } from '@/utils/notificationPreferences'
+import { adminAttentionDestination, attentionPage, notificationTarget } from '@/utils/notificationAttention'
 import './NotificationPage.css'
 
 type Notification = {
@@ -116,16 +117,12 @@ function notificationDestination(notification: Notification, role?: string | nul
   const type = String(notification.type || '').toLowerCase()
   const data = notification.data
   const isAdmin = ['admin', 'super_admin'].includes(String(role || '').toLowerCase())
-  if (isAdmin) {
-    if (type === 'shop_payment_account_registered') return '/admin/payments'
-    if (type.includes('request') || type.includes('order') || type.includes('payment')) return '/admin/orders'
-    if (type === 'abuse_report') return '/admin/moderation'
-    if (type === 'feedback_new' || type === 'rating_update') return '/admin/feedback'
-    if (type === 'signup' || type === 'account_deletion_requested') return '/admin/users'
-    if (type.includes('support') || type.includes('chat') || type.includes('message')) return '/admin/support'
-    return '/admin/dashboard'
+  if (isAdmin) return adminAttentionDestination(notification)
+  if (attentionPage(notification, false) === '/user/purchase' && !notificationTarget(notification, ['requestId', 'serviceRequestId'])) return '/user/purchase'
+  if (REQUEST_NOTIFICATION_TYPES.has(type) || getNotificationCategory(type) === 'requests') {
+    const requestId = notificationTarget(notification, ['requestId', 'serviceRequestId'])
+    return requestId ? `/user/requests/${encodeURIComponent(requestId)}` : '/user/requests'
   }
-  if (REQUEST_NOTIFICATION_TYPES.has(type) || getNotificationCategory(type) === 'requests') return '/user/requests'
   if (type === 'funeral_new_product') {
     const productId = dataString(data, 'productId')
     const shopId = dataString(data, 'shopId')

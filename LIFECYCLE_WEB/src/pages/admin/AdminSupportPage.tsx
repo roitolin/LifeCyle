@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import AttentionRecord from '@/components/AttentionRecord'
 import { APP_ICON_TRANSPARENT_URL } from '@/assets/appIconAssets'
 import { getDefaultProfileAvatar } from '@/utils/profileAvatar'
 import {
@@ -365,6 +366,7 @@ function AdminSupportPage() {
           {!activeConversation ? <p className="panel-sub">Select a conversation to view thread.</p> : null}
           {activeConversation ? (
             <>
+              {messages.length > 0 && <AttentionRecord admin pages={['/admin/support']} target={activeConversation.id} keys={['conversationId']} />}
               <div className="messages-thread-list admin-thread-list">
                 {loadingMessages ? <p className="panel-sub">Loading chat...</p> : null}
                 {!loadingMessages && messages.length === 0 ? <p className="panel-sub">No messages yet.</p> : null}

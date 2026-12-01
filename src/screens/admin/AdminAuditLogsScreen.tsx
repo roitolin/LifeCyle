@@ -43,7 +43,7 @@ const readableAction = (value?: string) =>
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 
 export default function AdminAuditLogsScreen() {
-  const { user, role } = useAuth();
+  const { user } = useAuth();
   const { isDesktop } = useResponsive();
   const [logs, setLogs] = useState<ActivityLogItem[]>([]);
   const [adminNames, setAdminNames] = useState<Record<string, string>>({});
@@ -143,7 +143,7 @@ export default function AdminAuditLogsScreen() {
         <View style={styles.headerCopy}>
           <Text style={styles.title}>Activity Logs</Text>
           <Text style={styles.subtitle}>
-            {role === 'super_admin' ? 'Review admin screen visits, actions, and security events.' : 'Review your screen visits, actions, and security events.'}
+            Review screen visits, actions, and security events across the admin team.
           </Text>
         </View>
       </View>

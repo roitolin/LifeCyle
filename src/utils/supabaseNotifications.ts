@@ -96,9 +96,11 @@ export const deleteNotificationById = async (id: string) => {
   if (error) throw error;
 };
 
-export const markNotificationsRead = async (ids: string[]) => {
+export const markNotificationsRead = async (ids: string[], userId?: string) => {
   if (ids.length === 0) return;
-  const { error } = await supabase.from("notifications").update({ read: true }).in("id", ids);
+  let query = supabase.from("notifications").update({ read: true }).in("id", ids);
+  if (userId) query = query.eq("userId", userId);
+  const { error } = await query;
   if (error) throw error;
 };
 

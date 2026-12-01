@@ -44,6 +44,10 @@ import {
   validateServiceSchedule,
 } from "@/utils/serviceRequestSchedule";
 import { useConfirmationDialog } from '@/providers/ConfirmationProvider';
+import { AttentionReason, attentionHighlight } from "@/components/NotificationAttention";
+import { useAttentionArea } from "@/providers/NotificationAttentionProvider";
+import { completeFuneralServiceRequest, getServiceProductForReview } from "@/utils/serviceRequestFlow";
+import { isInitialPaymentDue } from "@/utils/notificationAttention";
 
 const RequestCard = Reanimated.createAnimatedComponent(TouchableOpacity);
 
@@ -391,7 +395,9 @@ const EMPTY_PAYMENT_FORM: PaymentSubmissionForm = {
   proofImageUrl: null,
 };
 
-export default function FuneralMyServiceRequestsScreen({ navigation }: any) {
+export default function FuneralMyServiceRequestsScreen({ navigation, route }: any) {
+  const { forRecord } = useAttentionArea("MyServiceRequests");
+  const { forRecord: paymentUpdatesForRecord } = useAttentionArea("UserPayments");
   const { showConfirmation: showModalConfirmation, dialog: modalConfirmation, isOpen: isModalConfirmationOpen, closeDialog: closeModalConfirmation } = useConfirmationDialog(true);
   const {
     showConfirmation: showPaymentConfirmation,
@@ -407,6 +413,14 @@ export default function FuneralMyServiceRequestsScreen({ navigation }: any) {
   const [requests, setRequests] = useState<FuneralServiceRequest[]>([]);
   const [requestFilter, setRequestFilter] = useState<RequestFilter>("all");
   const [selectedRequest, setSelectedRequest] = useState<FuneralServiceRequest | null>(null);
+  useEffect(() => {
+    const requestId = route.params?.requestId;
+    if (!requestId || loading) return;
+    const request = requests.find(item => item.id === requestId);
+    navigation.setParams({ requestId: undefined });
+    if (request) navigation.navigate("ServiceRequestDetails", { request, requesterView: true, focusPayment: true });
+    else Alert.alert("Service request unavailable", "This request could not be opened.");
+  }, [loading, navigation, requests, route.params?.requestId]);
   const markedSeenRef = useRef<Record<string, boolean>>({});
   useEffect(() => {
     if (!selectedRequest) return;
@@ -842,42 +856,22 @@ export default function FuneralMyServiceRequestsScreen({ navigation }: any) {
       const user = auth.currentUser;
       if (!user) return;
 
-      showModalConfirmation("Mark as Done", "Confirm this request has been fully delivered and completed?", [
+      showModalConfirmation("Complete service", "Confirm this request has been fully delivered and completed?", [
         { text: "Not Yet", style: "cancel" },
         {
-          text: "Mark as Done",
+          text: "Complete service",
           onPress: async () => {
             hapticMedium();
             setCancellingRequestId(request.id);
             try {
-              const { error: confirmError } = await supabase.from("funeral_service_requests").update({
-                status: "completed",
-                completedAt: new Date().toISOString(),
-                updatedAt: new Date().toISOString(),
-              }).eq("id", request.id)
-                .eq("requesterId", user.uid)
-                .eq("status", "awaiting_customer_confirmation");
-              if (confirmError) throw confirmError;
-
-              await loadRequests();
-              setSelectedRequest((current) =>
-                current?.id === request.id
-                  ? { ...current, status: "completed", completedAt: new Date().toISOString() }
-                  : current
-              );
-              Alert.alert("Completed", "Thank you! This request is now marked as done.");
-
-              try {
-                await supabase.from("notifications").insert({
-                  userId: request.shopId,
-                  type: "funeral_request_completed",
-                  title: "Request Confirmed Done",
-                  body: `The family confirmed the request for "${request.productName || "a service request"}" as done.`,
-                  data: { requestId: request.id, requesterId: user.uid },
-                  read: false,
-                });
-              } catch (notificationError) {
-                console.warn("Failed to create notification:", notificationError);
+              const completed = await completeFuneralServiceRequest(request.id, user.uid);
+              const updatedRequest = { ...request, status: "completed", completedAt: completed.completedAt };
+              const product = await getServiceProductForReview(completed);
+              setSelectedRequest(null);
+              void loadRequests(true);
+              if (navigation.isFocused()) {
+                if (product) navigation.navigate("ProductView", { product, reviewOnly: true });
+                else navigation.navigate("ServiceRequestDetails", { request: updatedRequest, requesterView: true });
               }
             } catch (error: any) {
               Alert.alert("Error", error?.message || "Failed to confirm this request as done.");
@@ -888,7 +882,7 @@ export default function FuneralMyServiceRequestsScreen({ navigation }: any) {
         },
       ]);
     },
-    [showModalConfirmation, loadRequests]
+    [showModalConfirmation, loadRequests, navigation]
   );
 
   const printReceipt = useCallback(async (request: FuneralServiceRequest) => {
@@ -957,7 +951,7 @@ export default function FuneralMyServiceRequestsScreen({ navigation }: any) {
   }, [requestFilter, requests]);
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['left', 'right', 'bottom']}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.headerCard}>
           <Text style={styles.headerTitle}>Service requests</Text>
@@ -1052,6 +1046,9 @@ export default function FuneralMyServiceRequestsScreen({ navigation }: any) {
           </View>
         ) : (
           visibleRequests.map((item: any) => {
+            const unread = item.status === "awaiting_customer_confirmation"
+              ? forRecord(item.id)
+              : isInitialPaymentDue(item) ? paymentUpdatesForRecord(item.id) : [];
             const statusMeta = getStatusMeta(item.status, item.paymentOption);
             const paymentRequired = needsPayment(item);
             const showDownpaymentBadge =
@@ -1062,7 +1059,7 @@ export default function FuneralMyServiceRequestsScreen({ navigation }: any) {
               <RequestCard
                 entering={contentFade}
                 key={item.id}
-                style={[styles.requestCard, paymentRequired ? styles.requestCardPayment : null]}
+                style={[styles.requestCard, paymentRequired ? styles.requestCardPayment : null, unread.length > 0 && attentionHighlight]}
                 activeOpacity={0.92}
                 onPress={async () => {
                   if (
@@ -1091,6 +1088,7 @@ export default function FuneralMyServiceRequestsScreen({ navigation }: any) {
                     <View style={styles.requestTextBlock}>
                       <Text style={styles.requestName}>{item.deceasedFullName}</Text>
                       <Text style={styles.requestShop}>{item.shopName}</Text>
+                      <AttentionReason items={unread} />
                       {item.sharedWithMe ? <Text style={styles.sharedRequestLabel}>Shared family arrangement</Text> : null}
                     </View>
                     <View style={{ alignItems: "flex-end", gap: 6 }}>
@@ -1429,7 +1427,7 @@ export default function FuneralMyServiceRequestsScreen({ navigation }: any) {
                     >
                       {cancellingRequestId === selectedRequest.id ? <ActivityIndicator size="small" color="#ffffff" /> : null}
                       <Text style={styles.confirmDoneButtonText}>
-                        {cancellingRequestId === selectedRequest.id ? "Confirming..." : "Mark as Done"}
+                        {cancellingRequestId === selectedRequest.id ? "Confirming..." : "Complete service"}
                       </Text>
                     </TouchableOpacity>
                   </View>

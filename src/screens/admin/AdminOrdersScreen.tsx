@@ -1,6 +1,7 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import LoadingStatus from "@/components/LoadingStatus";
 import {
+  Alert,
   FlatList,
   Image,
   Modal,
@@ -18,6 +19,9 @@ import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh';
 import { useResponsive } from "@/utils/responsive";
 import { formatPhilippinePeso } from "@/utils/funeralCatalog";
 import { formatServiceDate, formatServiceTime } from "@/utils/serviceRequestSchedule";
+import { AttentionReason, AttentionUpdates, attentionHighlight } from "@/components/NotificationAttention";
+import { useAttentionArea } from "@/providers/NotificationAttentionProvider";
+import { paymentSection, requestTarget, unreadLabel } from "@/utils/notificationAttention";
 
 type FilterType = "all" | "waiting" | "accepted" | "completed" | "declined" | "cancelled";
 
@@ -230,7 +234,9 @@ const formatTimestamp = (value: any) => {
   return date.toLocaleString(undefined, { hour12: true });
 };
 
-export default function AdminOrdersScreen() {
+export default function AdminOrdersScreen({ navigation, route }: any) {
+  const { forRecord, markRead, outsideRecords } = useAttentionArea("Orders");
+  const { updates: paymentUpdates } = useAttentionArea("Payments");
   const { isDesktop } = useResponsive();
   const [items, setItems] = useState<ServiceRequest[]>([]);
   const [loading, setLoading] = useState(true);
@@ -263,6 +269,31 @@ export default function AdminOrdersScreen() {
       requesterEmail: nameMap[row.requesterId]?.email || "",
     }));
   }, []);
+
+  useEffect(() => {
+    const requestId = route.params?.requestId;
+    if (!requestId || loading) return;
+    let active = true;
+    const openOrder = async () => {
+      try {
+        const cached = items.find(item => item.id === requestId);
+        if (cached) {
+          setSelectedItem(cached);
+          return;
+        }
+        const { data, error } = await supabase.from("funeral_service_requests").select("*").eq("id", requestId).maybeSingle();
+        if (error || !data) throw error ?? new Error("Service request unavailable");
+        const [request] = await attachRequesterNames([data as ServiceRequest]);
+        if (active) setSelectedItem(request);
+      } catch {
+        if (active) Alert.alert("Service request unavailable", "This order could not be opened.");
+      } finally {
+        if (active) navigation.setParams({ requestId: undefined });
+      }
+    };
+    void openOrder();
+    return () => { active = false; };
+  }, [attachRequesterNames, items, loading, navigation, route.params?.requestId]);
 
   const loadOrders = useCallback(async () => {
     setLoadError("");
@@ -322,6 +353,7 @@ export default function AdminOrdersScreen() {
   );
 
   const renderItem = ({ item }: { item: ServiceRequest }) => {
+    const unread = forRecord(item.id);
     const statusMeta = getStatusMeta(item.status);
     const downpaymentBadge = getDownpaymentBadge(item);
     const totalPrice = item.productFullPrice ?? item.productPrice ?? item.paymentAmount;
@@ -329,9 +361,9 @@ export default function AdminOrdersScreen() {
 
     return (
       <TouchableOpacity
-        accessibilityLabel={`View service request for ${item.deceasedFullName || "unnamed person"}`}
+        accessibilityLabel={unreadLabel(`View service request for ${item.deceasedFullName || "unnamed person"}`, unread.length)}
         accessibilityRole="button"
-        style={styles.itemCard}
+        style={[styles.itemCard, unread.length > 0 && attentionHighlight]}
         activeOpacity={0.88}
         onPress={() => setSelectedItem(item)}
       >
@@ -339,6 +371,7 @@ export default function AdminOrdersScreen() {
           <View style={styles.itemTextBlock}>
             <Text style={styles.itemTitle}>{item.deceasedFullName || "Unnamed deceased"}</Text>
             <Text style={styles.itemProduct}>{item.productName || "Custom request"}</Text>
+            <AttentionReason items={unread} />
           </View>
           <View style={styles.badgeColumn}>
             <View style={[styles.statusBadge, { backgroundColor: statusMeta.background }]}>
@@ -448,6 +481,7 @@ export default function AdminOrdersScreen() {
 
       <FlatList
         data={filteredItems}
+        ListHeaderComponent={loadError ? undefined : <AttentionUpdates items={outsideRecords(items.map(item => item.id))} />}
         keyExtractor={(item) => item.id}
         renderItem={renderItem}
         contentContainerStyle={styles.listContent}
@@ -459,6 +493,11 @@ export default function AdminOrdersScreen() {
       {/* Request Details Modal */}
       <Modal
         visible={Boolean(selectedItem)}
+        onShow={() => {
+          if (!selectedItem) return;
+          const related = paymentUpdates.filter(item => paymentSection(item) === "commissions" && requestTarget(item) === selectedItem.id);
+          void markRead([...forRecord(selectedItem.id), ...related].map(item => item.id)).catch(() => {});
+        }}
         transparent
         animationType="slide"
         onRequestClose={() => setSelectedItem(null)}

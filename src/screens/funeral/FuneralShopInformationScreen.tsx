@@ -36,7 +36,7 @@ export default function FuneralShopInformationScreen({ navigation, route }: any)
   };
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['left', 'right', 'bottom']}>
       <KeyboardAwareScrollView style={styles.screen} contentContainerStyle={styles.content}>
         <View style={styles.pageContent}>
           <View style={styles.stepRow}>
@@ -48,7 +48,6 @@ export default function FuneralShopInformationScreen({ navigation, route }: any)
           </View>
 
           <View style={styles.heading}>
-            <Text style={styles.title}>Shop information</Text>
             <Text style={styles.subtitle}>Enter the public details customers will use to identify and contact your shop.</Text>
           </View>
 
@@ -153,15 +152,8 @@ const styles = StyleSheet.create({
     marginTop: 34,
     marginBottom: 28,
   },
-  title: {
-    color: "#1f2d29",
-    fontSize: 30,
-    fontWeight: "800",
-    letterSpacing: -0.6,
-  },
   subtitle: {
     maxWidth: 520,
-    marginTop: 9,
     color: "#66736e",
     fontSize: 15,
     lineHeight: 22,

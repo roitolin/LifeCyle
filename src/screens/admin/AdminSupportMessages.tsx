@@ -16,6 +16,8 @@ import { saveConversationPreference } from "../../utils/conversationPreferences"
 import { useResponsive } from "../../utils/responsive";
 import { getDefaultProfileImage } from "../../utils/defaultProfileImage";
 import { useConfirmation } from '@/providers/ConfirmationProvider';
+import { AttentionCount, attentionHighlight } from "@/components/NotificationAttention";
+import { unreadLabel } from "@/utils/notificationAttention";
 
 type Conversation = {
   id: string;
@@ -302,12 +304,15 @@ export default function AdminSupportMessages({ navigation }: any) {
           const otherUser = userInfoMap[otherUserId];
           const displayName =
             otherUser?.fullName || otherUser?.email || `User ${otherUserId.slice(0, 6)}`;
-          const isUnread = (unreadCounts[item.id] || 0) > 0;
+          const count = unreadCounts[item.id] || 0;
+          const isUnread = count > 0;
           const subtitlePrefix = item.lastMessage?.senderId === currentUserId ? "You: " : "";
 
           return (
-            <Card style={[styles.card, isUnread && styles.unreadCard]} mode="outlined">
+            <Card style={[styles.card, isUnread && attentionHighlight]} mode="outlined">
               <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={unreadLabel(`Open conversation with ${displayName}`, count)}
                 onPress={() =>
                   navigation.navigate("Chat", {
                     conversationId: item.id,
@@ -330,7 +335,8 @@ export default function AdminSupportMessages({ navigation }: any) {
                     )
                   }
                   right={(props) =>
-                    item.lastMessage?.timestamp ? (
+                    <View style={styles.conversationMeta}>
+                    {item.lastMessage?.timestamp ? (
                       <Text {...props} style={styles.time}>
                         {new Date(item.lastMessage.timestamp).toLocaleTimeString([], {
                           hour: "2-digit",
@@ -338,7 +344,9 @@ export default function AdminSupportMessages({ navigation }: any) {
                           hour12: true,
                         })}
                       </Text>
-                    ) : null
+                    ) : null}
+                    <AttentionCount count={count} />
+                    </View>
                   }
                 />
               </TouchableOpacity>
@@ -352,6 +360,7 @@ export default function AdminSupportMessages({ navigation }: any) {
               <Card.Actions style={styles.actions}>
                 <IconButton
                   icon="check-circle-outline"
+                  accessibilityLabel="Mark conversation as read"
                   size={20}
                   iconColor={isUnread ? "rgba(211,47,47,0.45)" : "#2e7d32"}
                   onPress={() => setConversationReadState(item.id, true)}
@@ -408,16 +417,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   card: { marginBottom: 10 },
-  unreadCard: {
-    borderWidth: 1,
-    borderColor: "#d8e0e8",
-    backgroundColor: "#f5f8fb",
-  },
+  conversationMeta: { alignItems: "flex-end", gap: 4, marginRight: 10 },
   time: {
     fontSize: 12,
     color: "#888",
     alignSelf: "center",
-    marginRight: 10,
   },
   actions: {
     justifyContent: "flex-start",

@@ -1,0 +1,76 @@
+:root {
+  --attention-accent: #b42332;
+  --attention-ink: #8d2934;
+  --attention-tint: #fdf7f7;
+}
+
+.attention-badge {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  align-items: center;
+  min-inline-size: 17px;
+  block-size: 17px;
+  padding-inline: 4px;
+  border-radius: 999px;
+  background: var(--attention-accent);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-sidebar-link .attention-badge,
+.profile-nav a .attention-badge,
+.profile-mobile-nav a .attention-badge,
+.header-account-menu .sp-user-dropdown a .attention-badge {
+  margin-inline-start: auto;
+}
+
+.profile-nav a:has(> .attention-badge),
+.header-account-menu .sp-user-dropdown a:has(> .attention-badge) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.admin-sidebar-toggle,
+.profile-mobile-menu-trigger {
+  position: relative;
+}
+
+.admin-sidebar-toggle .attention-badge,
+.profile-mobile-menu-trigger .attention-badge {
+  position: absolute;
+  inset-block-start: -3px;
+  inset-inline-end: -3px;
+  outline: 1px solid #fff;
+}
+
+.attention-record {
+  display: inline-block;
+  max-inline-size: 100%;
+  margin-inline-start: 6px;
+  color: var(--attention-ink);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.attention-record::before {
+  display: inline-block;
+  inline-size: 6px;
+  block-size: 6px;
+  margin-inline-end: 5px;
+  border-radius: 50%;
+  background-color: var(--attention-accent);
+  vertical-align: 0.12em;
+  content: '';
+}
+
+.request-table tbody tr:has(.attention-record) > td,
+:is(.requests-card, .payment-history-card, .fb-post-card, article.notification-item):has(.attention-record) {
+  background-color: var(--attention-tint);
+}

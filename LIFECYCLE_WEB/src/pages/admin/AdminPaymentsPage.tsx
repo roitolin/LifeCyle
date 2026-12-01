@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react'
 import AdminCommissionTopup from './AdminCommissionTopup'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
+import AttentionBadge from '@/components/AttentionBadge'
+import AttentionRecord from '@/components/AttentionRecord'
+import { useNotificationAttention } from '@/hooks/useNotificationAttention'
+import { adminPaymentSection, adminPaymentRecordKeys, attentionLabel, attentionPage, notificationTarget, type AdminPaymentSection } from '@/utils/notificationAttention'
 import { supabase } from '@/lib/supabase'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useConfirmDialog } from '@/hooks/useConfirmDialog'
@@ -11,6 +15,7 @@ import { createNotification } from '@/utils/supabaseNotifications'
 import { PAYOUT_CHANNEL_LOGOS } from '@/assets/paymentLogoAssets'
 import AdminShopPaymentReceipt from './AdminShopPaymentReceipt'
 import AdminCommissionsPanel from './AdminCommissionsPanel'
+import AdminPaymentUpdates from './AdminPaymentUpdates'
 import AdminSettlementCard from './AdminSettlementCard'
 import './AdminPaymentsPage.css'
 
@@ -104,15 +109,36 @@ export default function AdminPaymentsPage() {
   const [paymentsLoading, setPaymentsLoading] = useState(true)
   const [payingId, setPayingId] = useState('')
   const [paymentsError, setPaymentsError] = useState('')
-  const [selectedPayment, setSelectedPayment] = useState<PaymentSubmission | null>(null)
+  const [showUnseenSubmissions, setShowUnseenSubmissions] = useState(false)
   const [rejectingPayment, setRejectingPayment] = useState<PaymentSubmission | null>(null)
   const [rejectionReason, setRejectionReason] = useState('')
-  const [activeTab, setActiveTab] = useState<'submissions' | 'commissions' | 'setup'>(() => {
-    const tabParam = new URLSearchParams(window.location.search).get('tab')
-    if (tabParam === 'commissions') return 'commissions'
-    if (tabParam === 'setup') return 'setup'
-    return 'submissions'
-  })
+  const [params, setParams] = useSearchParams()
+  const { items, markSeen } = useNotificationAttention()
+  const tabParam = params.get('tab')
+  const activeTab = tabParam === 'commissions' || tabParam === 'setup' ? tabParam : 'submissions'
+  const selectedPaymentId = params.get('paymentId')
+  const selectedPayment = activeTab === 'submissions' ? payments.find(entry => entry.id === selectedPaymentId) : undefined
+  const submissionKeys = adminPaymentRecordKeys('submissions')
+  const submissionUpdates = items.filter(item => adminPaymentSection(item) === 'submissions')
+  const setupUpdates = items.filter(item => adminPaymentSection(item) === 'setup')
+  const commissionCount = items.filter(item => adminPaymentSection(item) === 'commissions').length
+  const withdrawalCount = items.filter(item => attentionPage(item, true) === '/admin/payout-accounts').length
+  const submissionIds = new Set(payments.map(entry => entry.id))
+  const unseenSubmissionIds = new Set(submissionUpdates.map(item => notificationTarget(item, submissionKeys)))
+  const unlinkedSubmissions = submissionUpdates.filter(item => !submissionIds.has(notificationTarget(item, submissionKeys) ?? ''))
+  const visiblePayments = showUnseenSubmissions ? payments.filter(entry => unseenSubmissionIds.has(entry.id)) : payments
+
+  const setActiveTab = (tab: AdminPaymentSection) => setParams({ tab })
+  const setSelectedPayment = (payment: PaymentSubmission | null) => {
+    if (!payment && !selectedPaymentId) return
+    const next = new URLSearchParams(params)
+    if (payment) next.set('paymentId', payment.id)
+    else next.delete('paymentId')
+    setParams(next, { replace: true })
+  }
+  const markSubmissionSeen = (id: string) => {
+    markSeen(submissionUpdates.filter(item => notificationTarget(item, submissionKeys) === id).map(item => item.id))
+  }
 
   const load = async () => {
     setLoading(true)
@@ -254,6 +280,7 @@ export default function AdminPaymentsPage() {
               .eq('id', paymentId)
             if (updateError) throw updateError
           }
+          markSubmissionSeen(paymentId)
           if (item?.shopId) {
             try {
               await createNotification({
@@ -297,6 +324,7 @@ export default function AdminPaymentsPage() {
         .maybeSingle()
       if (updateError) throw updateError
       if (!data) throw new Error('This payment was already reviewed.')
+      markSubmissionSeen(item.id)
 
       try {
         await createNotification({
@@ -375,36 +403,41 @@ export default function AdminPaymentsPage() {
         <button
           type="button"
           role="tab"
+          aria-label={attentionLabel('Submissions', submissionUpdates.length)}
           aria-selected={activeTab === 'submissions'}
           className={`payments-tab${activeTab === 'submissions' ? ' is-active' : ''}`}
           onClick={() => setActiveTab('submissions')}
         >
-          Submissions
+          Submissions <AttentionBadge count={submissionUpdates.length} />
         </button>
         <button
           type="button"
           role="tab"
+          aria-label={attentionLabel('Commissions', commissionCount)}
           aria-selected={activeTab === 'commissions'}
           className={`payments-tab${activeTab === 'commissions' ? ' is-active' : ''}`}
           onClick={() => setActiveTab('commissions')}
         >
-          Commissions
+          Commissions <AttentionBadge count={commissionCount} />
         </button>
         <button
           type="button"
           role="tab"
+          aria-label={attentionLabel('Payment Setup', setupUpdates.length)}
           aria-selected={activeTab === 'setup'}
           className={activeTab === 'setup' ? 'payments-tab is-active' : 'payments-tab'}
           onClick={() => setActiveTab('setup')}
         >
-          Payment Setup
+          Payment Setup <AttentionBadge count={setupUpdates.length} />
         </button>
         <Link
           to="/admin/payout-accounts"
+          aria-label={attentionLabel('Shop Withdrawal Accounts', withdrawalCount)}
           className="payments-tab"
           style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6 }}
         >
           <span>Shop Withdrawal Accounts</span>
+          <AttentionBadge count={withdrawalCount} />
         </Link>
       </div>
 
@@ -417,6 +450,7 @@ export default function AdminPaymentsPage() {
 
       {activeTab === 'setup' ? (
         <>
+          <AdminPaymentUpdates items={setupUpdates} />
           {loading ? <p className="panel-sub payments-loading">Loading payment settings...</p> : null}
           {error ? <p className="auth-message auth-message-error payments-error">{error}</p> : null}
         </>
@@ -520,9 +554,15 @@ export default function AdminPaymentsPage() {
 
           {paymentsLoading ? <p className="panel-sub payments-loading">Loading payment submissions...</p> : null}
           {paymentsError ? <p className="auth-message auth-message-error payments-error">{paymentsError}</p> : null}
-          {!paymentsLoading && payments.length === 0 ? <p className="panel-sub">No payment submissions yet.</p> : null}
+          {!paymentsLoading && !paymentsError ? <AdminPaymentUpdates items={unlinkedSubmissions} /> : null}
+          {(submissionUpdates.length > 0 || showUnseenSubmissions) && (
+            <button type="button" className="ghost-btn table-action payments-unseen-filter" aria-pressed={showUnseenSubmissions} onClick={() => setShowUnseenSubmissions(value => !value)}>
+              {showUnseenSubmissions ? 'Show all submissions' : 'Show unseen submissions'}
+            </button>
+          )}
+          {!paymentsLoading && visiblePayments.length === 0 ? <p className="panel-sub">{showUnseenSubmissions ? 'No unseen submissions to show.' : 'No payment submissions yet.'}</p> : null}
 
-          {!paymentsLoading && payments.length > 0 ? (
+          {!paymentsLoading && visiblePayments.length > 0 ? (
             <div className="table-wrap">
               <table className="request-table admin-responsive-table">
                 <thead>
@@ -537,7 +577,7 @@ export default function AdminPaymentsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {payments.map((entry) => {
+                  {visiblePayments.map((entry) => {
                     const busy = payingId === entry.id
                     const sellerIdentity = getSellerIdentity(entry)
                     const method = getPaymentMethodInfo(entry)
@@ -566,6 +606,7 @@ export default function AdminPaymentsPage() {
                         <td data-label="Submitted">{formatUpdatedAt(entry.createdAt)}</td>
                         <td data-label="Status">
                           <span className={statusInfo.className}>{statusInfo.label}</span>
+                          <AttentionRecord admin markWhenVisible={false} pages={['/admin/payments']} paymentSection="submissions" target={entry.id} keys={submissionKeys} />
                         </td>
                         <td data-label="Actions">
                           <div className="request-actions">

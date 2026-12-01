@@ -2,9 +2,13 @@ import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import { getFocusedRouteNameFromRoute, CommonActions } from "@react-navigation/native";
+import { useRef } from "react";
 import { Pressable, View } from "react-native";
 import { emitTabRefresh } from "@/utils/tabRefresh";
 import { AppHeaderBackButton } from "@/components";
+import { attentionColor } from "@/components/NotificationAttention";
+import { useAttentionArea } from "@/providers/NotificationAttentionProvider";
+import { unreadLabel } from "@/utils/notificationAttention";
 import { FuneralHomeScreen } from "@/pages/funeral";
 import FuneralCartScreen from "@/screens/funeral/FuneralCartScreen";
 import FuneralCheckoutScreen from "@/screens/funeral/FuneralCheckoutScreen";
@@ -61,9 +65,11 @@ const tabIcon = (routeName: string, focused: boolean): keyof typeof Ionicons.gly
   }
 };
 
-let lastTabTap: { routeName: string; time: number } = { routeName: "", time: 0 };
-
 function FuneralTabs() {
+  const lastTabTap = useRef<{ routeKey: string; time: number } | null>(null);
+  const { updates: requests } = useAttentionArea("MyServiceRequests");
+  const { updates: payments } = useAttentionArea("UserPayments");
+  const profileUnread = requests.length + payments.length;
   const tabs = [
     { name: "Home", component: FuneralHomeScreen, icon: "home-outline", activeIcon: "home", options: { title: "Home" } },
     { name: "Shops", component: FuneralShopsScreen, icon: "storefront-outline", activeIcon: "storefront", options: { title: "Shops" } },
@@ -108,19 +114,22 @@ function FuneralTabs() {
             return (
               <Pressable
                 {...rest}
-                onPress={() => {
+                onPress={event => {
                   const now = Date.now();
-                  if (lastTabTap.routeName === route.name && now - lastTabTap.time < 450) {
-                    lastTabTap = { routeName: "", time: 0 };
-                    if (focused) {
-                      emitTabRefresh(route.name);
-                      return;
-                    }
+                  const tabState = navigation.getState();
+                  const previousTap = lastTabTap.current;
+                  if (
+                    previousTap?.routeKey === route.key &&
+                    now - previousTap.time < 450 &&
+                    tabState.routes[tabState.index]?.key === route.key
+                  ) {
+                    lastTabTap.current = null;
+                    emitTabRefresh(route.name);
+                    return;
                   }
-                  lastTabTap = { routeName: route.name, time: now };
+                  lastTabTap.current = { routeKey: route.key, time: now };
 
                   // Reset nested stack to initial route when the tab has stale navigation state
-                  const tabState = navigation.getState();
                   const routeIndex = tabState?.routes?.findIndex((r: any) => r.name === route.name);
                   const activeRoute = tabState?.routes?.[routeIndex];
                   const nestedState: any = activeRoute?.state;
@@ -140,11 +149,11 @@ function FuneralTabs() {
                         routes: cleanRoutes,
                       })
                     );
-                    onPress?.();
+                    onPress?.(event);
                     return;
                   }
 
-                  onPress?.();
+                  onPress?.(event);
                 }}
               >
                 {children}
@@ -178,6 +187,9 @@ function FuneralTabs() {
 
             return {
               ...tab.options,
+              tabBarBadge: profileUnread || undefined,
+              tabBarBadgeStyle: { backgroundColor: attentionColor, color: "#fff", fontSize: 10 },
+              tabBarAccessibilityLabel: unreadLabel("Profile", profileUnread),
               tabBarStyle:
                 nestedRoute === "ShopCenter" ||
                 nestedRoute === "ProductEditor" ||

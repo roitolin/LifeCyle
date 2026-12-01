@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh'
 import PageBackButton from '@/components/PageBackButton'
+import AttentionRecord from '@/components/AttentionRecord'
 import { usePageBack } from '@/hooks/usePageBack'
 import AdminServiceRequestDetail from './AdminServiceRequestDetail'
 import type { ServiceRequest } from './AdminOrdersPage'
@@ -92,7 +93,7 @@ function AdminServiceRequestDetailPage() {
     )
   }
 
-  return <AdminServiceRequestDetail request={request} onClose={backToOrders} />
+  return <><AttentionRecord admin pages={['/admin/orders', '/admin/payments']} target={request.id} keys={['requestId', 'serviceRequestId']} /><AdminServiceRequestDetail request={request} onClose={backToOrders} /></>
 }
 
 export default AdminServiceRequestDetailPage

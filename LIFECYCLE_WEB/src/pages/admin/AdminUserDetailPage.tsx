@@ -5,6 +5,7 @@ import { auth, db } from '@/lib/supabaseAuth'
 import type { TimestampLike } from '@/types/supabase'
 import { getConversationId, toDateText } from '@/pages/admin/adminHelpers'
 import PageBackButton from '@/components/PageBackButton'
+import AttentionRecord from '@/components/AttentionRecord'
 import './AdminUserDetailPage.css'
 
 type UserDetail = {
@@ -157,7 +158,7 @@ function AdminUserDetailPage() {
               {item.photoURL ? <img src={item.photoURL} alt={item.fullName || 'User profile'} /> : <span>{initials}</span>}
             </div>
             <div className="admin-user-profile-copy">
-              <h2>{item.fullName || 'Unnamed user'}</h2>
+              <h2>{item.fullName || 'Unnamed user'}<AttentionRecord admin pages={['/admin/users']} target={id} keys={['userId']} /></h2>
               <p>{item.email || 'No email on file'}</p>
               <div className="admin-user-profile-meta">
                 <span>{roleLabel(item.role)}</span>

@@ -1,6 +1,7 @@
 // eslint-disable-next-line import/no-unresolved
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { consumeUserRateLimit } from '../_shared/security.ts';
+import { BANK_PAYOUT_CHANNEL_CODES } from '../_shared/xenditPayoutChannels.ts';
 
 const ADMIN_ROLES = new Set(['admin', 'super_admin']);
 const PAYOUT_READY_SHOP_STATUSES = new Set(['verified', 'live', 'offline']);
@@ -8,13 +9,6 @@ const MAX_BODY_BYTES = 16 * 1024;
 const PAYOUT_CHANGE_TTL_MS = 10 * 60 * 1000;
 const PAYOUT_CHANGE_RESEND_SECONDS = 60;
 const PAYOUT_CHANGE_MAX_ATTEMPTS = 5;
-
-const VALID_PAYOUT_CHANNELS = new Set([
-  'PH_GCASH', 'PH_MAYA',
-  'PH_BDO', 'PH_BPI', 'PH_UBP', 'PH_METROBANK',
-  'PH_LANDBANK', 'PH_PNB', 'PH_RCBC', 'PH_CHINABANK',
-  'PH_SECURITYBANK',
-]);
 
 function corsHeaders(request: Request) {
   return {
@@ -188,6 +182,7 @@ Deno.serve(async (request) => {
     let accountQuery = admin
       .from('funeral_shop_payout_accounts')
       .select('id, "shopId", "channelCode", "accountName", "accountNumber", "accountEmail", active, "verifiedByAdmin", "verifiedAt", "createdAt", "updatedAt"')
+      .in('channelCode', BANK_PAYOUT_CHANNEL_CODES)
       .order('createdAt', { ascending: true });
     if (action === 'list') accountQuery = accountQuery.eq('shopId', shopId);
     const { data: accounts, error } = await accountQuery;
@@ -203,6 +198,15 @@ Deno.serve(async (request) => {
 
     const accountId = String(input?.payoutAccountId || '').trim().toLowerCase();
     if (!isUuid(accountId)) return jsonResponse(request, { error: 'Select an owner-submitted test receiver to review.' }, 400);
+    const { data: bankAccount, error: bankAccountError } = await admin
+      .from('funeral_shop_payout_accounts')
+      .select('id')
+      .eq('id', accountId)
+      .eq('shopId', shopId)
+      .in('channelCode', BANK_PAYOUT_CHANNEL_CODES)
+      .maybeSingle();
+    if (bankAccountError) return jsonResponse(request, { error: 'Unable to load the bank account.' }, 500);
+    if (!bankAccount) return jsonResponse(request, { error: 'Select a submitted bank account to approve.' }, 409);
     const { data: approved, error: approvalError } = await admin.rpc('approve_test_payout_receiver', {
       p_shop_id: shopId,
       p_account_id: accountId,
@@ -245,8 +249,8 @@ Deno.serve(async (request) => {
     const rawAccountEmail = String(input?.payoutAccountEmail || '').trim().toLowerCase();
     const accountEmail = rawAccountEmail || String(userData.user.email || '').trim().toLowerCase() || null;
 
-    if (!VALID_PAYOUT_CHANNELS.has(channelCode)) {
-      return jsonResponse(request, { error: 'Select a valid payout channel (e.g. GCash, BDO, BPI).' }, 400);
+    if (!BANK_PAYOUT_CHANNEL_CODES.includes(channelCode)) {
+      return jsonResponse(request, { error: 'Select a supported bank account for withdrawals.' }, 400);
     }
     if (!accountName || accountName.length < 2 || accountName.length > 120) {
       return jsonResponse(request, { error: 'A valid account holder name is required.' }, 400);
@@ -370,6 +374,7 @@ Deno.serve(async (request) => {
       .from('funeral_shop_payout_accounts')
       .select('channelCode, accountName, accountNumber, verifiedAt')
       .eq('shopId', shopId)
+      .in('channelCode', BANK_PAYOUT_CHANNEL_CODES)
       .eq('active', true)
       .eq('verifiedByAdmin', true)
       .order('updatedAt', { ascending: false })
@@ -425,6 +430,7 @@ Deno.serve(async (request) => {
       .select('id, status, "failedAttempts", "expiresAt", "channelCode", "accountName", "accountNumber", "accountEmail"')
       .eq('id', challengeId)
       .eq('shopId', shopId)
+      .in('channelCode', BANK_PAYOUT_CHANNEL_CODES)
       .maybeSingle();
     if (challengeError) return jsonResponse(request, { error: 'Unable to load the pending payout change.' }, 500);
     if (!challenge || challenge.status !== 'pending') {
@@ -588,6 +594,7 @@ Deno.serve(async (request) => {
       .select('id, status, "lastSentAt"')
       .eq('id', challengeId)
       .eq('shopId', shopId)
+      .in('channelCode', BANK_PAYOUT_CHANNEL_CODES)
       .maybeSingle();
     if (challengeError) return jsonResponse(request, { error: 'Unable to load the pending payout change.' }, 500);
     if (!challenge || challenge.status !== 'pending') {
@@ -647,7 +654,7 @@ Deno.serve(async (request) => {
       return jsonResponse(request, { error: 'Only the shop owner can change this receiver account.' }, 403);
     }
     const channelCode = String(input?.payoutChannelCode || '').trim().toUpperCase();
-    if (!VALID_PAYOUT_CHANNELS.has(channelCode) || typeof input?.active !== 'boolean') {
+    if (!BANK_PAYOUT_CHANNEL_CODES.includes(channelCode) || typeof input?.active !== 'boolean') {
       return jsonResponse(request, { error: 'A valid receiver account and status are required.' }, 400);
     }
 
@@ -684,6 +691,7 @@ Deno.serve(async (request) => {
       .from('funeral_shop_payout_accounts')
       .select('channelCode, accountName, accountNumber, verifiedAt')
       .eq('shopId', shopId)
+      .in('channelCode', BANK_PAYOUT_CHANNEL_CODES)
       .eq('active', true)
       .eq('verifiedByAdmin', true)
       .order('updatedAt', { ascending: false })

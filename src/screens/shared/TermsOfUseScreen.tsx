@@ -86,7 +86,6 @@ export const termsSections: readonly LegalDocumentSection[] = [
 export default function TermsOfUseScreen() {
   return (
     <LegalDocumentScreen
-      title="Terms of Use"
       description="The rules and responsibilities that apply when you use LifeCycle to coordinate funeral services, communicate, order, or make payments."
       dateLabel="Effective date"
       date="April 2, 2026"

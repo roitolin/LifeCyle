@@ -101,7 +101,7 @@ export default function FuneralShopsScreen({ navigation }: any) {
   }, [query, shops.length, visibleShops.length]);
 
   return (
-    <SafeAreaView edges={["top", "left", "right"]} style={styles.screen}>
+    <SafeAreaView edges={["left", "right"]} style={styles.screen}>
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={styles.content}

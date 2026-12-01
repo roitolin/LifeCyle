@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import AttentionRecord from '@/components/AttentionRecord'
 import { collection, doc, getDocs, serverTimestamp, updateDoc } from '@/lib/supabaseDbCompat'
 import { db } from '@/lib/supabaseAuth'
 import { hasToDate, type TimestampLike } from '@/types/supabase'
@@ -325,7 +326,7 @@ function AdminModerationPage() {
           <div className="notification-list">
             {reports.map((item) => (
               <article key={item.id} className="notification-item">
-                <h3>{item.reason || 'Report'} | {(item.status || 'open').toUpperCase()}</h3>
+                <h3>{item.reason || 'Report'} | {(item.status || 'open').toUpperCase()}<AttentionRecord admin pages={['/admin/moderation']} target={item.id} keys={['reportId']} /></h3>
                 <p>
                   Reporter: {item.reporterName || item.reporterId || '-'} | Target: {item.targetName || item.targetUserId || '-'}
                 </p>

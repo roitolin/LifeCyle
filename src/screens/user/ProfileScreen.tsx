@@ -1,9 +1,13 @@
-import { useCallback, useState } from "react";
+import { AttentionCount } from "@/components/NotificationAttention";
+import { useAttentionArea } from "@/providers/NotificationAttentionProvider";
+import { unreadLabel } from "@/utils/notificationAttention";
+import { useCallback, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import AccountSwitcher from '@/components/AccountSwitcher';
 import { KeyboardAwareScrollView } from "@/components";
+import type { KeyboardAwareScrollViewRef } from "react-native-keyboard-controller";
 import { useAuth } from "@/context/AuthContext";
 import { useAppDialog } from '@/hooks/useAppDialog';
 import { supabase } from "@/services/supabaseClient";
@@ -11,12 +15,14 @@ import { auth } from "@/services/supabaseAuth";
 import { useConfirmation } from '@/providers/ConfirmationProvider';
 import { confirmLogout } from '@/utils/logoutConfirmation';
 import { useResponsive } from "@/utils/responsive";
+import { subscribeTabRefresh } from "@/utils/tabRefresh";
 import { getProfileImageSource } from "@/utils/defaultProfileImage";
 
 type ActionRowProps = {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   description?: string;
+  unreadCount?: number;
   onPress: () => void;
   danger?: boolean;
   last?: boolean;
@@ -40,6 +46,9 @@ const getShopStatus = (shop: { status?: string | null } | null): ShopStatus => {
 };
 
 export default function ProfileScreen({ navigation }: any) {
+  const scrollRef = useRef<KeyboardAwareScrollViewRef>(null);
+  const { updates: requestUpdates } = useAttentionArea("MyServiceRequests");
+  const { updates: paymentUpdates } = useAttentionArea("UserPayments");
   const showConfirmation = useConfirmation();
   const { isDesktop } = useResponsive();
   const { logout, user } = useAuth();
@@ -87,6 +96,9 @@ export default function ProfileScreen({ navigation }: any) {
 
   useFocusEffect(useCallback(() => {
     void loadProfile();
+    return subscribeTabRefresh("Profile", () => {
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
+    });
   }, [loadProfile]));
 
   const handleShopCenterPress = async () => {
@@ -167,6 +179,7 @@ export default function ProfileScreen({ navigation }: any) {
 
   return (
     <KeyboardAwareScrollView
+      ref={scrollRef}
       style={styles.screen}
       contentContainerStyle={[styles.container, isDesktop && styles.containerDesktop]}
     >
@@ -209,12 +222,14 @@ export default function ProfileScreen({ navigation }: any) {
         <ActionRow
           icon='document-text-outline'
           label='My Service Requests'
+          unreadCount={requestUpdates.length}
           description='Track requests sent to funeral shops'
           onPress={() => navigation.navigate('MyServiceRequests')}
         />
         <ActionRow
           icon='wallet-outline'
           label='My Payments'
+          unreadCount={paymentUpdates.length}
           description='View your payment status and history'
           onPress={() => navigation.navigate('UserPayments')}
           last
@@ -293,6 +308,7 @@ function ActionRow({
   icon,
   label,
   description,
+  unreadCount,
   onPress,
   danger = false,
   last = false,
@@ -300,7 +316,9 @@ function ActionRow({
 }: ActionRowProps) {
   const color = danger ? "#b4232c" : "#41514d";
   return (
-    <TouchableOpacity accessibilityRole="button" onPress={onPress} style={[styles.actionRow, last && styles.lastRow]}>
+    <TouchableOpacity accessibilityRole="button"
+      accessibilityLabel={unreadCount ? unreadLabel([label, description].filter(Boolean).join(". "), unreadCount) : undefined}
+      onPress={onPress} style={[styles.actionRow, last && styles.lastRow]}>
       <View style={[styles.actionIcon, danger && styles.dangerIcon]}>
         <Ionicons name={icon} size={20} color={color} />
       </View>
@@ -308,6 +326,7 @@ function ActionRow({
         <Text style={[styles.actionLabel, danger && styles.dangerText]}>{label}</Text>
         {description ? <Text style={styles.actionDescription}>{description}</Text> : null}
       </View>
+      <AttentionCount count={unreadCount} />
       {showChevron ? <Ionicons name="chevron-forward" size={18} color="#8a928d" /> : null}
     </TouchableOpacity>
   );

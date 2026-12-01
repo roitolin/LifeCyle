@@ -12,7 +12,6 @@ export type LegalDocumentSection = {
 };
 
 type LegalDocumentScreenProps = {
-  title: string;
   description: string;
   dateLabel: string;
   date: string;
@@ -22,7 +21,6 @@ type LegalDocumentScreenProps = {
 };
 
 export default function LegalDocumentScreen({
-  title,
   description,
   dateLabel,
   date,
@@ -31,25 +29,22 @@ export default function LegalDocumentScreen({
   closingNote,
 }: LegalDocumentScreenProps) {
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['left', 'right', 'bottom']}>
       <ScrollView
         style={styles.screen}
         contentContainerStyle={styles.content}
-        contentInsetAdjustmentBehavior="automatic"
+        contentInsetAdjustmentBehavior="never"
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.hero}>
-          <View style={styles.heroTopRow}>
+          <View style={styles.heroRow}>
             <View style={styles.heroIcon}>
               <Ionicons name={icon} size={27} color="#ffffff" />
             </View>
-            <Text accessibilityRole="header" style={styles.title}>
-              {title}
+            <Text selectable style={styles.description}>
+              {description}
             </Text>
           </View>
-          <Text selectable style={styles.description}>
-            {description}
-          </Text>
 
           <View style={styles.datePill}>
             <Ionicons name="calendar-clear-outline" size={15} color="#d6dfda" />
@@ -136,11 +131,10 @@ const styles = StyleSheet.create({
     marginBottom: 14,
     overflow: 'hidden',
   },
-  heroTopRow: {
+  heroRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    marginBottom: 16,
+    gap: 12,
   },
   heroIcon: {
     width: 48,
@@ -150,18 +144,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: 'rgba(255,255,255,0.12)',
   },
-  title: {
-    flex: 1,
-    color: '#ffffff',
-    fontSize: 30,
-    lineHeight: 36,
-    fontWeight: '900',
-  },
   description: {
+    flex: 1,
     color: '#d6dfda',
     fontSize: 14,
     lineHeight: 22,
-    marginTop: 9,
   },
   datePill: {
     alignSelf: 'flex-start',

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { supabase } from '@/lib/supabase'
 import { FeedbackSkeleton, SkeletonBlock } from '@/components/ContentSkeleton'
+import AttentionRecord from '@/components/AttentionRecord'
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh'
 import { MAX_FEEDBACK_LENGTH, editFeedbackEntry, feedbackSources, fetchFeedbackBoard, removeFeedbackEntry, saveFeedbackRating, saveFeedbackReaction, submitFeedbackPost, submitFeedbackReply, type FeedbackPost, type FeedbackReply, type RatingDoc } from '@/utils/feedbackBoard'
 import ProfileLayout from './ProfileLayout'
@@ -355,6 +356,7 @@ export default function FeedbackPage({ adminMode = false }: { adminMode?: boolea
               {item.mine && <span className="fb-thread-you">You</span>}
             </div>
             <div className="fb-post-meta">
+              {adminMode && <AttentionRecord admin pages={['/admin/feedback']} target={item.id} keys={['feedbackId']} />}
               {item.replies.some(reply => reply.staff) && <span className="fb-post-status">Admin replied</span>}
               <time dateTime={item.createdAt}>{formatDateTime(item.createdAt)}</time>
             </div>

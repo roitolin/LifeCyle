@@ -19,8 +19,6 @@ import { useResponsive } from "../../utils/responsive";
 import {
   deleteNotificationsByIds,
   fetchNotificationsForUser,
-  markNotificationRead,
-  markNotificationsRead,
   markNotificationsUnread,
   isChatNotificationType,
 } from "../../utils/supabaseNotifications";
@@ -34,6 +32,9 @@ import {
   type NotificationPreferences,
 } from "../../utils/notificationPreferences";
 import { useConfirmation, useConfirmationDialog } from '@/providers/ConfirmationProvider';
+import { MarkAttentionRead, attentionColor, attentionHighlight } from "@/components/NotificationAttention";
+import { useNotificationAttention } from "@/providers/NotificationAttentionProvider";
+import { attentionTarget, paymentSection, requestTarget } from "@/utils/notificationAttention";
 
 type Notification = {
   id: string;
@@ -128,6 +129,8 @@ const isDateToday = (date: Date | null) => {
 };
 
 export default function NotificationsScreen({ navigation, route }: any) {
+  const { items: attentionItems, markRead, refresh: refreshAttention } = useNotificationAttention();
+  const attentionIds = useMemo(() => new Set(attentionItems.map(item => item.id)), [attentionItems]);
   const showConfirmation = useConfirmation();
   const { showConfirmation: showModalConfirmation, dialog: modalConfirmation, isOpen: isModalConfirmationOpen, closeDialog: closeModalConfirmation } = useConfirmationDialog(true);
   const [allNotifications, setAllNotifications] = useState<Notification[]>([]);
@@ -227,7 +230,7 @@ export default function NotificationsScreen({ navigation, route }: any) {
 
   const markAsRead = async (id: string) => {
     try {
-      await markNotificationRead(id);
+      await markRead([id]);
       setAllNotifications((prev) =>
         prev.map((n) => (n.id === id ? { ...n, read: true } : n))
       );
@@ -238,9 +241,19 @@ export default function NotificationsScreen({ navigation, route }: any) {
 
   const navigateAdminNotification = (notification: Notification) => {
     const data = notification.data || {};
+    const tab = paymentSection(notification);
+    const requestId = requestTarget(notification);
+    if (tab === "commissions" && requestId) {
+      navigation.navigate("AdminTabs", { screen: "Orders", params: { requestId } });
+      return;
+    }
+    if (tab) {
+      navigation.navigate('AdminTabs', { screen: 'Payments', params: { tab, paymentId: attentionTarget(notification, "Payments") } });
+      return;
+    }
 
-    if (notification.type === 'shop_payment_account_registered') {
-      navigation.navigate('AdminTabs', { screen: 'Payments' });
+    if (notification.type === 'shop_application_submitted' || notification.type === 'withdrawal_account_submitted') {
+      navigation.navigate('AdminTabs', { screen: notification.type === 'shop_application_submitted' ? 'Funeral' : 'PayoutAccounts' });
       return;
     }
 
@@ -258,16 +271,13 @@ export default function NotificationsScreen({ navigation, route }: any) {
 
     if (
       notification.type === "request_pending" ||
+      notification.type === "service_request_created" ||
       notification.type === "request_accepted" ||
       notification.type === "request_completed" ||
       notification.type === "funeral_request_pending" ||
-      notification.type === "funeral_payment_submitted" ||
-      notification.type === "admin_payment_received" ||
-      notification.type === "admin_payout_completed" ||
-      notification.type === "admin_payout_failed" ||
-      notification.type === "admin_shop_payment_received"
+      notification.type === "funeral_payment_submitted"
     ) {
-      navigation.navigate("AdminTabs", { screen: "Orders" });
+      navigation.navigate("AdminTabs", { screen: "Orders", params: { requestId } });
       return;
     }
 
@@ -532,7 +542,7 @@ export default function NotificationsScreen({ navigation, route }: any) {
     const unread = notifications.filter((n) => !n.read);
     if (unread.length === 0) return;
     try {
-      await markNotificationsRead(unread.map((item: any) => item.id));
+      await markRead(unread.map((item) => item.id));
       const unreadIds = new Set(unread.map((item) => item.id));
       setAllNotifications((prev) =>
         prev.map((n) => (unreadIds.has(n.id) ? { ...n, read: true } : n))
@@ -596,8 +606,11 @@ export default function NotificationsScreen({ navigation, route }: any) {
     if (!ids.length || selectionBusy) return;
     setSelectionBusy(true);
     try {
-      if (read) await markNotificationsRead(ids);
-      else await markNotificationsUnread(ids);
+      if (read) await markRead(ids);
+      else {
+        await markNotificationsUnread(ids);
+        void refreshAttention();
+      }
       const selectedIdSet = new Set(ids);
       setAllNotifications((current) =>
         current.map((item) => selectedIdSet.has(item.id) ? { ...item, read } : item)
@@ -616,6 +629,7 @@ export default function NotificationsScreen({ navigation, route }: any) {
     setSelectionBusy(true);
     try {
       await deleteNotificationsByIds(ids);
+      void refreshAttention();
       const selectedIdSet = new Set(ids);
       setAllNotifications((current) => current.filter((item) => !selectedIdSet.has(item.id)));
       leaveSelectionMode();
@@ -674,43 +688,53 @@ export default function NotificationsScreen({ navigation, route }: any) {
   const renderItem = ({ item }: { item: Notification }) => {
     const visual = getNotificationVisual(item.type);
     const selected = selectedIds.has(item.id);
+    const needsAttention = !item.read && attentionIds.has(item.id);
     return (
-      <TouchableOpacity
-        style={[
-          styles.notificationRow,
-          !item.read ? styles.notificationRowUnread : null,
-          selected ? styles.notificationRowSelected : null,
-        ]}
-        onPress={() => selectionMode ? toggleSelectedNotification(item.id) : void openNotification(item)}
-        onLongPress={() => startSelectionMode(item.id)}
-        delayLongPress={450}
-        activeOpacity={0.72}
-        accessibilityRole="button"
-        accessibilityLabel={(item.read ? "" : "Unread. ") + item.title + ". " + item.body}
-        accessibilityState={{ selected }}
-        accessibilityHint={selectionMode ? "Selects or deselects this notification." : "Opens this update. Press and hold to select it."}
-      >
-        <View style={[styles.notificationIcon, { backgroundColor: visual.background }]}>
-          <Ionicons name={visual.icon} size={20} color={visual.color} />
-        </View>
-        <View style={styles.notificationCopy}>
-          <View style={styles.notificationTitleRow}>
-            {!item.read ? <View style={styles.unreadIndicator} /> : null}
-            <Text style={[styles.notificationTitle, !item.read ? styles.notificationTitleUnread : null]} numberOfLines={2}>
-              {item.title}
-            </Text>
-            <View style={styles.notificationMeta}>
-              <Text style={styles.notificationTime}>{formatNotificationTime(item.createdAt)}</Text>
-            </View>
+      <View style={needsAttention && !selectionMode ? attentionHighlight : undefined}>
+        <TouchableOpacity
+          style={[
+            styles.notificationRow,
+            needsAttention ? styles.notificationRowUnread : null,
+            selected ? styles.notificationRowSelected : null,
+          ]}
+          onPress={() => selectionMode ? toggleSelectedNotification(item.id) : void openNotification(item)}
+          onLongPress={() => startSelectionMode(item.id)}
+          delayLongPress={450}
+          activeOpacity={0.72}
+          accessibilityRole="button"
+          accessibilityLabel={(item.read ? "" : "Unread. ") + item.title + ". " + item.body}
+          accessibilityState={{ selected }}
+          accessibilityHint={selectionMode ? "Selects or deselects this notification." : "Opens this update. Press and hold to select it."}
+        >
+          <View style={[styles.notificationIcon, { backgroundColor: visual.background }]}>
+            <Ionicons name={visual.icon} size={20} color={visual.color} />
           </View>
-          <Text style={styles.notificationBody} numberOfLines={3}>{item.body}</Text>
-        </View>
-        {selectionMode ? (
-          <View style={[styles.selectionCheck, selected ? styles.selectionCheckSelected : null]}>
-            {selected ? <Ionicons name="checkmark" size={15} color="#ffffff" /> : null}
+          <View style={styles.notificationCopy}>
+            <View style={styles.notificationTitleRow}>
+              {!item.read ? <View style={[styles.unreadIndicator, needsAttention && styles.attentionIndicator]} /> : null}
+              <Text style={[styles.notificationTitle, !item.read ? styles.notificationTitleUnread : null]} numberOfLines={2}>
+                {item.title}
+              </Text>
+              <View style={styles.notificationMeta}>
+                <Text style={styles.notificationTime}>{formatNotificationTime(item.createdAt)}</Text>
+              </View>
+            </View>
+            <Text style={styles.notificationBody} numberOfLines={3}>{item.body}</Text>
+          </View>
+          {selectionMode ? (
+            <View style={[styles.selectionCheck, selected ? styles.selectionCheckSelected : null]}>
+              {selected ? <Ionicons name="checkmark" size={15} color="#ffffff" /> : null}
+            </View>
+          ) : null}
+        </TouchableOpacity>
+        {needsAttention && !selectionMode ? (
+          <View style={styles.notificationReadAction}>
+            <MarkAttentionRead items={[item]} onMarked={() => setAllNotifications(current =>
+              current.map(notification => notification.id === item.id ? { ...notification, read: true } : notification)
+            )} />
           </View>
         ) : null}
-      </TouchableOpacity>
+      </View>
     );
   };
 
@@ -995,7 +1019,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12, paddingHorizontal: 3,
   },
   notificationRowUnread: {
-    backgroundColor: "#f6f8f6",
+    backgroundColor: attentionHighlight.backgroundColor,
   },
   notificationRowSelected: { borderRadius: 14, borderBottomColor: "#b8d1c5", backgroundColor: "#e8f2ed" },
   notificationIcon: {
@@ -1008,7 +1032,9 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     gap: 8,
   },
-  unreadIndicator: { width: 7, height: 7, borderRadius: 4, backgroundColor: "#2f6b55", marginTop: 5 },
+  unreadIndicator: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#7a8b82", marginTop: 5 },
+  attentionIndicator: { backgroundColor: attentionColor },
+  notificationReadAction: { alignItems: "flex-end", paddingHorizontal: 12 },
   notificationTitle: { flex: 1, color: "#46524e", fontSize: 12, lineHeight: 17, fontWeight: "600" },
   notificationTitleUnread: { color: "#22312c", fontWeight: "800" },
   notificationMeta: { alignItems: "flex-end" },

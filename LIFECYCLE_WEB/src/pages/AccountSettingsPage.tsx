@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useConfirmDialog } from '@/hooks/useConfirmDialog'
+import PasswordStrengthChecklist from '@/components/PasswordStrengthChecklist'
 import ProfileLayout from './ProfileLayout'
 
 type LoginActivity = {
@@ -18,6 +19,7 @@ export default function AccountSettingsPage() {
   const [activity, setActivity] = useState<LoginActivity[]>([])
   const { openAlert, alertDialog } = useAlertDialog()
   const { openConfirm, confirmDialog } = useConfirmDialog()
+  const showPasswordStrength = password.length > 0
 
   useEffect(() => {
     void supabase
@@ -71,7 +73,23 @@ export default function AccountSettingsPage() {
         <section className="settings-panel">
           <h2>Password &amp; security</h2>
           <form className="settings-password-form" onSubmit={updatePassword}>
-            <label>New password<input type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="new-password" minLength={8} required /></label>
+            <label>
+              New password
+              <input
+                type="password"
+                value={password}
+                onChange={event => setPassword(event.target.value)}
+                autoComplete="new-password"
+                aria-describedby={showPasswordStrength ? 'settings-password-strength' : undefined}
+                minLength={8}
+                required
+              />
+            </label>
+            {showPasswordStrength ? (
+              <div className="settings-password-strength">
+                <PasswordStrengthChecklist id="settings-password-strength" password={password} />
+              </div>
+            ) : null}
             <label>Confirm new password<input type="password" value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} autoComplete="new-password" minLength={8} required /></label>
             <button type="submit" className="btn-save" disabled={saving}>{saving ? 'Updating...' : 'Update Password'}</button>
           </form>

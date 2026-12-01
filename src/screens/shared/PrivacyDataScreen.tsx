@@ -179,14 +179,13 @@ export default function PrivacyDataScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['left', 'right', 'bottom']}>
       <KeyboardAwareScrollView style={styles.screen} contentContainerStyle={styles.content}>
         <View style={styles.hero}>
           <View style={styles.heroIcon}>
             <Ionicons name='finger-print-outline' size={29} color='#ffffff' />
           </View>
           <View style={styles.heroCopy}>
-            <Text style={styles.heroTitle}>Privacy & data</Text>
             <Text style={styles.heroText}>Understand, export, or permanently delete your account data.</Text>
           </View>
         </View>
@@ -305,8 +304,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.12)',
   },
   heroCopy: { flex: 1 },
-  heroTitle: { color: '#ffffff', fontSize: 21, fontWeight: '900' },
-  heroText: { color: '#d6dfda', fontSize: 12, lineHeight: 18, marginTop: 3 },
+  heroText: { color: '#d6dfda', fontSize: 12, lineHeight: 18 },
   sectionLabel: { color: '#62706b', fontSize: 11, fontWeight: '800', marginLeft: 2, marginBottom: 9 },
   spacedLabel: { marginTop: 20 },
   infoCard: { overflow: 'hidden', borderRadius: 17, borderWidth: 1, borderColor: '#d9d6cd', backgroundColor: '#ffffff' },

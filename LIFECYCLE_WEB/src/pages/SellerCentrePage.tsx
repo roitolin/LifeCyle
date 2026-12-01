@@ -1385,7 +1385,7 @@ export default function SellerCentrePage() {
     const accountName = payoutDraft.name.trim()
     const accountNumber = payoutDraft.number.trim().replace(/[\s-]+/g, '')
     const accountEmail = (payoutDraft.email.trim() || user.email || '').toLowerCase()
-    const validChannel = SHOP_PAYOUT_CHANNELS.some(item => item.value === channel)
+    const validChannel = BANK_PAYOUT_CHANNEL_CODES.has(channel)
 
     if (!validChannel) {
       openAlert({ title: 'Select a Bank', message: 'Please choose a bank from the dropdown.', tone: 'warning', okLabel: 'Got It' })
@@ -2057,7 +2057,7 @@ export default function SellerCentrePage() {
       const { data: payoutAccountData, error: payoutAccountError } = payoutResult
       if (payoutAccountError) throw payoutAccountError
       setPayoutAccounts(((payoutAccountData || []) as ShopPayoutAccount[]).filter(account =>
-        SHOP_PAYOUT_CHANNELS.some(channel => channel.value === account.channelCode)
+        BANK_PAYOUT_CHANNEL_CODES.has(account.channelCode)
       ))
       setPayment((paymentResult.data as ShopPayment | null) ?? null)
 

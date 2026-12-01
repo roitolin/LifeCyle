@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import AttentionRecord from '@/components/AttentionRecord'
 import { supabase } from '@/lib/supabase'
 import { useConfirmDialog } from '@/hooks/useConfirmDialog'
 import PageBackButton from '@/components/PageBackButton'
@@ -153,7 +154,7 @@ export default function AdminShopDetailsPage() {
       <div className="page-back-row"><PageBackButton fallbackTo="/admin/funeral-shops" /></div>
       <header className="admin-detail-page-head">
         <div>
-          <h2>Registration details</h2>
+          <h2>Registration details{!loading && !error && shop && <AttentionRecord admin pages={['/admin/funeral-shops']} target={id} keys={['shopId']} />}</h2>
           <p className="panel-sub">Verify the submitted shop, owner, and business information before making a decision.</p>
         </div>
       </header>

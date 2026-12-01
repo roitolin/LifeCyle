@@ -2,6 +2,9 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import type { User } from '@supabase/supabase-js'
 import AccountMobileNavigation from '@/components/AccountMobileNavigation'
+import AttentionBadge from '@/components/AttentionBadge'
+import { useNotificationAttention } from '@/hooks/useNotificationAttention'
+import { attentionLabel, countAttentionByPage } from '@/utils/notificationAttention'
 import BrandLogo from '@/components/BrandLogo'
 import PageBackButton from '@/components/PageBackButton'
 import HeaderAccountMenu, { type HeaderAccountProfile } from '@/components/HeaderAccountMenu'
@@ -21,6 +24,8 @@ export default function ProfileLayout({ children, title, subtitle, mainClassName
   const [viewer, setViewer] = useState<User | null>(null)
   const [profile, setProfile] = useState<HeaderAccountProfile | null>(null)
   const navigate = useNavigate()
+  const { items } = useNotificationAttention()
+  const attentionCounts = countAttentionByPage(items, false)
 
   useEffect(() => {
     const load = async () => {
@@ -36,9 +41,10 @@ export default function ProfileLayout({ children, title, subtitle, mainClassName
     void load()
   }, [navigate])
 
-  const navLink = ({ to, label }: { to: string; label: string }) => (
-    <NavLink key={to} to={to} end>{label}</NavLink>
-  )
+  const navLink = ({ to, label }: { to: string; label: string }) => {
+    const count = attentionCounts.get(to) ?? 0
+    return <NavLink key={to} to={to} end aria-label={attentionLabel(label, count)}>{label}<AttentionBadge count={count} /></NavLink>
+  }
 
   return (
     <div className="sp-page profile-page">

@@ -1,3 +1,5 @@
+import { AttentionReason, AttentionUpdates, attentionHighlight } from "@/components/NotificationAttention";
+import { useAttentionArea } from "@/providers/NotificationAttentionProvider";
 import { useEffect, useState } from "react";
 import LoadingStatus from '@/components/LoadingStatus';
 import {
@@ -40,6 +42,7 @@ type User = {
 };
 
 export default function AdminUsersScreen({ navigation }: any) {
+  const { forRecord, markRead, outsideRecords } = useAttentionArea("Users");
   const showConfirmation = useConfirmation();
   const { showConfirmation: showModalConfirmation, dialog: modalConfirmation, isOpen: isModalConfirmationOpen, closeDialog: closeModalConfirmation } = useConfirmationDialog(true);
   const [users, setUsers] = useState<User[]>([]);
@@ -270,6 +273,7 @@ export default function AdminUsersScreen({ navigation }: any) {
   };
 
   const renderItem = ({ item }: { item: User }) => {
+    const unread = forRecord(item.id);
     const bannedUntil = resolveDate(item.bannedUntil);
     const banned = isUserBanned(item);
     const banStatusLabel = banned
@@ -277,8 +281,9 @@ export default function AdminUsersScreen({ navigation }: any) {
       : "Active";
 
     return (
-      <Card style={styles.card} mode="outlined">
+      <Card style={[styles.card, unread.length > 0 && attentionHighlight]} mode="outlined">
         <Card.Content>
+          <AttentionReason items={unread} />
           <View style={styles.topRow}>
             <View style={styles.avatarContainer}>
               <Avatar.Image size={50} source={getProfileImageSource(item.photoURL, item.gender)} />
@@ -320,7 +325,11 @@ export default function AdminUsersScreen({ navigation }: any) {
               </Button>
             </View>
             <View style={styles.iconActions}>
-              <IconButton icon="eye" size={24} onPress={() => navigation.navigate("AdminUserDetail", { userId: item.id })} />
+              <IconButton icon="eye" size={24} accessibilityLabel="View user"
+                onPress={() => {
+                  navigation.navigate("AdminUserDetail", { userId: item.id });
+                  void markRead(unread.map(update => update.id)).catch(() => {});
+                }} />
               <IconButton
                 icon="delete"
                 size={24}
@@ -393,6 +402,7 @@ export default function AdminUsersScreen({ navigation }: any) {
         renderItem={renderItem}
         refreshing={loading}
         onRefresh={fetchUsers}
+        ListHeaderComponent={loading ? undefined : <AttentionUpdates items={outsideRecords(users.map(item => item.id))} />}
         ListEmptyComponent={<Text style={styles.empty}>No users found.</Text>}
       />
     </View>

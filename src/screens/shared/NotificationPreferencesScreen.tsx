@@ -137,7 +137,7 @@ export default function NotificationPreferencesScreen() {
           : "Changes are saved automatically.";
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['left', 'right', 'bottom']}>
       <KeyboardAwareScrollView
         style={styles.screen}
         contentContainerStyle={styles.content}
@@ -147,7 +147,6 @@ export default function NotificationPreferencesScreen() {
             <Ionicons name="notifications-outline" size={28} color="#ffffff" />
           </View>
           <View style={styles.heroCopy}>
-            <Text style={styles.heroTitle}>Notification preferences</Text>
             <Text style={styles.heroText}>
               Choose which updates appear in Notifications and whether alerts
               play a sound.
@@ -283,12 +282,10 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.12)",
   },
   heroCopy: { flex: 1 },
-  heroTitle: { color: "#ffffff", fontSize: 21, fontWeight: "900" },
   heroText: {
     color: "#d6dfda",
     fontSize: 12,
     lineHeight: 18,
-    marginTop: 4,
   },
   sectionLabel: {
     color: "#62706b",

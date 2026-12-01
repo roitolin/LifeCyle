@@ -1,25 +1,30 @@
+import { AttentionReason, AttentionUpdates, MarkAttentionRead, attentionHighlight } from "@/components/NotificationAttention";
+import { useAttentionArea } from "@/providers/NotificationAttentionProvider";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   FlatList,
+  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   TextInput as NativeTextInput,
   View,
+  type ScrollViewProps,
 } from "react-native";
 import {
   Button,
-  Dialog,
   Menu,
-  Portal,
   Snackbar,
   Text,
   TextInput,
+  useTheme,
 } from "react-native-paper";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import ContentSkeleton, { SkeletonBlock } from "@/components/ContentSkeleton";
+import KeyboardAwareScrollView from "@/components/KeyboardAwareScrollView";
+import { radii } from "@/theme/spacing";
 import { MAX_FEEDBACK_LENGTH, editFeedbackEntry, feedbackSources, fetchFeedbackBoard, removeFeedbackEntry, saveFeedbackRating, saveFeedbackReaction, submitFeedbackPost, submitFeedbackReply, type FeedbackPost, type FeedbackReply, type RatingDoc } from "@/services/feedbackBoard";
 import { useResponsive } from "../../utils/responsive";
 import { useAuth } from "../../context/AuthContext";
@@ -45,6 +50,14 @@ const ACCENT = "#315f50";
 const SURFACE = "#ffffff";
 const BACKGROUND = "#f4f6f5";
 
+function renderFeedbackScroll(props: ScrollViewProps) {
+  return (
+    <KeyboardAwareScrollView {...props} bottomOffset={24}>
+      {props.children}
+    </KeyboardAwareScrollView>
+  );
+}
+
 type EditState = {
   type: "feedback" | "reply";
   feedbackId: string;
@@ -53,6 +66,8 @@ type EditState = {
 } | null;
 
 export default function AppFeedbackScreen() {
+  const { forRecord, outsideRecords } = useAttentionArea("Feedback");
+  const { colors: dialogColors } = useTheme();
   const showConfirmation = useConfirmation();
   const { isDesktop } = useResponsive();
   const { user } = useAuth();
@@ -262,13 +277,14 @@ export default function AppFeedbackScreen() {
     setFilter("all");
   };
 
-  const renderFeedbackItem = ({ item, index }: { item: FeedbackPost; index: number }) => {
+  const renderFeedbackItem = ({ item }: { item: FeedbackPost }) => {
+    const unread = canModerate ? forRecord(item.id) : [];
     const expanded = Boolean(expandedReplies[item.id]);
     const targetId = replyTargetByPost[item.id] ?? null;
     const postRating = item.publicRating ?? 0;
 
     return (
-      <View style={[styles.post, index === visiblePosts.length - 1 && styles.feedEnd]}>
+      <View style={[styles.post, unread.length > 0 && attentionHighlight]}>
         <View style={styles.authorRow}>
           <FeedbackAvatar photoURL={item.photoURL} isAnonymous={item.isAnonymous} />
           <View style={styles.authorDetails}>
@@ -282,6 +298,8 @@ export default function AppFeedbackScreen() {
         </View>
         {postRating > 0 && !item.isAnonymous && <Text style={styles.postRating}>App rating {postRating}/5</Text>}
         <Text style={styles.postText}>{item.feedback}</Text>
+        <AttentionReason items={unread} />
+        <MarkAttentionRead items={unread} />
         {Date.parse(item.updatedAt) > Date.parse(item.createdAt) && <Text style={styles.meta}>Edited</Text>}
         <View style={styles.actions}>
           <FeedbackAction state={{ selected: Boolean(item.liked) }} onPress={() => void toggleReaction("post", item)}>
@@ -334,6 +352,8 @@ export default function AppFeedbackScreen() {
         maxLength={MAX_FEEDBACK_LENGTH}
         outlineColor={BORDER}
         activeOutlineColor={ACCENT}
+        outlineStyle={styles.fieldOutline}
+        contentStyle={styles.feedbackInputContent}
         style={styles.feedbackInput}
       />
       <Text style={styles.characterCount}>{feedbackText.length} / {MAX_FEEDBACK_LENGTH}</Text>
@@ -415,7 +435,7 @@ export default function AppFeedbackScreen() {
             onPress={() => setRatingAnonymous(previous => !previous)}
           />
           <View style={styles.actions}>
-            <Button mode="contained" buttonColor={ACCENT} disabled={savingRating || !rating} loading={savingRating} onPress={() => void saveRating(rating)}>
+            <Button mode="contained" style={styles.button} buttonColor={ACCENT} disabled={savingRating || !rating} loading={savingRating} onPress={() => void saveRating(rating)}>
               Save rating
             </Button>
             {hasSavedRating && <FeedbackAction destructive disabled={savingRating} onPress={() => void saveRating(0)}>Remove saved rating</FeedbackAction>}
@@ -425,17 +445,23 @@ export default function AppFeedbackScreen() {
     </View>
   );
 
+  const dismissEditor = () => {
+    if (!savingEdit) setEditState(null);
+  };
+
   return (
     <View style={[styles.screen, isDesktop && styles.screenDesktop]}>
       <FlatList
         data={visiblePosts}
         keyExtractor={item => item.id}
         renderItem={renderFeedbackItem}
+        renderScrollComponent={renderFeedbackScroll}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={isDesktop ? "none" : "on-drag"}
         ListHeaderComponent={
           <View>
+            {canModerate ? <AttentionUpdates items={outsideRecords(feedbacks.map(item => item.id))} /> : null}
             <View style={styles.headingRow}>
               <Text accessibilityRole="header" style={styles.title}>Feedback posts</Text>
               {!loading && <Text accessibilityLiveRegion="polite" style={styles.meta}>
@@ -445,6 +471,7 @@ export default function AppFeedbackScreen() {
             <View style={styles.headerActions}>
               <Button
                 mode="outlined"
+                style={styles.button}
                 compact
                 accessibilityState={{ expanded: activePanel === "post" }}
                 disabled={loading || !viewerId}
@@ -453,6 +480,7 @@ export default function AppFeedbackScreen() {
               >{activePanel === "post" ? "Close feedback form" : "Write feedback"}</Button>
               <Button
                 mode="outlined"
+                style={styles.button}
                 compact
                 accessibilityState={{ expanded: activePanel === "ratings" }}
                 disabled={loading || !viewerId}
@@ -486,6 +514,7 @@ export default function AppFeedbackScreen() {
                   anchor={
                     <Button
                       mode="text"
+                      style={styles.button}
                       compact
                       accessibilityLabel={`Sort feedback posts: ${sort.label}`}
                       accessibilityState={{ expanded: sortMenuOpen }}
@@ -520,7 +549,7 @@ export default function AppFeedbackScreen() {
         ListEmptyComponent={loading ? (
           <ContentSkeleton label="Loading feedback">
             {[0, 1].map(index => (
-              <View key={index} style={[styles.post, styles.placeholder, index === 1 && styles.feedEnd]}>
+              <View key={index} style={[styles.post, styles.placeholder]}>
                 <View style={styles.authorRow}>
                   <SkeletonBlock style={styles.avatarPlaceholder} />
                   <View style={styles.authorDetails}>
@@ -534,7 +563,7 @@ export default function AppFeedbackScreen() {
             ))}
           </ContentSkeleton>
         ) : (
-          <View style={[styles.post, styles.feedEnd, styles.empty]}>
+          <View style={[styles.post, styles.empty]}>
             {loadError && feedbacks.length === 0 ? (
               <>
                 <Text accessibilityRole="alert" style={styles.sectionTitle}>{loadError}</Text>
@@ -551,18 +580,35 @@ export default function AppFeedbackScreen() {
         contentContainerStyle={styles.listContent}
       />
 
-      <Portal>
-        <Dialog visible={Boolean(editState)} onDismiss={() => !savingEdit && setEditState(null)}>
-          <Dialog.Title>Edit {editState?.type === "reply" ? "reply" : "feedback"}</Dialog.Title>
-          <Dialog.Content>
-            <TextInput mode="outlined" multiline maxLength={MAX_FEEDBACK_LENGTH} editable={!savingEdit} value={editText} onChangeText={setEditText} placeholder="Update your text" />
-          </Dialog.Content>
-          <Dialog.Actions>
-            <Button disabled={savingEdit} onPress={() => setEditState(null)}>Cancel</Button>
-            <Button onPress={saveEdit} loading={savingEdit} disabled={savingEdit || !editText.trim()}>Save</Button>
-          </Dialog.Actions>
-        </Dialog>
-      </Portal>
+      <Modal visible={Boolean(editState)} transparent animationType="fade" onRequestClose={dismissEditor}>
+        <View style={[styles.editorOverlay, { backgroundColor: dialogColors.backdrop }]}>
+          <KeyboardAwareScrollView style={styles.editorScroll} contentContainerStyle={styles.editorContent}>
+            <Pressable accessible={false} importantForAccessibility="no" style={StyleSheet.absoluteFill} onPress={dismissEditor} />
+            <View style={[styles.editorCard, { backgroundColor: dialogColors.elevation.level3 }]} accessibilityViewIsModal onAccessibilityEscape={dismissEditor}>
+              <Text accessibilityRole="header" variant="headlineSmall">
+                Edit {editState?.type === "reply" ? "reply" : "feedback"}
+              </Text>
+              <TextInput
+                mode="outlined"
+                multiline
+                maxLength={MAX_FEEDBACK_LENGTH}
+                editable={!savingEdit}
+                value={editText}
+                onChangeText={setEditText}
+                accessibilityLabel="Update your text"
+                placeholder="Update your text"
+                outlineStyle={styles.fieldOutline}
+                contentStyle={styles.feedbackInputContent}
+                style={styles.feedbackInput}
+              />
+              <View style={styles.editorActions}>
+                <Button style={styles.button} disabled={savingEdit} onPress={dismissEditor}>Cancel</Button>
+                <Button style={styles.button} onPress={saveEdit} loading={savingEdit} disabled={savingEdit || !editText.trim()}>Save</Button>
+              </View>
+            </View>
+          </KeyboardAwareScrollView>
+        </View>
+      </Modal>
 
       <Snackbar visible={snackbarVisible} onDismiss={() => setSnackbarVisible(false)} duration={2200}>
         {snackbarText}
@@ -580,28 +626,27 @@ const styles = StyleSheet.create({
   meta: { color: MUTED, fontSize: 12 },
   headingRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 },
   headerActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginVertical: 12 },
-  panel: { gap: 8, padding: 12, marginBottom: 12, borderWidth: 1, borderColor: BORDER, borderRadius: 6, backgroundColor: SURFACE },
+  panel: { gap: 8, padding: 12, marginBottom: 12, borderWidth: 1, borderColor: BORDER, borderRadius: radii.lg, backgroundColor: SURFACE },
   toolbar: {
     padding: 12, gap: 8, borderWidth: 1, borderColor: BORDER,
-    borderTopLeftRadius: 6, borderTopRightRadius: 6, backgroundColor: SURFACE,
+    borderRadius: radii.lg, backgroundColor: SURFACE, marginBottom: 8,
   },
   searchRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 4 },
   searchInput: {
     flex: 1, flexBasis: 155, minHeight: 38, paddingHorizontal: 9, paddingVertical: 5,
-    borderWidth: 1, borderColor: BORDER, borderRadius: 5, color: INK, fontSize: 13,
+    borderWidth: 1, borderColor: BORDER, borderRadius: radii.md, color: INK, fontSize: 13,
   },
   filters: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   filterButton: {
     minHeight: 36, justifyContent: "center", paddingHorizontal: 8,
-    borderRadius: 4, borderWidth: 1, borderColor: BORDER,
+    borderRadius: radii.sm, borderWidth: 1, borderColor: BORDER,
   },
   selectedFilter: { backgroundColor: "#eef4f1", borderColor: ACCENT },
   filterLabel: { color: ACCENT, fontSize: 13, fontWeight: "600" },
   post: {
-    padding: 12, borderBottomWidth: 1, borderLeftWidth: 1, borderRightWidth: 1,
+    padding: 12, marginBottom: 8, borderWidth: 1, borderRadius: radii.lg,
     borderColor: BORDER, backgroundColor: SURFACE,
   },
-  feedEnd: { borderBottomLeftRadius: 6, borderBottomRightRadius: 6 },
   authorRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
   authorDetails: { flex: 1, minWidth: 0 },
   byline: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 },
@@ -611,8 +656,19 @@ const styles = StyleSheet.create({
   postText: { color: INK, fontSize: 14, lineHeight: 21, marginTop: 8 },
   actions: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 4, marginTop: 4 },
   feedbackInput: { minHeight: 92, backgroundColor: SURFACE },
+  feedbackInputContent: { maxHeight: 160 },
+  fieldOutline: { borderRadius: radii.md },
   characterCount: { textAlign: "right", color: MUTED, fontSize: 12 },
-  saveButton: { alignSelf: "flex-start" },
+  button: { borderRadius: radii.md },
+  saveButton: { alignSelf: "flex-start", borderRadius: radii.md },
+  editorOverlay: { flex: 1 },
+  editorScroll: { flex: 1 },
+  editorContent: { flexGrow: 1, justifyContent: "center", padding: 20 },
+  editorCard: {
+    width: "100%", maxWidth: 440, alignSelf: "center", gap: 12, padding: 18,
+    borderRadius: radii.lg,
+  },
+  editorActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 4 },
   distribution: { gap: 8 },
   distributionRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   starLabel: { color: "#8a5e08", minWidth: 28, fontSize: 13 },

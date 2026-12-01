@@ -54,14 +54,13 @@ export default function AccountActivityLogScreen() {
   );
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['left', 'right', 'bottom']}>
       <KeyboardAwareScrollView style={styles.screen} contentContainerStyle={styles.content}>
         <View style={styles.hero}>
           <View style={styles.heroIcon}>
             <Ionicons name='time-outline' size={28} color='#ffffff' />
           </View>
           <View style={styles.heroCopy}>
-            <Text style={styles.heroTitle}>Login & logout history</Text>
             <Text style={styles.heroText}>Review when and where your account was accessed.</Text>
           </View>
           <TouchableOpacity accessibilityLabel='Refresh activity log' disabled={loading} onPress={loadActivity} style={styles.refreshButton}>
@@ -168,8 +167,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.12)',
   },
   heroCopy: { flex: 1 },
-  heroTitle: { color: '#ffffff', fontSize: 20, fontWeight: '900' },
-  heroText: { color: '#d6dfda', fontSize: 12, lineHeight: 18, marginTop: 3 },
+  heroText: { color: '#d6dfda', fontSize: 12, lineHeight: 18 },
   refreshButton: {
     width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center',
     backgroundColor: 'rgba(255,255,255,0.12)',

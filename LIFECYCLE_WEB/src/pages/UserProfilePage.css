@@ -296,6 +296,10 @@
 .settings-password-form input {
   @apply w-full border border-[color:var(--border)] text-[color:var(--text-main)] [font:inherit] [outline:none] mt-[7px] px-[12px] py-[10px] rounded-[4px] border-solid focus:border-[color:var(--sp-accent)];
 }
+.settings-password-strength {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
 .settings-inline-action {
   @apply flex items-center justify-between gap-[20px] p-[18px];
 }

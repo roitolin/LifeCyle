@@ -3,6 +3,8 @@ import { APP_ICON_TRANSPARENT_URL } from '@/assets/appIconAssets'
 import { PAYOUT_CHANNEL_LOGOS } from '@/assets/paymentLogoAssets'
 import { formatSubscriptionDate } from '@/utils/subscription'
 import type { PaymentSubmission } from './AdminPaymentsPage'
+import AttentionRecord from '@/components/AttentionRecord'
+import { adminPaymentRecordKeys } from '@/utils/notificationAttention'
 import '../../components/XenditShopPaymentCard.css'
 
 function peso(value: number) {
@@ -55,6 +57,7 @@ export default function AdminShopPaymentReceipt({ payment, busy, onClose, onVeri
           <button type="button" className="pm-receipt-x" onClick={onClose} aria-label="Close payment receipt">×</button>
           <div className={`pm-receipt-status-icon ${status === 'verified' ? 'verified' : status === 'rejected' ? 'rejected' : ''}`} aria-hidden="true">{status === 'verified' ? '✓' : status === 'rejected' ? '!' : '…'}</div>
           <h3 id="admin-payment-receipt-title">{title}</h3>
+          <AttentionRecord admin pages={['/admin/payments']} paymentSection="submissions" target={payment.id} keys={adminPaymentRecordKeys('submissions')} />
           <p>{message}</p>
           <div className="admin-receipt-hero-amount"><span>{status === 'verified' ? 'AMOUNT PAID' : 'AMOUNT'}</span><strong>{peso(payment.amount)}</strong></div>
         </header>

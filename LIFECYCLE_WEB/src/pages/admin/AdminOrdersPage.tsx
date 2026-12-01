@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import AttentionRecord from '@/components/AttentionRecord'
 import { Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh'
@@ -289,7 +290,7 @@ function AdminOrdersPage() {
               {filtered.map((item) => (
                 <tr key={item.id}>
                   <td data-label="Deceased">{item.deceasedFullName || '—'}</td>
-                  <td data-label="Item">{item.productName || 'Custom casket design'}</td>
+                  <td data-label="Item">{item.productName || 'Custom casket design'}<AttentionRecord admin markWhenVisible={false} pages={['/admin/orders']} target={item.id} keys={['requestId', 'serviceRequestId']} /></td>
                   <td data-label="Shop">{item.shopName || item.shopId || '—'}</td>
                   <td data-label="Requester">
                     {item.requesterName ? <strong>{item.requesterName}</strong> : null}

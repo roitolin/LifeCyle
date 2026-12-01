@@ -7,10 +7,12 @@ import { useAlertDialog } from '@/hooks/useAlertDialog'
 import BrandLogo from '@/components/BrandLogo'
 import RequestPaymentActions from '@/components/RequestPaymentActions'
 import RemainingBalancePaymentCard from '@/components/RemainingBalancePaymentCard'
+import RequestProductReview from '@/components/RequestProductReview'
 import { canPayRemainingBalance } from '@/utils/remainingBalancePayments'
 import DeathCertificateVaultCard from '@/components/DeathCertificateVaultCard'
 import PageBackButton from '@/components/PageBackButton'
 import AccountTaskHeader from '@/components/AccountTaskHeader'
+import AttentionRecord from '@/components/AttentionRecord'
 import { syncServiceXenditCheckout } from '@/utils/serviceXendit'
 import './MyServiceRequestsPage.css'
 
@@ -25,6 +27,7 @@ type ServiceRequest = {
   requesterId: string
   shopId: string
   shopName: string | null
+  productId?: string | null
   productName: string
   productImageUrl?: string | null
   productPrice?: number | string | null
@@ -599,16 +602,24 @@ export default function MyServiceRequestsPage({ detailRequestId = '', showPaymen
     if (submittingId || !viewerId) return
     setSubmittingId(request.id)
     try {
-      const { error } = await supabase
+      const completedAt = new Date().toISOString()
+      const { data: completed, error } = await supabase
         .from('funeral_service_requests')
         .update({
           status: 'completed',
-          completedAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
+          completedAt,
+          updatedAt: completedAt,
         })
         .eq('id', request.id)
+        .eq('requesterId', viewerId)
         .eq('status', 'awaiting_customer_confirmation')
+        .select('id, requestType, productId')
+        .maybeSingle()
       if (error) throw error
+      if (!completed) {
+        void loadRequests(viewerId)
+        throw new Error('The request has changed. Open its details to see the current status.')
+      }
 
       try {
         await supabase.from('notifications').insert({
@@ -623,13 +634,12 @@ export default function MyServiceRequestsPage({ detailRequestId = '', showPaymen
         // Notification failure is non-blocking.
       }
 
-      openAlert({
-        title: 'Marked as Done',
-        message: 'Thank you for confirming! The shop will see that this request has been completed.',
-        tone: 'info',
-        okLabel: 'Done',
-      })
-      if (viewerId) void loadRequests(viewerId)
+      setRequests(current => current.map(row => (
+        row.id === completed.id ? { ...row, ...completed, status: 'completed', completedAt, updatedAt: completedAt } : row
+      )))
+      const reviewHash = completed.requestType === 'catalog_product' && completed.productId ? '#product-review' : ''
+      navigate(`/user/requests/${encodeURIComponent(completed.id)}${reviewHash}`, { replace: detailRequestId === completed.id })
+      window.scrollTo(0, 0)
     } catch (err: any) {
       openAlert({ title: 'Confirm Failed', message: 'Failed to confirm completion: ' + (err?.message || 'Unknown error.'), tone: 'danger', okLabel: 'Dismiss' })
     } finally {
@@ -770,6 +780,7 @@ export default function MyServiceRequestsPage({ detailRequestId = '', showPaymen
                     </div>
                   </div>
                   <div className="requests-card-header-right" style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
+                    <AttentionRecord pages={['/user/requests', '/user/purchase']} target={request.id} keys={['requestId', 'serviceRequestId', 'id']} />
                     <span className={`requests-status status-${(request.status || 'pending').toLowerCase()}`}>{payMeta.label}</span>
                     {showDownpaymentBadge ? (
                       <span className="requests-status status-payment_verified">Downpayment Confirmed</span>
@@ -976,7 +987,7 @@ export default function MyServiceRequestsPage({ detailRequestId = '', showPaymen
                           disabled={Boolean(submittingId)}
                           onClick={() => void handleConfirmCompletion(request)}
                         >
-                          {submittingId === request.id ? 'Confirming…' : 'Mark as Done'}
+                          {submittingId === request.id ? 'Completing…' : 'Complete service'}
                         </button>
                       )}
                     </div>
@@ -995,7 +1006,7 @@ export default function MyServiceRequestsPage({ detailRequestId = '', showPaymen
                           disabled={Boolean(submittingId)}
                           onClick={() => void handleConfirmCompletion(request)}
                         >
-                          {submittingId === request.id ? 'Confirming...' : 'Mark as done'}
+                          {submittingId === request.id ? 'Completing…' : 'Complete service'}
                         </button>
                       ) : null}
                       {canSubmit ? (
@@ -1068,6 +1079,7 @@ export default function MyServiceRequestsPage({ detailRequestId = '', showPaymen
               aria-label="Request details"
             >
               <div className="requests-modal-header requests-pd-header">
+                <AttentionRecord pages={['/user/requests', '/user/purchase']} target={detail.id} keys={['requestId', 'serviceRequestId', 'id']} />
                 <div className="requests-pd-title-row">
                   <PageBackButton fallbackTo="/user/requests" className="requests-detail-back" />
                 </div>
@@ -1120,6 +1132,17 @@ export default function MyServiceRequestsPage({ detailRequestId = '', showPaymen
                     <p style={{ color: payDetail.text }}>{payDetail.message}</p>
                   </div>
                 </div>
+
+                {paymentStatus === 'completed' && detail.requestType === 'catalog_product' && detail.productId && viewerId === detail.requesterId ? (
+                  <RequestProductReview
+                    key={detail.id}
+                    productId={detail.productId}
+                    shopId={detail.shopId}
+                    viewerId={viewerId}
+                    displayName={profile?.fullName}
+                    focusOnMount={hash === '#product-review'}
+                  />
+                ) : null}
 
                 <section className="requests-detail-groups" aria-label="Request information">
                   <details open>
@@ -1374,7 +1397,7 @@ export default function MyServiceRequestsPage({ detailRequestId = '', showPaymen
                           disabled={Boolean(submittingId)}
                           onClick={() => void handleConfirmCompletion(detail)}
                         >
-                          {submittingId === detail.id ? 'Confirming…' : 'Confirm as Done'}
+                          {submittingId === detail.id ? 'Completing…' : 'Complete service'}
                         </button>
                       </>
                     ) : null}

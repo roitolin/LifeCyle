@@ -252,6 +252,7 @@ export default function FuneralProductViewScreen({ navigation, route }: any) {
   const variationSheetProgress = useRef(new Animated.Value(0)).current;
 
   const product = (route?.params?.product || null) as ProductViewItem | null;
+  const reviewOnly = route?.params?.reviewOnly === true;
 
   useFocusEffect(useCallback(() => {
     productFocusedRef.current = true;
@@ -284,7 +285,7 @@ export default function FuneralProductViewScreen({ navigation, route }: any) {
   }, [addedToCartVisible, cartNoticeProgress, navigation, reducedMotion]);
 
   useEffect(() => {
-    if (!product?.id) return;
+    if (reviewOnly || !product?.id) return;
     let active = true;
     const syncFavorites = (ids: Set<string>) => {
       setIsFavorite(ids.has(product.id));
@@ -293,7 +294,7 @@ export default function FuneralProductViewScreen({ navigation, route }: any) {
     void loadFavoriteProductIds().then((ids) => { if (active) syncFavorites(ids); });
     const unsubscribe = subscribeFavoriteProducts(syncFavorites);
     return () => { active = false; unsubscribe(); };
-  }, [product?.id]);
+  }, [product?.id, reviewOnly]);
 
   const imageWidth = Math.max(width, 1);
   const imageHeight = Math.min(imageWidth, 420);
@@ -408,6 +409,7 @@ export default function FuneralProductViewScreen({ navigation, route }: any) {
   }, [loadReviews]);
 
   useEffect(() => {
+    if (reviewOnly) return;
     let cancelled = false;
 
     const loadShopContext = async () => {
@@ -516,7 +518,7 @@ export default function FuneralProductViewScreen({ navigation, route }: any) {
     return () => {
       cancelled = true;
     };
-  }, [product?.id, product?.shopId, product?.shopName]);
+  }, [product?.id, product?.shopId, product?.shopName, reviewOnly]);
 
   const ratingSummary = useMemo(() => summarizeProductRatings(ratings), [ratings]);
   const averageRating = ratingSummary.average;
@@ -972,6 +974,73 @@ export default function FuneralProductViewScreen({ navigation, route }: any) {
     setVariationPreviewVisible(true);
   };
 
+  const reviewComposer = (
+    <View style={styles.marketPanel}>
+      <View style={styles.reviewComposerHeader}>
+        <View style={styles.reviewComposerTitleWrap}>
+          <Text style={styles.marketPanelTitle}>Rate this product</Text>
+          <Text style={styles.reviewComposerSubtitle}>Tap a star and share your experience with other families.</Text>
+        </View>
+      </View>
+
+      {!purchaseChecked ? (
+        <View style={styles.reviewCheckingRow}>
+          <ActivityIndicator size="small" color={colors.primary} />
+          <Text style={styles.reviewCheckingText}>Checking your order eligibility...</Text>
+        </View>
+      ) : !auth.currentUser ? (
+        <View style={styles.reviewGateBox}>
+          <Ionicons name="lock-closed" size={18} color="#62706b" />
+          <Text style={styles.reviewGateText}>Log in to rate and comment on this product.</Text>
+        </View>
+      ) : !hasPurchased ? (
+        <View style={styles.reviewGateBox}>
+          <Ionicons name="lock-closed" size={18} color="#62706b" />
+          <Text style={styles.reviewGateText}>Only the customer with a verified payment for this exact casket can rate and comment.</Text>
+        </View>
+      ) : (
+        <>
+          <View style={styles.verifiedBuyerRow}>
+            <Ionicons name="checkmark-circle" size={17} color={colors.primary} />
+            <Text style={styles.verifiedBuyerText}>Verified casket order confirmed</Text>
+          </View>
+          <View style={styles.ratingPickerRow}>
+            {RATING_VALUES.map((value) => (
+              <TouchableOpacity key={value} style={styles.ratingButton} activeOpacity={0.85} onPress={() => setRating((current) => (current === value ? 0 : value))}>
+                <Text style={[styles.ratingPickerIcon, value <= rating && styles.ratingPickerIconActive]}>{"\u2605"}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          <TouchableOpacity style={[styles.submitButton, !rating || savingRating ? styles.submitButtonDisabled : null]} disabled={!rating || savingRating} onPress={() => void saveMyRating()}>
+            <Text style={styles.submitButtonText}>{savingRating ? "Saving..." : "Save My Rating"}</Text>
+          </TouchableOpacity>
+          <TextInput multiline placeholder="Write your feedback about this product" placeholderTextColor="#94a3b8" style={styles.feedbackInput} value={feedbackText} onChangeText={setFeedbackText} textAlignVertical="top" />
+          <TouchableOpacity style={[styles.submitButton, postingFeedback ? styles.submitButtonDisabled : null]} disabled={postingFeedback} onPress={() => void submitFeedback()}>
+            <Text style={styles.submitButtonText}>{postingFeedback ? "Posting..." : "Post Feedback"}</Text>
+          </TouchableOpacity>
+        </>
+      )}
+    </View>
+  );
+
+  if (reviewOnly) {
+    return (
+      <SafeAreaView style={styles.screen}>
+        <View style={styles.topBar}>
+          <AppBackButton style={styles.topBackButton} onPress={() => navigation.goBack()} />
+          <Text accessibilityRole="header" style={styles.reviewScreenTitle}>Product review</Text>
+        </View>
+        <KeyboardAwareScrollView style={styles.screen} contentContainerStyle={styles.reviewScreenContent}>
+          <Text style={styles.marketPanelTitle}>{product.name}</Text>
+          {reviewComposer}
+          <TouchableOpacity accessibilityRole="button" style={styles.viewAllReviewsButton} onPress={() => navigation.goBack()}>
+            <Text style={styles.viewAllReviewsText}>Back to service request</Text>
+          </TouchableOpacity>
+        </KeyboardAwareScrollView>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView edges={["left", "right"]} style={styles.screen}>
       <View style={[styles.topBar, { paddingTop: insets.top + spacing.sm }]}>
@@ -1176,52 +1245,7 @@ export default function FuneralProductViewScreen({ navigation, route }: any) {
           ) : null}
         </View>
 
-        <View style={styles.marketPanel}>
-          <View style={styles.reviewComposerHeader}>
-            <View style={styles.reviewComposerTitleWrap}>
-              <Text style={styles.marketPanelTitle}>Rate this product</Text>
-              <Text style={styles.reviewComposerSubtitle}>Tap a star and share your experience with other families.</Text>
-            </View>
-          </View>
-
-          {!purchaseChecked ? (
-            <View style={styles.reviewCheckingRow}>
-              <ActivityIndicator size="small" color={colors.primary} />
-              <Text style={styles.reviewCheckingText}>Checking your order eligibility...</Text>
-            </View>
-          ) : !auth.currentUser ? (
-            <View style={styles.reviewGateBox}>
-              <Ionicons name="lock-closed" size={18} color="#62706b" />
-              <Text style={styles.reviewGateText}>Log in to rate and comment on this product.</Text>
-            </View>
-          ) : !hasPurchased ? (
-            <View style={styles.reviewGateBox}>
-              <Ionicons name="lock-closed" size={18} color="#62706b" />
-              <Text style={styles.reviewGateText}>Only the customer with a verified payment for this exact casket can rate and comment.</Text>
-            </View>
-          ) : (
-            <>
-              <View style={styles.verifiedBuyerRow}>
-                <Ionicons name="checkmark-circle" size={17} color={colors.primary} />
-                <Text style={styles.verifiedBuyerText}>Verified casket order confirmed</Text>
-              </View>
-              <View style={styles.ratingPickerRow}>
-                {RATING_VALUES.map((value) => (
-                  <TouchableOpacity key={value} style={styles.ratingButton} activeOpacity={0.85} onPress={() => setRating((current) => (current === value ? 0 : value))}>
-                    <Text style={[styles.ratingPickerIcon, value <= rating && styles.ratingPickerIconActive]}>{"\u2605"}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-              <TouchableOpacity style={[styles.submitButton, !rating || savingRating ? styles.submitButtonDisabled : null]} disabled={!rating || savingRating} onPress={() => void saveMyRating()}>
-                <Text style={styles.submitButtonText}>{savingRating ? "Saving..." : "Save My Rating"}</Text>
-              </TouchableOpacity>
-              <TextInput multiline placeholder="Write your feedback about this product" placeholderTextColor="#94a3b8" style={styles.feedbackInput} value={feedbackText} onChangeText={setFeedbackText} textAlignVertical="top" />
-              <TouchableOpacity style={[styles.submitButton, postingFeedback ? styles.submitButtonDisabled : null]} disabled={postingFeedback} onPress={() => void submitFeedback()}>
-                <Text style={styles.submitButtonText}>{postingFeedback ? "Posting..." : "Post Feedback"}</Text>
-              </TouchableOpacity>
-            </>
-          )}
-        </View>
+        {reviewComposer}
 
         <View style={styles.shopMarketPanel}>
           <View style={styles.shopTrustHeader}>
@@ -2603,6 +2627,8 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     fontWeight: "800",
   },
+  reviewScreenTitle: { flex: 1, marginStart: spacing.md, color: colors.surface, fontSize: 17, fontWeight: "800" },
+  reviewScreenContent: { alignSelf: "center", width: "100%", maxWidth: 640, padding: spacing.lg, gap: spacing.md },
   marketPanel: {
     marginHorizontal: spacing.lg,
     borderTopWidth: 1,

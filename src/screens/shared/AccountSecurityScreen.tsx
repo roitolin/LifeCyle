@@ -13,14 +13,13 @@ type SettingsButtonProps = {
 
 export default function AccountSecurityScreen({ navigation }: any) {
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['left', 'right', 'bottom']}>
       <KeyboardAwareScrollView style={styles.screen} contentContainerStyle={styles.content}>
         <View style={styles.hero}>
           <View style={styles.heroIcon}>
             <Ionicons name='settings-outline' size={28} color='#ffffff' />
           </View>
           <View style={styles.heroCopy}>
-            <Text style={styles.heroTitle}>Account settings</Text>
             <Text style={styles.heroText}>Manage passwords, signed-in devices, privacy, and account activity.</Text>
           </View>
         </View>
@@ -105,8 +104,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.12)',
   },
   heroCopy: { flex: 1 },
-  heroTitle: { color: '#ffffff', fontSize: 21, fontWeight: '900' },
-  heroText: { color: '#d6dfda', fontSize: 12, lineHeight: 18, marginTop: 4 },
+  heroText: { color: '#d6dfda', fontSize: 12, lineHeight: 18 },
   sectionLabel: { color: '#62706b', fontSize: 11, fontWeight: '800', marginLeft: 2, marginBottom: 9 },
   secondSectionLabel: { marginTop: 20 },
   menuCard: {

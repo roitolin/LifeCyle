@@ -1,0 +1,93 @@
+.requests-product-review {
+  margin-block: 16px;
+  padding: clamp(16px, 3vw, 24px);
+  border: 1px solid #d9e1dd;
+  border-radius: 10px;
+  background: #fff;
+  scroll-margin-top: 96px;
+}
+
+.requests-product-review h3 {
+  margin: 0;
+  color: #20312b;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.requests-product-review > p {
+  margin: 4px 0 16px;
+  color: #52635d;
+  overflow-wrap: anywhere;
+}
+
+.requests-product-review fieldset {
+  min-width: 0;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+
+.requests-product-review legend,
+.requests-product-review label[for] {
+  display: block;
+  color: #20312b;
+  font-weight: 650;
+}
+
+.requests-review-stars {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 2px 0 12px;
+}
+
+.requests-review-stars label {
+  position: relative;
+  cursor: pointer;
+}
+
+.requests-review-stars input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.requests-review-stars span {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
+  color: #52635d;
+  font-size: 26px;
+}
+
+.requests-review-stars .is-filled span {
+  color: #8b620d;
+}
+
+.requests-review-stars input:focus-visible + span {
+  outline: 2px solid #315f50;
+  outline-offset: -2px;
+}
+
+.requests-product-review textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid #cbd6d0;
+  border-radius: 6px;
+  font: inherit;
+  resize: vertical;
+}
+
+.requests-review-message {
+  margin: 10px 0 0;
+  color: #315f50;
+}
+
+.requests-review-message[role='alert'] {
+  color: #a02032;
+}
