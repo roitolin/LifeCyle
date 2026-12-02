@@ -1,0 +1,22 @@
+.admin-user-avatar {
+  display: block;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--admin-border, #d8e0dc);
+  border-radius: 50%;
+  background: #f4f6f5;
+  object-fit: cover;
+}
+
+.admin-user-avatar.admin-user-avatar-large {
+  width: 76px;
+  height: 76px;
+}
+
+@media (max-width: 640px) {
+  .admin-user-avatar.admin-user-avatar-large {
+    width: 56px;
+    height: 56px;
+  }
+}

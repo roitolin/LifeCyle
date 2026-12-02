@@ -22,7 +22,7 @@ import {
   markNotificationsUnread,
   isChatNotificationType,
 } from "../../utils/supabaseNotifications";
-import { CommonActions } from "@react-navigation/native";
+import { CommonActions, useFocusEffect } from "@react-navigation/native";
 import { supabase } from "../../services/supabaseClient";
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
@@ -35,6 +35,7 @@ import { useConfirmation, useConfirmationDialog } from '@/providers/Confirmation
 import { MarkAttentionRead, attentionColor, attentionHighlight } from "@/components/NotificationAttention";
 import { useNotificationAttention } from "@/providers/NotificationAttentionProvider";
 import { attentionTarget, paymentSection, requestTarget } from "@/utils/notificationAttention";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 
 type Notification = {
   id: string;
@@ -174,25 +175,34 @@ export default function NotificationsScreen({ navigation, route }: any) {
     ].filter((section) => section.data.length > 0);
   }, [filteredNotifications]);
   const lastRefreshTokenRef = useRef<number | null>(null);
+  const fetchRevision = useRef(0);
 
-  const fetchNotifications = useCallback(async () => {
-    if (!currentUserId) return;
-    setLoading(true);
+  const fetchNotifications = useCallback(async (showError = false) => {
+    const revision = ++fetchRevision.current;
     try {
-      const list = await fetchNotificationsForUser(currentUserId);
-      setAllNotifications(list);
+      const list = currentUserId ? await fetchNotificationsForUser(currentUserId) : [];
+      if (revision === fetchRevision.current) setAllNotifications(list);
     } catch (error) {
       console.error(error);
-      Alert.alert("Error", "Failed to load notifications.");
+      if (showError && revision === fetchRevision.current) Alert.alert("Error", "Failed to load notifications.");
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (revision === fetchRevision.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [currentUserId]);
 
-  useEffect(() => {
-    fetchNotifications();
-  }, [fetchNotifications]);
+  useFocusEffect(useCallback(() => {
+    void fetchNotifications(true);
+    return () => { fetchRevision.current += 1; };
+  }, [fetchNotifications]));
+
+  useRealtimeRefresh(
+    [{ table: "notifications", filter: `userId=eq.${currentUserId}` }],
+    fetchNotifications,
+    Boolean(currentUserId),
+  );
 
   useEffect(() => {
     let active = true;
@@ -225,7 +235,7 @@ export default function NotificationsScreen({ navigation, route }: any) {
     if (!refreshToken || refreshToken === lastRefreshTokenRef.current) return;
     lastRefreshTokenRef.current = refreshToken;
     setRefreshing(true);
-    void fetchNotifications();
+    void fetchNotifications(true);
   }, [fetchNotifications, route?.params?.refreshToken]);
 
   const markAsRead = async (id: string) => {
@@ -558,6 +568,7 @@ export default function NotificationsScreen({ navigation, route }: any) {
     if (read.length === 0) return;
     try {
       await deleteNotificationsByIds(read.map((item: any) => item.id));
+      void refreshAttention();
       setAllNotifications((prev) =>
         prev.filter((n) => !read.some((item) => item.id === n.id))
       );
@@ -831,7 +842,7 @@ export default function NotificationsScreen({ navigation, route }: any) {
             refreshing={refreshing}
             onRefresh={() => {
               setRefreshing(true);
-              void fetchNotifications();
+              void fetchNotifications(true);
             }}
           />
         }

@@ -17,11 +17,16 @@ export function useRealtimeRefresh(
   sources: RealtimeSource[],
   refresh: () => void | Promise<unknown>,
   enabled = true,
+  onInsert?: (table: string, id: string) => void,
 ) {
   const refreshRef = useRef(refresh)
   useEffect(() => {
     refreshRef.current = refresh
   }, [refresh])
+  const onInsertRef = useRef(onInsert)
+  useEffect(() => {
+    onInsertRef.current = onInsert
+  }, [onInsert])
 
   const subscriptionKey = enabled && sources.length ? JSON.stringify(sources) : ''
   useFocusEffect(useCallback(() => {
@@ -59,7 +64,12 @@ export function useRealtimeRefresh(
 
     for (const { table, filter, includeDeletes } of tables) {
       for (const event of includeDeletes ? [...CHANGE_EVENTS, 'DELETE'] as const : CHANGE_EVENTS) {
-        channel.on('postgres_changes', { event, schema: 'public', table, filter, select: ['id'] }, scheduleRefresh)
+        channel.on('postgres_changes', { event, schema: 'public', table, filter, select: ['id'] }, payload => {
+          scheduleRefresh()
+          if (closed || !isVisible() || payload?.eventType !== 'INSERT') return
+          const id = payload.new.id
+          if (typeof id === 'string') onInsertRef.current?.(table, id)
+        })
       }
     }
     channel.subscribe(status => {

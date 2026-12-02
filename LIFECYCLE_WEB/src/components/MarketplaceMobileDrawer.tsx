@@ -1,11 +1,11 @@
 import type { ReactNode, RefObject } from 'react'
 import { Link } from 'react-router-dom'
-import AnnouncementDropdown from '@/components/AnnouncementDropdown'
 import LogoutLink from '@/components/LogoutLink'
-import { getProfileAvatar } from '@/utils/profileAvatar'
+import { useAccountProfile } from '@/hooks/useAccountProfile'
+import { announcementsPath } from '@/utils/announcementPaths'
 import './MarketplaceMobileDrawer.css'
 
-type DrawerIconName = 'home' | 'account' | 'shop' | 'messages' | 'requests' | 'notifications' | 'help'
+type DrawerIconName = 'home' | 'account' | 'shop' | 'messages' | 'requests' | 'notifications' | 'help' | 'announcements'
 
 const DRAWER_ICON_PATHS: Record<DrawerIconName, ReactNode> = {
   home: <><path d='m3 11 9-8 9 8' /><path d='M5 10v10h14V10' /><path d='M9 20v-6h6v6' /></>,
@@ -15,6 +15,7 @@ const DRAWER_ICON_PATHS: Record<DrawerIconName, ReactNode> = {
   requests: <><rect x='5' y='4' width='14' height='17' rx='2' /><rect x='9' y='2' width='6' height='4' rx='1' /><path d='M9 11h6M9 15h6' /></>,
   notifications: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" /><path d="M10 21a2 2 0 0 0 4 0" /></>,
   help: <><circle cx='12' cy='12' r='9' /><path d='M9.7 9a2.5 2.5 0 1 1 3.7 2.2c-.9.5-1.4 1.1-1.4 2.3' /><path d='M12 17h.01' /></>,
+  announcements: <><path d='m3 11 18-5v12L3 14v-3Z' /><path d='m6 14 1 6h4l-1-5' /></>,
 }
 
 function DrawerIcon({ name }: { name: DrawerIconName }) {
@@ -30,10 +31,6 @@ type MarketplaceMobileDrawerProps = {
   onClose: () => void
   closeButtonRef: RefObject<HTMLButtonElement | null>
   isLoggedIn: boolean
-  userName?: string | null
-  userEmail?: string | null
-  photoUrl?: string | null
-  gender?: string | null
   accountPath: string
   serviceRequestsPath: string
   helpPath: string
@@ -45,15 +42,12 @@ export default function MarketplaceMobileDrawer({
   onClose,
   closeButtonRef,
   isLoggedIn,
-  userName,
-  userEmail,
-  photoUrl,
-  gender,
   accountPath,
   serviceRequestsPath,
   helpPath,
   onOpenMessages,
 }: MarketplaceMobileDrawerProps) {
+  const { user, profile, avatarSrc } = useAccountProfile()
   return (
     <div className='sp-mobile-menu-layer marketplace-mobile-drawer-layer' data-open={isOpen} inert={!isOpen}>
       <button type='button' className='sp-mobile-menu-backdrop' onClick={onClose} aria-label='Close navigation menu' />
@@ -67,10 +61,12 @@ export default function MarketplaceMobileDrawer({
 
         {isLoggedIn ? (
           <div className='sp-mobile-menu-profile'>
-            <img src={getProfileAvatar(photoUrl, gender)} alt='' className='sp-mobile-menu-avatar' />
+            {avatarSrc
+              ? <img src={avatarSrc} alt='' className='sp-mobile-menu-avatar' />
+              : <span className='sp-mobile-menu-avatar' aria-hidden='true' />}
             <div className='sp-mobile-menu-profile-copy'>
-              <strong>{userName || 'My account'}</strong>
-              <span>{userEmail}</span>
+              <strong>{profile?.fullName || 'My account'}</strong>
+              <span>{user?.email}</span>
             </div>
             <div className='sp-mobile-menu-profile-actions'>
               <LogoutLink className='sp-mobile-menu-profile-action sp-mobile-menu-logout' onClick={onClose}>Log out</LogoutLink>
@@ -88,9 +84,7 @@ export default function MarketplaceMobileDrawer({
           <Link to={accountPath} onClick={onClose}><DrawerIcon name='account' />My Account</Link>
           <Link to='/seller' onClick={onClose}><DrawerIcon name='shop' />Shop Center</Link>
           <button type='button' onClick={onOpenMessages}><DrawerIcon name='messages' />Messages</button>
-          <div className='sp-mobile-menu-announcement'>
-            <AnnouncementDropdown key={isOpen ? 'open' : 'closed'} menuItem enabled={isOpen} />
-          </div>
+          <Link to={announcementsPath} onClick={onClose}><DrawerIcon name='announcements' />Announcements</Link>
           {isLoggedIn && <Link to="/user/notifications" onClick={onClose}><DrawerIcon name="notifications" />Notifications</Link>}
           <Link to={serviceRequestsPath} onClick={onClose}><DrawerIcon name='requests' />My Service Requests</Link>
           <Link to={helpPath} onClick={onClose}><DrawerIcon name='help' />Help Centre</Link>

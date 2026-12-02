@@ -6,6 +6,7 @@ import type { TimestampLike } from '@/types/supabase'
 import { getConversationId, toDateText } from '@/pages/admin/adminHelpers'
 import PageBackButton from '@/components/PageBackButton'
 import AttentionRecord from '@/components/AttentionRecord'
+import AdminUserAvatar from './AdminUserAvatar'
 import './AdminUserDetailPage.css'
 
 type UserDetail = {
@@ -134,14 +135,6 @@ function AdminUserDetailPage() {
         : item?.banReason
           ? { label: 'Permanently banned', tone: 'danger', detail: 'No end date' }
           : { label: 'Disabled', tone: 'muted', detail: 'Account access disabled.' }
-  const initials = (item?.fullName || item?.email || 'U')
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part.charAt(0))
-    .join('')
-    .toUpperCase()
-
   return (
     <section className="panel admin-user-detail-panel">
       <div className="admin-user-detail-topbar">
@@ -154,9 +147,7 @@ function AdminUserDetailPage() {
       {item ? (
         <>
           <header className="admin-user-profile-hero">
-            <div className="admin-user-avatar-large" aria-hidden={!item.photoURL}>
-              {item.photoURL ? <img src={item.photoURL} alt={item.fullName || 'User profile'} /> : <span>{initials}</span>}
-            </div>
+            <AdminUserAvatar photoURL={item.photoURL} gender={item.gender} large />
             <div className="admin-user-profile-copy">
               <h2>{item.fullName || 'Unnamed user'}<AttentionRecord admin pages={['/admin/users']} target={id} keys={['userId']} /></h2>
               <p>{item.email || 'No email on file'}</p>

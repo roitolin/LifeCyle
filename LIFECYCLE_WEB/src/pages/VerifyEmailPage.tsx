@@ -5,17 +5,13 @@ import { supabase } from '@/lib/supabase'
 import { APP_ICON_TRANSPARENT_URL } from '@/assets/appIconAssets'
 import { useConfirmDialog } from '@/hooks/useConfirmDialog'
 import { normalizeEmail } from '@/utils/inputSecurity'
+import { getLocalReturnPath, getPostSignInPath } from '@/utils/authRedirect'
 import { getTermsAgreementPath, needsTermsAgreement } from '@/lib/termsAgreement'
 import { ensureOwnUserProfile } from '@/lib/userProfile'
 
 const OTP_LENGTH = 6
 const VERIFICATION_WINDOW_MS = 60 * 60 * 1000
 const RESEND_COOLDOWN_SECONDS = 60
-
-function getRoleRedirect(role: string) {
-  if (role === 'super_admin') return '/admin/dashboard'
-  return role === 'admin' ? '/admin' : '/app'
-}
 
 function getDeadlineKey(identity: string) {
   return `verification_deadline_${identity.toLowerCase()}`
@@ -52,8 +48,7 @@ function VerifyEmailPage() {
 
   const nextPath = useMemo(() => {
     const params = new URLSearchParams(location.search)
-    const raw = params.get('next') || ''
-    return raw.startsWith('/') ? raw : ''
+    return getLocalReturnPath(params.get('next') || '')
   }, [location.search])
   const requestedEmail = useMemo(() => {
     const params = new URLSearchParams(location.search)
@@ -104,9 +99,8 @@ function VerifyEmailPage() {
     const autoForwardVerifiedUser = async () => {
       if (!user?.email_confirmed_at) return
       const profile = await ensureOwnUserProfile(user)
-      const role = String(profile?.role || 'user').toLowerCase()
       if (user.email) window.localStorage.removeItem(getDeadlineKey(user.email))
-      const destination = nextPath || getRoleRedirect(role)
+      const destination = getPostSignInPath(profile.role, nextPath)
       navigate(needsTermsAgreement(profile) ? getTermsAgreementPath(destination) : destination, { replace: true })
     }
     void autoForwardVerifiedUser().catch(() => {
@@ -169,10 +163,9 @@ function VerifyEmailPage() {
       const verifiedUser = data.user
       if (!verifiedUser?.email_confirmed_at) throw new Error('Verification could not be confirmed.')
       const profile = await ensureOwnUserProfile(verifiedUser)
-      const role = String(profile?.role || 'user').toLowerCase()
       window.localStorage.removeItem(getDeadlineKey(verificationEmail))
       setStatus('Email verified. Redirecting...')
-      const destination = nextPath || getRoleRedirect(role)
+      const destination = getPostSignInPath(profile.role, nextPath)
       navigate(needsTermsAgreement(profile) ? getTermsAgreementPath(destination) : destination, { replace: true })
     } catch (error) {
       setCode('')

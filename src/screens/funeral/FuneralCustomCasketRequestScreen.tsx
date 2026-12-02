@@ -28,6 +28,7 @@ import {
 } from "@/utils/serviceRequestSchedule";
 import { checkServiceAvailability } from "@/utils/serviceAvailability";
 import { useConfirmation } from '@/providers/ConfirmationProvider';
+import { computeAgeFromDates, parseDeceasedAge } from '../../../shared/deceasedAge';
 type SuccessState = {
   requestId: string;
   shopName: string;
@@ -38,16 +39,6 @@ type SuccessState = {
 const formatDateLabel = (value: Date | null, fallback: string) => {
   if (!value) return fallback;
   return value.toLocaleDateString();
-};
-
-const computeAgeFromDates = (dob: Date | null, dop: Date | null) => {
-  if (!dob || !dop) return null;
-  if (dop.getTime() <= dob.getTime()) return null;
-  let age = dop.getFullYear() - dob.getFullYear();
-  const beforeBirthday =
-    dop.getMonth() < dob.getMonth() ||
-    (dop.getMonth() === dob.getMonth() && dop.getDate() < dob.getDate());
-  return beforeBirthday ? age - 1 : age;
 };
 
 export default function FuneralCustomCasketRequestScreen({ navigation, route }: any) {
@@ -205,19 +196,14 @@ export default function FuneralCustomCasketRequestScreen({ navigation, route }: 
     const safePickupAddress = pickupAddress.trim();
     const safeContactNumber = contactNumber.trim();
     const safeDesignNotes = designNotes.trim();
-    const resolvedAge =
-      ageInputMode === "auto"
-        ? computedAge != null
-          ? String(computedAge)
-          : deceasedAge.trim()
-        : deceasedAge.trim();
+    const resolvedAge = ageInputMode === "auto" ? computedAge : parseDeceasedAge(deceasedAge);
 
     if (
       !memorialPhotoUrl ||
       !safeDeceasedFullName ||
       !dateOfBirth ||
       !dateOfPassing ||
-      !resolvedAge ||
+      resolvedAge == null ||
       !safeTributeMessage ||
       !safeFamilyCoordinatorName ||
       !safeWakeAddress ||
@@ -286,7 +272,7 @@ export default function FuneralCustomCasketRequestScreen({ navigation, route }: 
         deceasedFullName: safeDeceasedFullName,
         deceasedDateOfBirth: dateOfBirth.toISOString(),
         deceasedDateOfPassing: dateOfPassing.toISOString(),
-        deceasedAge: Number(resolvedAge) || null,
+        deceasedAge: resolvedAge,
         tributeMessage: safeTributeMessage,
         familyCoordinatorName: safeFamilyCoordinatorName,
         wakeAddress: safeWakeAddress,

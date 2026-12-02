@@ -14,11 +14,6 @@ export type RememberedAccount = {
   lastUsedAt: string;
 };
 
-export type RememberedAccountSession = {
-  accessToken: string;
-  refreshToken: string;
-};
-
 type AccountProfile = Record<string, unknown> | null | undefined;
 type TokenKind = 'access' | 'refresh';
 
@@ -29,6 +24,13 @@ const secureStoreOptions: SecureStore.SecureStoreOptions = {
 };
 
 let secureStoreAvailablePromise: Promise<boolean> | null = null;
+let storageQueue = Promise.resolve();
+
+function queueAccountWrite<T>(write: () => Promise<T>): Promise<T> {
+  const result = storageQueue.then(write);
+  storageQueue = result.then(() => undefined, () => undefined);
+  return result;
+}
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
@@ -87,33 +89,23 @@ export async function getRememberedAccounts(): Promise<RememberedAccount[]> {
   }
 }
 
-export async function rememberAccountSession(
+async function saveAccountSession(
   session: Session,
-  profile?: AccountProfile
+  profile?: AccountProfile,
+  existingOnly = false,
 ) {
   if (!(await isSecureStoreAvailable())) return;
 
   const accountId = session.user.id.trim();
   const email = String(session.user.email || '').trim();
-  if (!accountId || !email || !session.access_token || !session.refresh_token) return;
-
-  const accessKey = secureTokenKey(accountId, 'access');
-  const refreshKey = secureTokenKey(accountId, 'refresh');
-  try {
-    await Promise.all([
-      SecureStore.setItemAsync(accessKey, session.access_token, secureStoreOptions),
-      SecureStore.setItemAsync(refreshKey, session.refresh_token, secureStoreOptions),
-    ]);
-  } catch (error) {
-    await Promise.allSettled([
-      SecureStore.deleteItemAsync(accessKey, secureStoreOptions),
-      SecureStore.deleteItemAsync(refreshKey, secureStoreOptions),
-    ]);
-    throw error;
-  }
-
+  if (!accountId || !email || !session.refresh_token) return;
   const existing = await getRememberedAccounts();
   const existingAccount = existing.find((item) => item.id === accountId);
+  if (existingOnly && !existingAccount) return;
+
+  await SecureStore.setItemAsync(secureTokenKey(accountId, 'refresh'), session.refresh_token, secureStoreOptions);
+  await SecureStore.deleteItemAsync(secureTokenKey(accountId, 'access'), secureStoreOptions).catch(() => undefined);
+
   const metadata = session.user.user_metadata || {};
   const fullName = String(
     profile?.fullName ||
@@ -150,6 +142,14 @@ export async function rememberAccountSession(
   ]);
 }
 
+export function rememberAccountSession(session: Session, profile?: AccountProfile) {
+  return queueAccountWrite(() => saveAccountSession(session, profile));
+}
+
+export function updateRememberedAccountSession(session: Session) {
+  return queueAccountWrite(() => saveAccountSession(session, undefined, true));
+}
+
 export async function rememberCurrentAccountSession(profile?: AccountProfile) {
   const { data, error } = await supabase.auth.getSession();
   if (error) throw error;
@@ -157,20 +157,17 @@ export async function rememberCurrentAccountSession(profile?: AccountProfile) {
   await rememberAccountSession(data.session, profile);
 }
 
-export async function getRememberedAccountSession(
-  accountId: string
-): Promise<RememberedAccountSession | null> {
+export async function getRememberedAccountRefreshToken(accountId: string): Promise<string | null> {
+  await storageQueue;
   if (!(await isSecureStoreAvailable())) return null;
-
-  const [accessToken, refreshToken] = await Promise.all([
-    SecureStore.getItemAsync(secureTokenKey(accountId, 'access'), secureStoreOptions),
-    SecureStore.getItemAsync(secureTokenKey(accountId, 'refresh'), secureStoreOptions),
-  ]);
-  if (!accessToken || !refreshToken) return null;
-  return { accessToken, refreshToken };
+  return SecureStore.getItemAsync(secureTokenKey(accountId, 'refresh'), secureStoreOptions);
 }
 
-export async function forgetRememberedAccount(accountId: string) {
+export function forgetRememberedAccount(accountId: string) {
+  return queueAccountWrite(() => removeRememberedAccount(accountId));
+}
+
+async function removeRememberedAccount(accountId: string) {
   const normalizedAccountId = accountId.trim();
   if (!normalizedAccountId) return;
 

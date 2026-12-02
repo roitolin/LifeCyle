@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useOutletContext, useSearchParams } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import type { User } from '@supabase/supabase-js'
 import ProfileLayout from './ProfileLayout'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 
 export default function ContactPage() {
-  const [viewer, setViewer] = useState<User | null>(null)
+  const viewer = useOutletContext<User | null>()
   const [subject, setSubject] = useState('')
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(false)
@@ -15,15 +15,13 @@ export default function ContactPage() {
   const { openAlert, alertDialog } = useAlertDialog()
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setViewer(data.session?.user ?? null)
-    })
     const requestedSubject = searchParams.get('subject')
     if (requestedSubject) setSubject(requestedSubject)
   }, [searchParams])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (loading) return
     if (!subject.trim() || !message.trim()) {
       openAlert({
         title: 'Incomplete details',
@@ -45,7 +43,6 @@ export default function ContactPage() {
 
     setLoading(true)
     try {
-      /* Insert into support_messages table (same as mobile fallback) */
       const { error } = await supabase.from('support_messages').insert({
         userId: viewer.id,
         email: viewer.email || null,
@@ -78,23 +75,28 @@ export default function ContactPage() {
         {sent ? (
           <div className="success-banner">
             <h2>Message sent</h2>
-            <p>Your message is now available to the support team for review.</p>
+            <p>The support team can review your request. Replies will appear in Messages.</p>
+            <button className="btn-save contact-success-action" onClick={() => window.dispatchEvent(new CustomEvent('open-chat'))}>Open Messages</button>
             <button className="btn-save contact-success-action" onClick={() => setSent(false)}>Send another message</button>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="contact-form">
             <div className="form-group contact-field">
-              <label>Subject</label>
+              <label htmlFor="support-subject">Subject</label>
               <input
+                id="support-subject"
                 type="text"
+                disabled={loading}
                 value={subject}
                 onChange={e => setSubject(e.target.value)}
                 placeholder="e.g. Payment question"
               />
             </div>
             <div className="form-group contact-field">
-              <label>Message</label>
+              <label htmlFor="support-message">Message</label>
               <textarea
+                id="support-message"
+                disabled={loading}
                 value={message}
                 onChange={e => setMessage(e.target.value)}
                 placeholder="Include the relevant details and any service-request reference"

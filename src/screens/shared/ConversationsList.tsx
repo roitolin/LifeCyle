@@ -27,6 +27,7 @@ import {
 } from "../../utils/conversationPreferences";
 import { useFocusEffect } from "@react-navigation/native";
 import { useConfirmation } from '@/providers/ConfirmationProvider';
+import { isReceivingShop, loadChatConversationIdentities, resolveChatPartnerIdentity, type ChatConversationIdentities } from "../../../shared/chatPartnerIdentity";
 
 let nextChatListChannelId = 0;
 
@@ -46,22 +47,6 @@ interface Conversation {
   };
   updatedAt: string;
 }
-
-type UserInfoMap = Record<
-  string,
-  {
-    fullName?: string;
-    email?: string;
-    photoURL?: string;
-    gender?: "male" | "female" | "other";
-    role?: string;
-    shopName?: string;
-    shopImageUrl?: string;
-    isShop?: boolean;
-  }
->;
-
-const appLogo = require("../../../assets/Icon/IconTraparent.png");
 
 type ConversationPreferenceField = "pinnedFor" | "archivedFor" | "unreadFor";
 
@@ -154,7 +139,7 @@ export default function ConversationsList({ navigation, route }: any) {
   const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [dbError, setdbError] = useState<string | null>(null);
-  const [userInfoMap, setUserInfoMap] = useState<UserInfoMap>({});
+  const [conversationIdentities, setConversationIdentities] = useState<ChatConversationIdentities>({});
   const [blockedUserIds, setBlockedUserIds] = useState<Set<string>>(new Set());
   const [filterMode, setFilterMode] = useState<"all" | "unread" | "archived">("all");
   const [selectedConversation, setSelectedConversation] = useState<Conversation | null>(null);
@@ -162,7 +147,6 @@ export default function ConversationsList({ navigation, route }: any) {
   const userId = auth.currentUser?.uid;
   const { isDesktop } = useResponsive();
   const insets = useSafeAreaInsets();
-  const shopLookupLoadedRef = useRef(new Set<string>());
   const reloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sheetTranslateY = useRef(new Animated.Value(0)).current;
 
@@ -415,70 +399,17 @@ export default function ConversationsList({ navigation, route }: any) {
   }, [userId]);
 
   useEffect(() => {
-    const loadUserNames = async () => {
-      if (!userId || conversations.length === 0) return;
+    setConversationIdentities({});
+  }, [userId]);
 
-      const otherUserIds = Array.from(
-        new Set(
-          conversations
-            .map((conversation) =>
-              conversation.participants.find((participantId) => participantId !== userId)
-            )
-            .filter(Boolean) as string[]
-        )
-      );
-
-      const missingIds = otherUserIds.filter((id) => !userInfoMap[id]);
-      const shopIdsToLoad = otherUserIds.filter((id) => !shopLookupLoadedRef.current.has(id));
-      if (missingIds.length === 0 && shopIdsToLoad.length === 0) return;
-
-      const updates: UserInfoMap = {};
-      try {
-        const [userResult, shopResult] = await Promise.all([
-          missingIds.length > 0
-            ? supabase.rpc("get_chat_partner_profiles", { target_ids: missingIds })
-            : Promise.resolve({ data: [], error: null }),
-          shopIdsToLoad.length > 0
-            ? supabase
-                .from("funeral_shops")
-                .select("id, shopName, shopImageUrl")
-                .in("id", shopIdsToLoad)
-            : Promise.resolve({ data: [], error: null }),
-        ]);
-
-        if (!userResult.error && userResult.data) {
-          userResult.data.forEach((user: any) => {
-            updates[user.id] = {
-              fullName: user.fullName,
-              email: user.email,
-              photoURL: user.photoURL,
-              gender: user.gender,
-              role: user.role || "user",
-            };
-          });
-        }
-        // Keep storefront information available without replacing the account
-        // owner's personal chat identity.
-        if (!shopResult.error && shopResult.data) {
-          shopIdsToLoad.forEach((id) => shopLookupLoadedRef.current.add(id));
-          shopResult.data.forEach((shop: any) => {
-            updates[shop.id] = {
-              ...(updates[shop.id] || userInfoMap[shop.id] || {}),
-              shopName: shop.shopName,
-              shopImageUrl: shop.shopImageUrl,
-              isShop: true,
-            };
-          });
-        }
-      } catch (error) {
-        console.error("Failed loading user info:", error);
-      }
-
-      setUserInfoMap((prev) => ({ ...prev, ...updates }));
-    };
-
-    loadUserNames();
-  }, [conversations, userId, userInfoMap]);
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    void loadChatConversationIdentities(supabase, conversations, userId).then(identities => {
+      if (active) setConversationIdentities(identities);
+    }).catch(error => console.warn("Unable to load chat profiles:", error));
+    return () => { active = false; };
+  }, [conversations, userId]);
 
   const getOtherParticipant = (conversation: Conversation) => {
     return conversation.participants.find((participantId) => participantId !== userId) || "";
@@ -617,11 +548,8 @@ export default function ConversationsList({ navigation, route }: any) {
 
   const renderItem = ({ item }: { item: Conversation }) => {
     const otherUserId = getOtherParticipant(item);
-    const otherUser = userInfoMap[otherUserId];
-    const partnerIsReceivingShop = item.shopId === otherUserId || Boolean(otherUser?.shopName);
-    const displayName = partnerIsReceivingShop
-      ? otherUser?.shopName || otherUser?.fullName || otherUser?.email || "Funeral Shop"
-      : otherUser?.fullName || otherUser?.email || "Customer";
+    const otherUser = conversationIdentities[item.id];
+    const { name: displayName, photoUrl } = resolveChatPartnerIdentity(otherUser, otherUser?.showShop ?? isReceivingShop(otherUserId, item.shopId));
 
     const subtitlePrefix = item.lastMessage?.senderId === userId ? "You: " : "";
     const unread =
@@ -629,15 +557,7 @@ export default function ConversationsList({ navigation, route }: any) {
     const unreadCount = unreadCounts[item.id] || (unread ? 1 : 0);
     const pinned = !!userId && !!item.pinnedFor?.includes(userId);
 
-    const fallbackSource = getDefaultProfileImage(otherUser?.gender);
-    const avatarSource =
-      String(otherUser?.role || "").toLowerCase() === "admin"
-        ? appLogo
-        : partnerIsReceivingShop && otherUser?.shopImageUrl
-        ? { uri: otherUser.shopImageUrl }
-        : otherUser?.photoURL
-        ? { uri: otherUser.photoURL }
-        : fallbackSource;
+    const avatarSource = photoUrl ? { uri: photoUrl } : getDefaultProfileImage(otherUser?.gender);
 
     return (
       <ContentReveal style={[styles.card, unread && styles.unreadCard]}>
@@ -645,6 +565,8 @@ export default function ConversationsList({ navigation, route }: any) {
           onPress={() => navigation.navigate("Chat", {
             conversationId: item.id,
             otherUserId,
+            otherUserName: displayName,
+            sendAsShop: isShopMessages && isShopAccount,
             shopId: item.shopId || null,
           })}
           onLongPress={() => {

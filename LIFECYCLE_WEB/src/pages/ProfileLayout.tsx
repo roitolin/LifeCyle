@@ -1,14 +1,12 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { Link, NavLink, useNavigate } from 'react-router-dom'
-import type { User } from '@supabase/supabase-js'
+import type { ReactNode } from 'react'
+import { Link, NavLink } from 'react-router-dom'
 import AccountMobileNavigation from '@/components/AccountMobileNavigation'
 import AttentionBadge from '@/components/AttentionBadge'
 import { useNotificationAttention } from '@/hooks/useNotificationAttention'
 import { attentionLabel, countAttentionByPage } from '@/utils/notificationAttention'
 import BrandLogo from '@/components/BrandLogo'
 import PageBackButton from '@/components/PageBackButton'
-import HeaderAccountMenu, { type HeaderAccountProfile } from '@/components/HeaderAccountMenu'
-import { supabase } from '@/lib/supabase'
+import HeaderAccountMenu from '@/components/HeaderAccountMenu'
 import { accountLinks, accountPolicyLinks, accountSupportLinks } from '@/utils/accountNavigation'
 import './UserProfilePage.css'
 
@@ -21,25 +19,8 @@ type ProfileLayoutProps = {
 }
 
 export default function ProfileLayout({ children, title, subtitle, mainClassName, headerAction }: ProfileLayoutProps) {
-  const [viewer, setViewer] = useState<User | null>(null)
-  const [profile, setProfile] = useState<HeaderAccountProfile | null>(null)
-  const navigate = useNavigate()
   const { items } = useNotificationAttention()
   const attentionCounts = countAttentionByPage(items, false)
-
-  useEffect(() => {
-    const load = async () => {
-      const { data: { session } } = await supabase.auth.getSession()
-      if (!session) {
-        navigate('/login')
-        return
-      }
-      setViewer(session.user)
-      const { data } = await supabase.from('users').select('*').eq('id', session.user.id).maybeSingle()
-      if (data) setProfile(data)
-    }
-    void load()
-  }, [navigate])
 
   const navLink = ({ to, label }: { to: string; label: string }) => {
     const count = attentionCounts.get(to) ?? 0
@@ -51,7 +32,7 @@ export default function ProfileLayout({ children, title, subtitle, mainClassName
       <header className="sp-header profile-app-header">
         <div className="sp-header-inner profile-app-header-inner">
           <div className="profile-mobile-brand-row">
-            <AccountMobileNavigation profile={profile} email={viewer?.email} />
+            <AccountMobileNavigation />
             <BrandLogo compact className="profile-brand-logo" />
           </div>
           <div className="profile-mobile-header-actions">
@@ -59,7 +40,7 @@ export default function ProfileLayout({ children, title, subtitle, mainClassName
           </div>
           <div className="profile-desktop-header-actions">
             <Link to="/funeral" className="profile-browse-link">Browse services</Link>
-            <HeaderAccountMenu profile={profile} fallbackName={viewer?.email} showNotifications={false} />
+            <HeaderAccountMenu showNotifications={false} />
           </div>
         </div>
       </header>

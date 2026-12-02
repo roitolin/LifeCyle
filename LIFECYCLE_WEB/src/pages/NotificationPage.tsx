@@ -15,6 +15,7 @@ import {
 } from '@/utils/supabaseNotifications'
 import { getNotificationPreferences, isNotificationTypeEnabled } from '@/utils/notificationPreferences'
 import { adminAttentionDestination, attentionPage, notificationTarget } from '@/utils/notificationAttention'
+import { announcementPath } from '@/utils/announcementPaths'
 import './NotificationPage.css'
 
 type Notification = {
@@ -118,6 +119,7 @@ function notificationDestination(notification: Notification, role?: string | nul
   const data = notification.data
   const isAdmin = ['admin', 'super_admin'].includes(String(role || '').toLowerCase())
   if (isAdmin) return adminAttentionDestination(notification)
+  if (type === 'announcement_new') return announcementPath(notificationTarget(notification, ['announcementId']))
   if (attentionPage(notification, false) === '/user/purchase' && !notificationTarget(notification, ['requestId', 'serviceRequestId'])) return '/user/purchase'
   if (REQUEST_NOTIFICATION_TYPES.has(type) || getNotificationCategory(type) === 'requests') {
     const requestId = notificationTarget(notification, ['requestId', 'serviceRequestId'])
@@ -359,7 +361,7 @@ export default function NotificationPage() {
 
   return (
     <div className="notification-page">
-      <AccountTaskHeader title="Notifications" profile={profile} showShopCenter showAccountNavigation />
+      <AccountTaskHeader title="Notifications" showShopCenter showAccountNavigation />
 
       <main className="notification-main">
         <div className="page-back-row notification-page-nav">

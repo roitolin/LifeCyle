@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import ProtectedRoute from '@/components/ProtectedRoute'
 import RouteLoading from '@/components/RouteLoading'
 import { LogoutConfirmationProvider } from '@/components/LogoutConfirmationProvider'
+import AccountProfileProvider from '@/components/AccountProfileProvider'
 import MobileMediaPermissionGate from '@/components/MobileMediaPermissionGate'
 import NotificationAttentionProvider from '@/components/NotificationAttentionProvider'
 import { useTrackPageHistory } from '@/hooks/usePageBack'
@@ -15,6 +16,7 @@ const FuneralShopsPage = lazy(() => import('./pages/FuneralShopsPage'))
 const ProductDetailPage = lazy(() => import('./pages/ProductDetailPage'))
 const CustomCasketRequestPage = lazy(() => import('./pages/CustomCasketRequestPage'))
 const SellerCentrePage = lazy(() => import('./pages/SellerCentrePage'))
+const SellerHelpCentre = lazy(() => import('./pages/SellerHelpCentre'))
 const SellerPaymentPage = lazy(() => import('./pages/SellerPaymentPage'))
 const SellerServiceRequestPage = lazy(() => import('./pages/SellerServiceRequestPage'))
 const LoginPage = lazy(() => import('./pages/LoginPage'))
@@ -29,6 +31,7 @@ const PrivacyDataPage = lazy(() => import('./pages/PrivacyDataPage'))
 const NotificationPreferencesPage = lazy(() => import('./pages/NotificationPreferencesPage'))
 const ContactPage = lazy(() => import('./pages/ContactPage'))
 const HelpCentrePage = lazy(() => import('./pages/HelpCentrePage'))
+const AnnouncementsPage = lazy(() => import('./pages/AnnouncementsPage'))
 const AboutPage = lazy(() => import('./pages/AboutPage'))
 const DevelopersPage = lazy(() => import('./pages/DevelopersPage'))
 const FeedbackPage = lazy(() => import('./pages/FeedbackPage'))
@@ -65,6 +68,7 @@ const AdminProductDetailPage = lazy(() => import('./pages/admin/AdminProductDeta
 const AdminServiceRequestDetailPage = lazy(() => import('./pages/admin/AdminServiceRequestDetailPage'))
 const AdminPaymentsPage = lazy(() => import('./pages/admin/AdminPaymentsPage'))
 const AdminPayoutAccountsPage = lazy(() => import('./pages/admin/AdminPayoutAccountsPage'))
+const AdminWithdrawalsPage = lazy(() => import('./pages/admin/AdminWithdrawalsPage'))
 const AdminRoleGuard = lazy(() => import('./pages/admin/AdminRoleGuard'))
 const AdminRoleRedirectPage = lazy(() => import('./pages/admin/AdminRoleRedirectPage'))
 const AdminShopCentrePage = lazy(() => import('./pages/admin/AdminShopCentrePage'))
@@ -81,6 +85,7 @@ function RouteScopedChatWidget() {
     || normalizedPath === '/funeral/shops'
     || normalizedPath.startsWith('/funeral/product/')
     || normalizedPath.startsWith('/shop/')
+    || normalizedPath === '/user/contact'
     || normalizedPath === '/user/requests'
     || normalizedPath.startsWith('/user/requests/')
     || normalizedPath.startsWith('/seller/requests/')
@@ -95,11 +100,19 @@ function PageHistory() {
   return null
 }
 
+function SellerCentreEntry() {
+  const { search } = useLocation()
+  return new URLSearchParams(search).get('tab') === 'help'
+    ? <Navigate to="/seller/help" replace />
+    : <SellerCentrePage />
+}
+
 function App() {
   return (
     <BrowserRouter>
       <PageHistory />
       <LogoutConfirmationProvider>
+        <AccountProfileProvider>
         <NotificationAttentionProvider>
         <MobileMediaPermissionGate />
         <Suspense fallback={<RouteLoading fullScreen />}>
@@ -112,7 +125,7 @@ function App() {
             <Route path="/funeral/shops" element={<FuneralShopsPage />} />
             <Route path="/funeral/product/:productId" element={<ProductDetailPage />} />
             <Route path="/shop/:shopId" element={<ShopPage />} />
-            <Route path="/seller" element={<SellerCentrePage />} />
+            <Route path="/seller" element={<SellerCentreEntry />} />
           </Route>
           <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
           <Route path="/policies" element={<PoliciesPage />} />
@@ -128,6 +141,7 @@ function App() {
 
           {/* User Profile & Protected Routes */}
           <Route element={<ProtectedRoute />}>
+            <Route path="/seller/help/:topic?" element={<SellerHelpCentre />} />
             <Route path="/seller/register" element={<ShopRegistrationPage />} />
             <Route path="/seller/payment" element={<SellerPaymentPage />} />
             <Route path="/seller/requests/:requestId" element={<SellerServiceRequestPage />} />
@@ -141,11 +155,12 @@ function App() {
             <Route path="/user/requests/:requestId" element={<UserServiceRequestPage />} />
             <Route path="/user/requests/:requestId/payment" element={<UserServiceRequestPage showPayment />} />
             <Route path="/user/notifications" element={<NotificationPage />} />
+            <Route path="/user/announcements/:announcementId?" element={<AnnouncementsPage />} />
             <Route path="/user/cart" element={<CartPage />} />
             <Route path="/user/checkout" element={<CheckoutPage />} />
             <Route path="/funeral/custom-casket/:shopId" element={<CustomCasketRequestPage />} />
             <Route path="/user/contact" element={<ContactPage />} />
-            <Route path="/user/help" element={<HelpCentrePage />} />
+            <Route path="/user/help/:topic?" element={<HelpCentrePage />} />
             <Route path="/user/about" element={<AboutPage />} />
             <Route path="/user/developers" element={<DevelopersPage />} />
             <Route path="/user/feedback" element={<FeedbackPage />} />
@@ -165,6 +180,7 @@ function App() {
                 <Route path="orders/:requestId" element={<AdminServiceRequestDetailPage />} />
                 <Route path="payments" element={<AdminPaymentsPage />} />
                 <Route path="payout-accounts" element={<AdminPayoutAccountsPage />} />
+                <Route path="withdrawals" element={<AdminWithdrawalsPage />} />
               </Route>
               <Route element={<AdminRoleGuard allowedRoles={['super_admin', 'admin']} />}>
                 <Route path="analytics" element={<AdminAnalyticsPage />} />
@@ -198,6 +214,7 @@ function App() {
           <RouteScopedChatWidget />
         </Suspense>
         </NotificationAttentionProvider>
+        </AccountProfileProvider>
       </LogoutConfirmationProvider>
     </BrowserRouter>
   )

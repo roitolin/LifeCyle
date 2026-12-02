@@ -260,7 +260,7 @@ function AdminServiceRequestDetail({ request, onClose }: Props) {
                       <DetailRow label="Full name" value={request.deceasedFullName || 'Not provided'} />
                       <DetailRow label="Date of birth" value={formatDate(request.deceasedDateOfBirth)} />
                       <DetailRow label="Date of passing" value={formatDate(request.deceasedDateOfPassing)} />
-                      <DetailRow label="Age" value={request.deceasedAge ?? 'Not provided'} />
+                      <DetailRow label="Age" value={request.deceasedAge?.toString()} />
                     </DetailList>
                   </section>
                 </div>

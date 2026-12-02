@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase'
 import { addFuneralCartItem, loadFuneralCart } from '@/utils/funeralCart'
 import type { User } from '@supabase/supabase-js'
 import BrandLogo from '@/components/BrandLogo'
-import AnnouncementDropdown from '@/components/AnnouncementDropdown'
+import AnnouncementLink from '@/components/AnnouncementLink'
 import HeaderAccountMenu from '@/components/HeaderAccountMenu'
 import MarketplaceFooter from '@/components/MarketplaceFooter'
 import MarketplaceMobileDrawer from '@/components/MarketplaceMobileDrawer'
@@ -26,7 +26,6 @@ type Product = {
   description: string
   price: number
   stock: number
-  category: string
   imageUrl: string | null
   galleryImageUrls: string[]
   variations: { id: string; name: string; price?: number | null; imageUrl?: string | null }[]
@@ -138,7 +137,6 @@ export default function ProductDetailPage() {
   const [galleryIndex, setGalleryIndex] = useState(0)
   const [selectedVariation, setSelectedVariation] = useState<string | null>(null)
   const [cartCount, setCartCount] = useState(0)
-  const [userProfile, setUserProfile] = useState<any>(null)
   const [queryText, setQueryText] = useState('')
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [isImageModalOpen, setIsImageModalOpen] = useState(false)
@@ -170,7 +168,10 @@ export default function ProductDetailPage() {
     cartNoticeTimer.current = window.setTimeout(() => setCartNotice(null), success ? CART_SUCCESS_DURATION_MS : 3400)
   }
   const [showVariationToast, setShowVariationToast] = useState(false)
-  const [showShareToast, setShowShareToast] = useState(false)
+  const [shareFeedback, setShareFeedback] = useState('')
+  const shareDialogRef = useRef<HTMLDialogElement>(null)
+  const shareLinkRef = useRef<HTMLInputElement>(null)
+  const productShareUrl = product ? new URL(`/funeral/product/${encodeURIComponent(product.id)}`, window.location.origin).href : ''
 
   const toggleFavorite = () => {
     if (!productId) return
@@ -191,18 +192,31 @@ export default function ProductDetailPage() {
     window.dispatchEvent(new Event('lifecycle-favorites-updated'))
   }
 
-  const shareProduct = async () => {
-    if (!product) return
+  const openProductShare = () => {
+    setShareFeedback('')
+    shareDialogRef.current?.showModal()
+  }
+
+  const copyProductLink = async () => {
     try {
-      if (navigator.share) {
-        await navigator.share({ title: product.name, text: `View ${product.name} on LifeCycle`, url: window.location.href })
-      } else {
-        await navigator.clipboard.writeText(window.location.href)
-        setShowShareToast(true)
-        window.setTimeout(() => setShowShareToast(false), 2500)
-      }
+      await navigator.clipboard.writeText(productShareUrl)
+      setShareFeedback('Product link copied.')
     } catch {
-      // Closing the native share sheet is not an error the page needs to surface.
+      shareLinkRef.current?.focus()
+      shareLinkRef.current?.select()
+      setShareFeedback('Copy the selected link to share this product.')
+    }
+  }
+
+  const shareFromDevice = async () => {
+    if (!product || typeof navigator.share !== 'function') return
+    setShareFeedback('')
+    try {
+      await navigator.share({ title: product.name, url: productShareUrl })
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === 'AbortError')) {
+        setShareFeedback('Device sharing is unavailable. You can still copy the link.')
+      }
     }
   }
 
@@ -226,14 +240,6 @@ export default function ProductDetailPage() {
     ...variations.map(variation => variation.imageUrl).filter((url): url is string => Boolean(url)),
   ]))
   const isLoggedIn = Boolean(viewer)
-
-  useEffect(() => {
-    if (viewer?.id) {
-      supabase.from('users').select('*').eq('id', viewer.id).single().then(({ data }) => setUserProfile(data))
-    } else {
-      setUserProfile(null)
-    }
-  }, [viewer?.id])
 
   useEffect(() => {
     setCartCount(isLoggedIn ? loadFuneralCart().reduce((sum: number, item: any) => sum + item.quantity, 0) : 0)
@@ -340,7 +346,6 @@ export default function ProductDetailPage() {
           description: String(row.description ?? ''),
           price: Number(row.price) || 0,
           stock: Number(row.stock) || 0,
-          category: resolveCategory(row),
           imageUrl: getPrimaryImage(row),
           galleryImageUrls: galleryUrls,
           variations: variationList,
@@ -520,10 +525,6 @@ export default function ProductDetailPage() {
         onClose={() => setMobileMenuOpen(false)}
         closeButtonRef={mobileMenuCloseRef}
         isLoggedIn={isLoggedIn}
-        userName={userProfile?.fullName}
-        userEmail={viewer?.email}
-        photoUrl={userProfile?.photoURL}
-        gender={userProfile?.gender}
         accountPath={accountPath}
         serviceRequestsPath={serviceRequestsPath}
         helpPath={helpPath}
@@ -537,12 +538,12 @@ export default function ProductDetailPage() {
             <Link to="/seller">Shop Center</Link>
           </div>
           <div className="sp-topbar-right">
-            <AnnouncementDropdown />
+            <AnnouncementLink />
             <Link to="/user/help">Help Centre</Link>
             {isLoggedIn && <span className="sp-divider" aria-hidden="true">|</span>}
             {isLoggedIn
               ? (
-                <HeaderAccountMenu profile={userProfile} fallbackName={viewer?.email} />
+                <HeaderAccountMenu />
               )
               : <><Link to="/register" className="sp-signup">Sign Up</Link><Link to="/login">Login</Link></>}
           </div>
@@ -597,13 +598,6 @@ export default function ProductDetailPage() {
       <main className="pd-container">
         <div className="pd-product-nav">
           <PageBackButton />
-          <nav className="pd-product-path" aria-label="Breadcrumb">
-            <Link to="/funeral">Catalog</Link>
-            {product && <>
-              <span aria-hidden="true">/</span>
-              <Link to={`/funeral?search=${encodeURIComponent(product.category)}`}>{product.category}</Link>
-            </>}
-          </nav>
         </div>
 
         {loadingProduct && <ProductDetailSkeleton />}
@@ -656,7 +650,7 @@ export default function ProductDetailPage() {
             )}
             
             <div className="pd-social-share">
-              <button type="button" className="pd-share-button" onClick={shareProduct}>
+              <button type="button" className="pd-share-button" aria-haspopup="dialog" onClick={openProductShare}>
                 <ShareIcon />
                 <span>Share</span>
               </button>
@@ -950,15 +944,20 @@ export default function ProductDetailPage() {
         ) : null}
       </div>
 
-      {showShareToast && (
-        <div className="pd-login-toast" role="status" aria-live="polite">
-          <div className="pd-login-toast-content pd-share-toast-content">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M20 6 9 17l-5-5" />
-            </svg>
-            <span>Product link copied.</span>
+      {product && (
+        <dialog key={product.id} ref={shareDialogRef} className="pd-share-dialog" aria-labelledby="pd-share-title">
+          <div className="pd-share-dialog-header">
+            <h2 id="pd-share-title">Share product</h2>
+            <button type="button" aria-label="Close share dialog" onClick={() => shareDialogRef.current?.close()}>×</button>
           </div>
-        </div>
+          <label className="pd-share-link-label" htmlFor="pd-share-link">Product link</label>
+          <input id="pd-share-link" ref={shareLinkRef} type="url" value={productShareUrl} readOnly onFocus={event => event.currentTarget.select()} />
+          <div className="pd-share-dialog-actions">
+            <button type="button" className="pd-share-copy" onClick={copyProductLink}>Copy link</button>
+            {typeof navigator.share === 'function' && <button type="button" onClick={shareFromDevice}>Share via device</button>}
+          </div>
+          <p role="status" className="pd-share-feedback">{shareFeedback}</p>
+        </dialog>
       )}
 
       {/* Login Toast */}
@@ -991,19 +990,6 @@ export default function ProductDetailPage() {
 
     </div>
   )
-}
-
-function resolveCategory(row: any): string {
-  const n = String(row.name ?? '').trim().toLowerCase()
-  if (n.includes('casket') || n.includes('coffin')) return 'Caskets'
-  if (n.includes('flower') || n.includes('bouquet') || n.includes('wreath') || n.includes('floral')) return 'Floral Tributes'
-  if (n.includes('urn') || n.includes('memorial') || n.includes('candle')) return 'Urns & Memorial'
-  if (n.includes('package') || n.includes('service') || n.includes('plan')) return 'Service Packages'
-  if (n.includes('burial') || n.includes('interment')) return 'Burial Needs'
-  if (n.includes('chapel') || n.includes('hall') || n.includes('venue')) return 'Chapel Services'
-  if (n.includes('transport') || n.includes('hearse')) return 'Transportation'
-  if (n.includes('keepsake') || n.includes('token')) return 'Keepsakes'
-  return 'Caskets'
 }
 
 function getPrimaryImage(row: any): string | null {

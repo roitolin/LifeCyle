@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { invalidateMobileMarketplace } from "@/utils/marketplaceRefresh";
 import ContentSkeleton, { ChartPlotPlaceholder, ContentReveal, MetricPlaceholders, SkeletonBlock } from '@/components/ContentSkeleton';
 import {
   ActivityIndicator,
@@ -24,9 +25,12 @@ import { StatusBar } from "expo-status-bar";
 import { LineChart, PieChart, type lineDataItem } from "react-native-gifted-charts";
 import { AppBackButton, KeyboardAwareScrollView } from "@/components";
 import AnimatedRemoteImage from "@/components/AnimatedRemoteImage";
+import AnimatedCountBadge from "@/components/AnimatedCountBadge";
 import { supabase } from "@/services/supabaseClient";
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh';
+import { useIncomingShopRequests } from '@/hooks/useIncomingShopRequests';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import Reanimated, { FadeInDown, FadeOut, ReduceMotion } from 'react-native-reanimated';
 import * as ImagePicker from "@/utils/permissionImagePicker";
 import { auth, uploadShopImage } from "@/services";
 import { formatPhilippinePeso } from "@/utils/funeralCatalog";
@@ -40,6 +44,8 @@ import { isNewShopRequest, type ShopRequestViewState } from '@/utils/serviceRequ
 import { useConfirmation, useConfirmationDialog } from '@/providers/ConfirmationProvider';
 
 type ShopStatus = "none" | "pending" | "verified" | "live" | "offline" | "rejected";
+const incomingNoticeEnter = FadeInDown.duration(280).reduceMotion(ReduceMotion.System);
+const incomingNoticeExit = FadeOut.duration(160).reduceMotion(ReduceMotion.System);
 
 const hasShopCenterAccess = (status: ShopStatus) =>
   status === "verified" || status === "live" || status === "offline";
@@ -624,8 +630,10 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
   const [rejectingPayment, setRejectingPayment] = useState(false);
   const [receiptRequest, setReceiptRequest] = useState<ServiceRequest | null>(null);
 
+  const hasLoadedShop = useRef(false);
+  const { arrivals, handleInsert, dismiss: dismissArrivals } = useIncomingShopRequests(shopId);
   const loadData = useCallback(async (background = false) => {
-    if (!background) setLoading(true);
+    if (!background && !hasLoadedShop.current) setLoading(true);
     try {
       let userId = auth.currentUser?.uid || null;
 
@@ -782,6 +790,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
       const { data: paymentData, error: paymentError } = paymentResult;
       if (paymentError) throw paymentError;
       setPayment((paymentData as ShopPayment | null) || null);
+      hasLoadedShop.current = true;
 
       if (!background) {
         setShopNameInput(String(nextShopInfo?.shopName || ""));
@@ -808,7 +817,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
   useRealtimeRefresh([
     { table: 'funeral_service_requests', filter: `shopId=eq.${shopId}` },
     { table: 'shop_payments', filter: `shopId=eq.${shopId}` },
-  ], () => loadData(true), Boolean(shopId) && !loading);
+  ], () => loadData(true), Boolean(shopId) && !loading, handleInsert);
 
   const isVerified = hasShopCenterAccess(shopStatus);
   const statusMeta = getShopStatusMeta(shopStatus, rejectionReason);
@@ -1166,6 +1175,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
                 .eq("id", user.uid);
               if (error) throw error;
               setShopStatus("live");
+              invalidateMobileMarketplace();
               setShopInfo((current) => ({ ...(current || {}), paidUntil }));
               Alert.alert("Shop is Live", "Your storefront is now visible to buyers.");
             } catch (error: any) {
@@ -1200,6 +1210,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
                 .eq("id", user.uid);
               if (error) throw error;
               setShopStatus("offline");
+              invalidateMobileMarketplace();
               Alert.alert("Shop is Offline", "Your storefront is now hidden from buyers.");
             } catch (error: any) {
               Alert.alert("Action Failed", error?.message || "Unable to take your shop offline.");
@@ -1698,6 +1709,15 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
           onPress: () => navigation.navigate("ShopSettings"),
         },
         {
+          key: "help",
+          label: "Guides & FAQs",
+          description: "Payments, deductions, and shop tools",
+          icon: "help-circle-outline",
+          badge: 0,
+          urgent: false,
+          onPress: () => navigation.navigate("ShopHelp"),
+        },
+        {
           key: "view-storefront",
           label: "View Storefront",
           description: "Preview what families see",
@@ -1982,11 +2002,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
                       </Text>
                     </View>
                     <View style={styles.shopToolTrailing}>
-                      {entry.badge > 0 ? (
-                        <View style={styles.shopToolBadge}>
-                          <Text style={styles.shopToolBadgeText}>{entry.badge > 99 ? "99+" : entry.badge}</Text>
-                        </View>
-                      ) : null}
+                      <AnimatedCountBadge count={entry.badge} max={99} style={styles.shopToolBadge} textStyle={styles.shopToolBadgeText} />
                       <View style={styles.shopToolArrow}>
                         <Ionicons name="chevron-forward" size={16} color="#61706b" />
                       </View>
@@ -2005,11 +2021,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
                   <Text style={styles.sectionTitle} accessibilityRole="header">Pending work</Text>
                   <Text style={styles.sectionSubtitle}>Requests, payments, services, and stock</Text>
                 </View>
-                {attentionTotal > 0 ? (
-                  <View style={styles.attentionCountBadge}>
-                    <Text style={styles.attentionCountBadgeText}>{attentionTotal}</Text>
-                  </View>
-                ) : null}
+                <AnimatedCountBadge count={attentionTotal} style={styles.attentionCountBadge} textStyle={styles.attentionCountBadgeText} />
               </View>
 
               {attentionTotal === 0 ? (
@@ -2585,6 +2597,33 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
         </ScrollView>
       </View>
 
+      {isVerified && arrivals ? (
+        <Reanimated.View
+          entering={incomingNoticeEnter}
+          exiting={incomingNoticeExit}
+          style={[styles.incomingNotice, { bottom: Math.max(12, insets.bottom + 8) }]}
+        >
+          <TouchableOpacity
+            accessibilityRole="button"
+            style={styles.incomingNoticeButton}
+            activeOpacity={0.78}
+            onPress={() => {
+              dismissArrivals();
+              openVerifiedScreen("ServiceRequestsInbox", "service requests");
+            }}
+          >
+            <Ionicons name="mail-unread-outline" size={22} color="#315e4f" />
+            <Text style={styles.incomingNoticeTitle} accessibilityLiveRegion="polite">
+              {arrivals.ids.length === 1 ? "New service request" : `${arrivals.ids.length} new service requests`}
+            </Text>
+            <Text style={styles.incomingNoticeAction}>View</Text>
+          </TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Dismiss new request alert" onPress={dismissArrivals} style={styles.incomingNoticeDismiss}>
+            <Ionicons name="close" size={18} color="#315e4f" />
+          </TouchableOpacity>
+        </Reanimated.View>
+      ) : null}
+
       <Modal
         visible={sidebarVisible}
         transparent
@@ -2664,11 +2703,7 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
                           <Text style={styles.sidebarRowLabel}>{entry.label}</Text>
                           <Text style={styles.sidebarRowDescription} numberOfLines={1}>{entry.description}</Text>
                         </View>
-                        {entry.badge > 0 ? (
-                          <View style={styles.sidebarBadge}>
-                            <Text style={styles.sidebarBadgeText}>{entry.badge > 99 ? "99+" : entry.badge}</Text>
-                          </View>
-                        ) : null}
+                        <AnimatedCountBadge count={entry.badge} max={99} style={styles.sidebarBadge} textStyle={styles.sidebarBadgeText} />
                       </TouchableOpacity>
                     ))}
                   </View>
@@ -3146,6 +3181,16 @@ export default function FuneralShopCenterScreen({ navigation }: any) {
 }
 
 const styles = StyleSheet.create({
+  incomingNotice: {
+    position: "absolute", left: 16, right: 16, alignSelf: "center", maxWidth: 460,
+    zIndex: 4, flexDirection: "row", borderRadius: 14, borderWidth: 1, borderColor: "#a6c7b8",
+    backgroundColor: "#edf8f2", elevation: 7, shadowColor: "#17382f", shadowOpacity: 0.18,
+    shadowRadius: 10, shadowOffset: { width: 0, height: 4 },
+  },
+  incomingNoticeButton: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, minHeight: 54, paddingLeft: 14 },
+  incomingNoticeTitle: { color: "#223b32", flex: 1, fontSize: 14, fontWeight: "800" },
+  incomingNoticeAction: { color: "#315e4f", fontSize: 14, fontWeight: "800" },
+  incomingNoticeDismiss: { width: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
   screen: {
     flex: 1,
     backgroundColor: "#f5f7f4",

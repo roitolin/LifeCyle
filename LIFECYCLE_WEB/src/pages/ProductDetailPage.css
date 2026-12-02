@@ -8,7 +8,12 @@
   @apply [--pd-brand:#334155] [--pd-brand-light:#f1f5f9] [--pd-bg:#f5f5f5] [--text-main:rgba(0,0,0,0.87)] [--text-muted:rgba(0,0,0,0.54)] [--border:#f5f5f5] [--border-dark:#e8e8e8] [--white:#ffffff] bg-[color:var(--pd-bg)] text-[color:var(--text-main)] [font-family:'Helvetica_Neue',Helvetica,Arial,sans-serif] text-[14px] min-h-screen pb-[40px];
 }
 .pd-page *, .pd-page *::before, .pd-page *::after {
-  @apply box-border m-0 p-0;
+  @apply box-border;
+}
+.pd-page :where(:not(.marketplace-footer, .marketplace-footer *)),
+.pd-page :where(:not(.marketplace-footer, .marketplace-footer *))::before,
+.pd-page :where(:not(.marketplace-footer, .marketplace-footer *))::after {
+  @apply m-0 p-0;
 }
 
 /* ── Topbar (from Home) ── */
@@ -1042,8 +1047,76 @@
 .pd-login-toast-content {
   @apply shadow-[0_12px_32px_rgba(28,42,52,0.13)] rounded-[8px] border-[#dce2e4];
 }
-.pd-share-toast-content {
-  @apply text-[#365940];
+.pd-share-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(420px, calc(100% - 32px));
+  height: fit-content;
+  max-height: calc(100% - 32px);
+  margin: auto;
+  overflow: auto;
+  padding: 20px;
+  border: 1px solid #dce2e4;
+  border-radius: 12px;
+  background: #fff;
+  color: #263641;
+  box-shadow: 0 16px 48px #1c2a3433;
+}
+.pd-share-dialog::backdrop {
+  background: #17262480;
+}
+.pd-share-dialog-header,
+.pd-share-dialog-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pd-share-dialog-header {
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.pd-share-dialog-header h2 {
+  font-size: 18px;
+  font-weight: 700;
+}
+.pd-share-dialog button {
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid #dce2e4;
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+}
+.pd-share-dialog-header button {
+  min-width: 40px;
+  font-size: 20px;
+}
+.pd-share-link-label {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pd-share-dialog input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #dce2e4;
+  border-radius: 6px;
+  font-size: 14px;
+}
+.pd-share-dialog-actions {
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.pd-share-dialog .pd-share-copy {
+  border-color: var(--pd-brand-dark);
+  background: var(--pd-brand-dark);
+  color: #fff;
+}
+.pd-share-feedback {
+  margin-top: 8px;
+  min-height: 1.4em;
+  font-size: 13px;
 }
 .pd-state {
   @apply min-h-[60vh];
@@ -1362,31 +1435,16 @@
   @apply top-[-7px] right-[-7px];
 }
 
-/* Product-local navigation replaces the detached breadcrumb strip. */
 .pd-product-nav {
-  @apply min-h-[52px] flex items-center justify-between gap-[20px];
+  @apply min-h-[52px] flex items-center;
 }
 .pd-product-back {
   @apply inline-flex items-center gap-[8px] [background:transparent] text-[#445463] text-[13px] font-bold cursor-pointer px-0 py-[7px] border-0 hover:text-[color:var(--pd-brand-dark)];
-}
-.pd-product-path {
-  @apply min-w-0 flex items-center gap-[8px] text-[#a0a9af] text-[12px];
-}
-.pd-product-path a {
-  @apply text-[#6c7983] no-underline hover:text-[color:var(--pd-brand)];
 }
 
 /* Most catalog photography is landscape; avoid grey square letterboxing. */
 .pd-main-image {
   @apply aspect-[4_/_3] [background:#ffffff];
-}
-@media (max-width: 560px) {
-  .pd-product-nav {
-    @apply min-h-[52px];
-  }
-  .pd-product-path {
-    @apply hidden;
-  }
 }
 
 /* Keep product content and purchase actions within narrow mobile viewports. */

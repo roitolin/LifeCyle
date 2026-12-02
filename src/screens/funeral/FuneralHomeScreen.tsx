@@ -10,13 +10,16 @@ import ImageWithSkeleton from '@/components/ImageWithSkeleton';
 import ProductCardMeta from "@/components/ProductCardMeta";
 import ProductDownpaymentBadge from "@/components/ProductDownpaymentBadge";
 import { useUnreadCount, useUnreadMessageCount } from "@/hooks";
+import AnimatedCountBadge from "@/components/AnimatedCountBadge";
 import { supabase } from "@/services/supabaseClient";
 import { colors, radii, spacing } from "@/theme";
 import ProductSearchFilterButton from '@/components/ProductSearchFilterButton';
 import { formatPhilippinePeso } from "@/utils/funeralCatalog";
 import { summarizeProductRatings } from "@/utils/productRatings";
+import { filterProductsByStars, ratingFilterModes, type RatingFilterMode } from "../../../shared/productRatingFilter";
 import { getHomeHeroContent, type HomeHeroContent } from '@/utils/homeHero';
 import { subscribeTabRefresh } from "@/utils/tabRefresh";
+import { getMobileMarketplaceRevision } from "@/utils/marketplaceRefresh";
 import { useAuth } from "@/context/AuthContext";
 import AppSpotlightTutorial, { type MeasuredTarget } from "@/components/AppSpotlightTutorial";
 import { hasCompletedAppTutorial, markAppTutorialCompleted } from "@/services/appTutorial";
@@ -61,6 +64,7 @@ const HOME_PREVIEW_LIMIT = 12;
 const HOME_CACHE_TTL_MS = 45_000;
 let cachedHomeProducts: HomeProduct[] | null = null;
 let cachedHomeProductsAt = 0;
+let cachedHomeProductsRevision = -1;
 let cachedHeroContent: HomeHeroContent | null = null;
 let cachedHeroContentAt = 0;
 
@@ -79,7 +83,8 @@ export default function FuneralHomeScreen({ navigation, route }: any) {
   const [sortBy, setSortBy] = useState<HomeSort>("name");
   const [minPrice, setMinPrice] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
-  const [minimumRating, setMinimumRating] = useState(0);
+  const [ratingStars, setRatingStars] = useState(0);
+  const [ratingMode, setRatingMode] = useState<RatingFilterMode>("exact");
   const [favoriteProductIds, setFavoriteProductIds] = useState<Set<string>>(() => new Set());
   const scrollRef = useRef<ScrollViewInstance>(null);
   const catalogOffsetRef = useRef(0);
@@ -180,6 +185,7 @@ export default function FuneralHomeScreen({ navigation, route }: any) {
   }, [user?.id]);
 
   const loadProducts = useCallback(async () => {
+    const revision = getMobileMarketplaceRevision();
     try {
       setLoadError(false);
       const { data: productRows, error } = await supabase
@@ -232,8 +238,10 @@ export default function FuneralHomeScreen({ navigation, route }: any) {
       }).filter((p: HomeProduct) => getPrimaryProductImage(p));
 
       nextProducts.sort((first, second) => first.name.localeCompare(second.name));
+      if (revision !== getMobileMarketplaceRevision()) return;
       cachedHomeProducts = nextProducts;
       cachedHomeProductsAt = Date.now();
+      cachedHomeProductsRevision = revision;
       setProducts(nextProducts);
       nextProducts.slice(0, 6).forEach((product) => {
         const imageUrl = getPrimaryProductImage(product);
@@ -264,7 +272,8 @@ export default function FuneralHomeScreen({ navigation, route }: any) {
 
   useFocusEffect(
     useCallback(() => {
-      if (!cachedHomeProducts || Date.now() - cachedHomeProductsAt >= HOME_CACHE_TTL_MS) {
+      if (!cachedHomeProducts || cachedHomeProductsRevision !== getMobileMarketplaceRevision() ||
+        Date.now() - cachedHomeProductsAt >= HOME_CACHE_TTL_MS) {
         void loadProducts();
       }
       if (!cachedHeroContentAt || Date.now() - cachedHeroContentAt >= HOME_CACHE_TTL_MS) {
@@ -304,27 +313,28 @@ export default function FuneralHomeScreen({ navigation, route }: any) {
       const productPrice = Number(product.price) || 0;
       const matchesShop = selectedShopId === "all" || product.shopId === selectedShopId;
       const matchesPrice = productPrice >= effectiveMinPrice && productPrice <= effectiveMaxPrice;
-      const matchesRating = minimumRating === 0 || product.rating >= minimumRating;
-      return matchesShop && matchesPrice && matchesRating;
+      return matchesShop && matchesPrice;
     });
-    return [...nextProducts].sort((first, second) => {
+    nextProducts.sort((first, second) => {
       if (sortBy === "price_low") return Number(first.price) - Number(second.price);
       if (sortBy === "price_high") return Number(second.price) - Number(first.price);
       return first.name.localeCompare(second.name);
     });
-  }, [maxPrice, minPrice, minimumRating, products, selectedShopId, sortBy]);
+    return filterProductsByStars(nextProducts, ratingStars, ratingMode);
+  }, [maxPrice, minPrice, products, ratingMode, ratingStars, selectedShopId, sortBy]);
 
   const activeFilterCount = (selectedShopId === "all" ? 0 : 1)
     + (sortBy === "name" ? 0 : 1)
     + (minPrice.trim() || maxPrice.trim() ? 1 : 0)
-    + (minimumRating > 0 ? 1 : 0);
+    + (ratingStars > 0 ? 1 : 0);
 
   const clearFilters = () => {
     setSelectedShopId("all");
     setSortBy("name");
     setMinPrice("");
     setMaxPrice("");
-    setMinimumRating(0);
+    setRatingStars(0);
+    setRatingMode("exact");
   };
 
   const openProductFilters = () => {
@@ -430,18 +440,14 @@ export default function FuneralHomeScreen({ navigation, route }: any) {
 
           <View ref={headerActionsRef} onLayout={scheduleTargetMeasurement} style={styles.headerActions}>
             <TouchableOpacity
-              accessibilityLabel="Open notifications"
+              accessibilityLabel={unreadCount ? `Open notifications, ${unreadCount} unread` : "Open notifications"}
               accessibilityRole="button"
               activeOpacity={0.75}
               style={styles.iconButton}
               onPress={() => navigation.navigate("Notifications")}
             >
               <Ionicons name="notifications-outline" size={20} color={colors.text} />
-              {unreadCount > 0 ? (
-                <View style={styles.countBadge}>
-                  <Text style={styles.countBadgeText}>{unreadCount > 9 ? "9+" : unreadCount}</Text>
-                </View>
-              ) : null}
+              <AnimatedCountBadge count={unreadCount} max={9} style={styles.countBadge} textStyle={styles.countBadgeText} />
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -764,18 +770,34 @@ export default function FuneralHomeScreen({ navigation, route }: any) {
 
               <View style={styles.filterSection}>
                 <Text style={styles.filterLabel}>RATING</Text>
+                <View style={styles.filterChips}>
+                  {ratingFilterModes.map(mode => {
+                    const selected = ratingMode === mode.value;
+                    return (
+                      <TouchableOpacity
+                        key={mode.value}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected }}
+                        style={[styles.filterChip, selected && styles.filterChipActive]}
+                        onPress={() => setRatingMode(mode.value)}
+                      >
+                        <Text style={[styles.filterChipText, selected && styles.filterChipTextActive]}>{mode.label}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
                 <View style={styles.ratingFilterList}>
                   {[5, 4, 3, 2, 1].map((value) => {
-                    const selected = minimumRating === value;
+                    const selected = ratingStars === value;
                     return (
                       <TouchableOpacity
                         key={value}
-                        accessibilityLabel={`${value} stars and up`}
+                        accessibilityLabel={`${value} ${value === 1 ? "star" : "stars"}${ratingMode === "minimum" ? " and up" : ""}`}
                         accessibilityRole="button"
                         accessibilityState={{ selected }}
                         activeOpacity={0.75}
                         style={[styles.ratingFilterRow, selected && styles.ratingFilterRowActive]}
-                        onPress={() => setMinimumRating((current) => current === value ? 0 : value)}
+                        onPress={() => setRatingStars((current) => current === value ? 0 : value)}
                       >
                         <View style={styles.ratingStars}>
                           {Array.from({ length: 5 }, (_, index) => (
@@ -787,7 +809,7 @@ export default function FuneralHomeScreen({ navigation, route }: any) {
                             />
                           ))}
                         </View>
-                        <Text style={styles.ratingFilterText}>&amp; up</Text>
+                        <Text style={styles.ratingFilterText}>{ratingMode === "minimum" ? "& Up" : value}</Text>
                       </TouchableOpacity>
                     );
                   })}

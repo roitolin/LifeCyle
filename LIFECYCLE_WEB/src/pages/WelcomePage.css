@@ -230,6 +230,10 @@
   background: rgba(49, 95, 80, 0.08);
 }
 
+.welcome-mobile-download {
+  display: none;
+}
+
 /* ── Section 2: Install Our App ───────────────────────── */
 .welcome-install-section {
   position: relative;
@@ -259,7 +263,6 @@
   text-align: left;
 }
 
-.welcome-install-intro,
 .welcome-install-cta {
   display: flex;
   flex-direction: column;
@@ -564,9 +567,14 @@
     display: contents;
   }
 
-  .welcome-install-intro {
+  .welcome-install-heading {
     order: 1;
-    align-items: center;
+    text-align: center;
+  }
+
+  .welcome-install-details {
+    order: 3;
+    margin-inline: auto;
     text-align: center;
   }
 
@@ -574,17 +582,10 @@
     text-align: left;
   }
 
-  .welcome-install-visual {
-    order: 2;
-  }
-
   .welcome-install-cta {
-    order: 3;
-    position: relative;
-    z-index: 3;
+    order: 2;
     align-items: center;
     text-align: center;
-    margin-top: -10px;
   }
 
   .welcome-install-actions {
@@ -597,6 +598,11 @@
 
   .welcome-install-stage {
     width: min(420px, 90vw);
+  }
+
+  .welcome-install-visual {
+    order: 4;
+    pointer-events: none;
   }
 
   .welcome-install-mockup {
@@ -729,6 +735,18 @@
   .welcome-cta-group {
     margin-top: 24px;
     gap: 12px;
+  }
+
+  .welcome-mobile-download {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding-inline: 16px;
+    color: #315f50;
+    border: 1px solid #aabfb4;
+    border-radius: 999px;
+    background-color: #f4f6f5;
   }
 
   .welcome-install-section {

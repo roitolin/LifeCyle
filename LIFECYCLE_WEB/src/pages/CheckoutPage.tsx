@@ -8,13 +8,8 @@ import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { checkServiceAvailability } from '@/utils/serviceAvailability'
 import AccountTaskHeader from '@/components/AccountTaskHeader'
 import PageBackButton from '@/components/PageBackButton'
+import { computeAgeFromDates, parseDeceasedAge } from '../../../shared/deceasedAge'
 import './CheckoutPage.css'
-
-type ViewerProfile = {
-  fullName?: string | null
-  photoURL?: string | null
-  gender?: string | null
-}
 
 type CheckoutSuccessState = {
   requestId: string
@@ -37,16 +32,6 @@ function formatPeso(value: number) {
   }).format(value)
 }
 
-function computeAgeFromDates(dob: Date | null, dop: Date | null): number | null {
-  if (!dob || !dop) return null
-  if (dop.getTime() <= dob.getTime()) return null
-  const years = dop.getFullYear() - dob.getFullYear()
-  const beforeBirthday =
-    dop.getMonth() < dob.getMonth() ||
-    (dop.getMonth() === dob.getMonth() && dop.getDate() < dob.getDate())
-  return beforeBirthday ? years - 1 : years
-}
-
 
 
 export default function CheckoutPage() {
@@ -60,7 +45,6 @@ export default function CheckoutPage() {
   const cartItem = (location.state as { cartItem?: WebFuneralCartItem } | null)?.cartItem ?? null
 
   // Viewer / profile
-  const [profile, setProfile] = useState<ViewerProfile | null>(null)
   const [viewer, setViewer] = useState<{ id: string } | null>(null)
 
   // Form state
@@ -106,12 +90,11 @@ export default function CheckoutPage() {
 
       const { data: userData } = await supabase
         .from('users')
-        .select('fullName, photoURL, gender')
+        .select('fullName')
         .eq('id', session.user.id)
         .maybeSingle()
 
       if (userData) {
-        setProfile(userData)
         setFamilyCoordinatorName(String(userData.fullName || ''))
       }
 
@@ -172,7 +155,7 @@ export default function CheckoutPage() {
   }, [removePhoto])
 
   const computedAge = useMemo(
-    () => computeAgeFromDates(dateOfBirth ? new Date(dateOfBirth) : null, dateOfPassing ? new Date(dateOfPassing) : null),
+    () => computeAgeFromDates(new Date(`${dateOfBirth}T00:00:00`), new Date(`${dateOfPassing}T00:00:00`)),
     [dateOfBirth, dateOfPassing],
   )
 
@@ -200,19 +183,14 @@ export default function CheckoutPage() {
     const safeCemeteryName = cemeteryName.trim()
     const safePickupAddress = pickupAddress.trim()
     const safeContactNumber = contactNumber.trim()
-    const resolvedAge =
-      ageInputMode === 'auto'
-        ? computedAge != null
-          ? String(computedAge)
-          : deceasedAge.trim()
-        : deceasedAge.trim()
+    const resolvedAge = ageInputMode === 'auto' ? computedAge : parseDeceasedAge(deceasedAge)
 
     if (
       !memorialPhotoUrl ||
       !safeDeceasedFullName ||
       !dateOfBirth ||
       !dateOfPassing ||
-      !resolvedAge ||
+      resolvedAge == null ||
       !safeTributeMessage ||
       !safeFamilyCoordinatorName ||
       !safeWakeAddress ||
@@ -295,7 +273,7 @@ export default function CheckoutPage() {
         deceasedFullName: safeDeceasedFullName,
         deceasedDateOfBirth: new Date(dateOfBirth).toISOString(),
         deceasedDateOfPassing: new Date(dateOfPassing).toISOString(),
-        deceasedAge: Number(resolvedAge) || null,
+        deceasedAge: resolvedAge,
         tributeMessage: safeTributeMessage,
         familyCoordinatorName: safeFamilyCoordinatorName,
         wakeAddress: safeWakeAddress,
@@ -392,7 +370,7 @@ export default function CheckoutPage() {
   if (!cartItem) {
     return (
       <div className="checkout-page">
-        <AccountTaskHeader title="Service Request" profile={profile} />
+        <AccountTaskHeader title="Service Request" />
         <div className="checkout-empty">
           <h2>No cart item selected</h2>
           <p>Please go back to your cart and select an item to check out.</p>
@@ -406,7 +384,7 @@ export default function CheckoutPage() {
   if (successState) {
     return (
       <div className="checkout-page">
-        <AccountTaskHeader title="Service Request" profile={profile} />
+        <AccountTaskHeader title="Service Request" />
         <div className="checkout-success">
           <h2 className="checkout-success-title">Request Sent</h2>
           <p className="checkout-success-text">
@@ -426,7 +404,7 @@ export default function CheckoutPage() {
   // ── Form ──────────────────────────────────────
   return (
     <div className="checkout-page">
-      <AccountTaskHeader title="Service Request" profile={profile} />
+      <AccountTaskHeader title="Service Request" />
 
       <div className="checkout-main">
         <div className="page-back-row checkout-page-nav">

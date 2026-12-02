@@ -6,7 +6,6 @@ import {
   Animated,
   Easing,
   Image,
-  Linking,
   type ImageStyle,
   Modal,
   AppState,
@@ -22,6 +21,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatPhilippinePeso } from '@/utils/funeralCatalog';
+import { openAppCheckout } from '@/services/appCheckoutBrowser';
 import {
   approveShopCashBalancePayment,
   balanceChannelLabel,
@@ -283,10 +283,9 @@ function BalancePanel({ request, isShop = false, showConfirmation: showLocalConf
       }
       if (!saved.checkoutUrl) throw new Error('Checkout link is unavailable.');
       checkoutOpenedRef.current = true;
-      await Linking.openURL(saved.checkoutUrl);
-      // Load the new pending record before the customer returns from checkout,
-      // preventing an accidental second payment-method selection.
-      await refresh();
+      await openAppCheckout(saved.checkoutUrl);
+      checkoutOpenedRef.current = false;
+      await syncCheckoutStatus();
     } catch (e) {
       checkoutOpenedRef.current = false;
       await refresh(false);
@@ -303,7 +302,13 @@ function BalancePanel({ request, isShop = false, showConfirmation: showLocalConf
     setBusy(true);
     checkoutOpenedRef.current = true;
     try {
-      await Linking.openURL(current.provider_checkout_url);
+      const saved = await submitOnlineBalancePayment({ requestId });
+      if (!saved.paid) {
+        if (!saved.checkoutUrl) throw new Error('Checkout link is unavailable.');
+        await openAppCheckout(saved.checkoutUrl);
+      }
+      checkoutOpenedRef.current = false;
+      await syncCheckoutStatus();
     } catch (e) {
       checkoutOpenedRef.current = false;
       Alert.alert('Checkout unavailable', errorMessage(e));

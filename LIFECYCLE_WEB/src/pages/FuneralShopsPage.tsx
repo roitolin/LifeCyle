@@ -2,15 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import type { User } from '@supabase/supabase-js'
 import BrandLogo from '@/components/BrandLogo'
-import AnnouncementDropdown from '@/components/AnnouncementDropdown'
+import AnnouncementLink from '@/components/AnnouncementLink'
 import HeaderAccountMenu from '@/components/HeaderAccountMenu'
 import MarketplaceFooter from '@/components/MarketplaceFooter'
 import MarketplaceMobileDrawer from '@/components/MarketplaceMobileDrawer'
 import PageBackButton from '@/components/PageBackButton'
-import { supabase } from '@/lib/supabase'
 import { SkeletonBlock, SkeletonRegion } from '@/components/ContentSkeleton'
 import ImageWithSkeleton from '@/components/ImageWithSkeleton'
-import { createMarketplaceResource, earliestShopExpiry, useMarketplaceResource } from '@/hooks/useMarketplaceResource'
+import { useMarketplaceResource } from '@/hooks/useMarketplaceResource'
+import { shopDirectoryResource } from '@/lib/marketplaceShops'
 import { loadFuneralCart } from '@/utils/funeralCart'
 import './FuneralLandingPage.css'
 import './FuneralShopsPage.css'
@@ -26,38 +26,6 @@ const SearchIcon = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
 )
 
-type ShopRecord = {
-  id: string
-  shopName: string
-  shopAddress: string
-  shopPhoneNumber: string
-  shopImageUrl: string | null
-  businessName: string
-  generalLocation: string
-}
-
-const shopDirectoryResource = createMarketplaceResource(async () => {
-  const { data, error } = await supabase
-    .from('funeral_shops')
-    .select('id, shopName, shopAddress, shopPhoneNumber, shopImageUrl, businessName, generalLocation, paidUntil')
-    .eq('status', 'live')
-    .gt('paidUntil', new Date().toISOString())
-    .order('shopName', { ascending: true })
-
-  if (error) throw error
-  const rows = data ?? []
-  const shops: ShopRecord[] = rows.map(row => ({
-    id: String(row.id),
-    shopName: String(row.shopName || ''),
-    shopAddress: String(row.shopAddress || ''),
-    shopPhoneNumber: String(row.shopPhoneNumber || ''),
-    shopImageUrl: row.shopImageUrl || null,
-    businessName: String(row.businessName || ''),
-    generalLocation: String(row.generalLocation || ''),
-  }))
-  return { data: shops, expiresAt: earliestShopExpiry(rows.map(row => row.paidUntil)) }
-})
-
 const SHOP_GRID = "funeral-shops-grid"
 const SHOP_CARD = "funeral-shop-card"
 const SHOP_IMAGE = "funeral-shop-card-image"
@@ -66,23 +34,12 @@ export default function FuneralShopsPage() {
   const navigate = useNavigate()
   const viewer = useOutletContext<User | null>()
   const viewerId = viewer?.id ?? null
-  const [userProfile, setUserProfile] = useState<any>(null)
   const { data: shops = [], loading, error } = useMarketplaceResource(shopDirectoryResource, viewerId, 'Unable to load shops.')
   const [cartCount, setCartCount] = useState(0)
   const [queryText, setQueryText] = useState('')
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const mobileMenuCloseRef = useRef<HTMLButtonElement>(null)
   const isLoggedIn = Boolean(viewer)
-
-  useEffect(() => {
-    if (!viewerId) return
-    const controller = new AbortController()
-    void supabase.from('users').select('fullName, photoURL, gender').eq('id', viewerId)
-      .abortSignal(controller.signal).maybeSingle().then(({ data }) => {
-        if (!controller.signal.aborted) setUserProfile(data)
-      })
-    return () => controller.abort()
-  }, [viewerId])
 
   const refreshCartCount = () => {
     setCartCount(isLoggedIn ? loadFuneralCart().reduce((sum, item) => sum + item.quantity, 0) : 0)
@@ -143,10 +100,6 @@ export default function FuneralShopsPage() {
         onClose={() => setMobileMenuOpen(false)}
         closeButtonRef={mobileMenuCloseRef}
         isLoggedIn={isLoggedIn}
-        userName={userProfile?.fullName}
-        userEmail={viewer?.email}
-        photoUrl={userProfile?.photoURL}
-        gender={userProfile?.gender}
         accountPath={accountPath}
         serviceRequestsPath={serviceRequestsPath}
         helpPath={helpPath}
@@ -160,12 +113,12 @@ export default function FuneralShopsPage() {
             <Link to="/seller">Shop Center</Link>
           </div>
           <div className="sp-topbar-right">
-            <AnnouncementDropdown />
+            <AnnouncementLink />
             <Link to="/user/help">Help Centre</Link>
             {isLoggedIn && <span className="sp-divider" aria-hidden="true">|</span>}
             {isLoggedIn
               ? (
-                <HeaderAccountMenu profile={userProfile} fallbackName={viewer?.email} />
+                <HeaderAccountMenu />
               )
               : <><Link to="/register" className="sp-signup">Sign Up</Link><Link to="/login">Login</Link></>}
           </div>

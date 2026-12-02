@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase'
 import { ensureOwnUserProfile } from '@/lib/userProfile'
 import { getTermsAgreementPath, needsTermsAgreement } from '@/lib/termsAgreement'
 import { clearLoginAttempts, getLoginBlockState, recordFailedLoginAttempt } from '@/utils/authAttemptGuard'
+import { getLocalReturnPath, getPostSignInPath } from '@/utils/authRedirect'
 import { normalizeEmail } from '@/utils/inputSecurity'
 import { APP_ICON_TRANSPARENT_URL } from '@/assets/appIconAssets'
 import PageBackButton from '@/components/PageBackButton'
@@ -15,7 +16,14 @@ import {
   recordWebAccountLoginActivity,
   registerWebAccountSession,
 } from '@/utils/accountActivity'
-import { rememberWebAccount } from '@/utils/webDeviceAccounts'
+import {
+  forgetWebRememberedAccount,
+  getWebRememberedAccounts,
+  rememberWebAccount,
+  resumeWebRememberedSession,
+  takeWebOAuthRememberPreference,
+  updateWebRememberedSession,
+} from '@/utils/webDeviceAccounts'
 
 type BanDialog = {
   reason: string
@@ -77,16 +85,21 @@ function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const supportEmail = 'support@lifecycle.app'
-  const [email, setEmail] = useState(() => (
-    new URLSearchParams(location.search).get('email') || getRememberedEmail()
-  ))
-  const [rememberMe, setRememberMe] = useState(() => Boolean(getRememberedEmail()))
+  const switchParams = new URLSearchParams(location.search)
+  const isSwitching = switchParams.get('switch') === '1'
+  const savedAccountId = (location.state as { savedAccountId?: string } | null)?.savedAccountId
+  const [email, setEmail] = useState(() => switchParams.get('email') || (isSwitching ? '' : getRememberedEmail()))
+  const [rememberMe, setRememberMe] = useState(() => Boolean(email && (
+    email === getRememberedEmail() ||
+    getWebRememberedAccounts().some(account => account.email === email && account.canResume)
+  )))
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(Boolean(savedAccountId))
   const [error, setError] = useState('')
   const [banDialog, setBanDialog] = useState<BanDialog | null>(null)
   const oauthHandledRef = useRef(false)
+  const savedSignInHandledRef = useRef('')
 
   useEffect(() => {
     const state = location.state as { banDialog?: BanDialog } | null
@@ -105,8 +118,7 @@ function LoginPage() {
   }, [location.search])
   const redirectAfterLogin = useMemo(() => {
     const search = new URLSearchParams(location.search)
-    const next = search.get('next') || ''
-    return next.startsWith('/') ? next : ''
+    return getLocalReturnPath(search.get('next') || '')
   }, [location.search])
   const registerTarget = redirectAfterLogin ? `/register?next=${encodeURIComponent(redirectAfterLogin)}` : '/register'
 
@@ -120,16 +132,12 @@ function LoginPage() {
     window.open(url, '_blank', 'noopener,noreferrer')
   }
 
-  const finishSignedInUser = useCallback(async (user: User, session: Session | null) => {
+  const finishSignedInUser = useCallback(async (user: User, session: Session | null, rememberSession?: boolean) => {
     const normalizedUserEmail = normalizeEmail(user.email || '')
     const userData = await ensureOwnUserProfile(user)
 
     const userRole = String(userData.role || 'user').toLowerCase()
-    const defaultRedirect =
-      userRole === 'super_admin' || userRole === 'admin'
-        ? '/admin/dashboard'
-        : '/app'
-    const targetAfterLogin = redirectAfterLogin || defaultRedirect
+    const targetAfterLogin = getPostSignInPath(userRole, redirectAfterLogin)
     const disabled = Boolean(userData.disabled)
     const banReason = userData.banReason?.trim() || 'No reason provided by admin.'
     const bannedUntil = toDate(userData.bannedUntil)
@@ -148,6 +156,7 @@ function LoginPage() {
     }
 
     if (disabled) {
+      forgetWebRememberedAccount(user.id)
       await supabase.auth.signOut()
       if (normalizedUserEmail) recordFailedLoginAttempt(normalizedUserEmail)
       setBanDialog({
@@ -158,14 +167,18 @@ function LoginPage() {
     }
 
     if (!user.email_confirmed_at) {
-      const verifyTarget = redirectAfterLogin ? `/verify-email?next=${encodeURIComponent(redirectAfterLogin)}` : '/verify-email'
-      navigate(verifyTarget)
+      navigate(`/verify-email?next=${encodeURIComponent(targetAfterLogin)}`)
       return
     }
 
     if (normalizedUserEmail) clearLoginAttempts(normalizedUserEmail)
-    await registerWebAccountSession(session)
-    if (session) rememberWebAccount(session, userData)
+    const status = await registerWebAccountSession(session)
+    if (status === 'revoked') {
+      forgetWebRememberedAccount(user.id)
+      await supabase.auth.signOut({ scope: 'local' })
+      throw new Error('This session has ended. Sign in with your password to continue.')
+    }
+    if (session) rememberWebAccount(session, userData, rememberSession)
     await recordWebAccountLoginActivity('login_success')
     await recordWebAdminLoginActivity('login_success', userRole)
     if (needsTermsAgreement(userData)) {
@@ -180,6 +193,7 @@ function LoginPage() {
     if (search.get('oauth') !== '1' || oauthHandledRef.current) return
 
     oauthHandledRef.current = true
+    const rememberSession = takeWebOAuthRememberPreference()
     const oauthError = search.get('error_description') || search.get('error')
     if (oauthError) {
       setError(oauthError)
@@ -192,7 +206,7 @@ function LoginPage() {
       .then(async ({ data, error: sessionError }) => {
         if (sessionError) throw sessionError
         if (!data.session) throw new Error('Social sign-in did not return a valid session. Please try again.')
-        await finishSignedInUser(data.session.user, data.session)
+        await finishSignedInUser(data.session.user, data.session, rememberSession)
       })
       .catch((caughtError: unknown) => {
         const message = caughtError instanceof Error ? caughtError.message : String(caughtError || '')
@@ -201,8 +215,44 @@ function LoginPage() {
       .finally(() => setLoading(false))
   }, [finishSignedInUser, location.search])
 
+  useEffect(() => {
+    if (!isSwitching || !savedAccountId || savedSignInHandledRef.current === location.key) return
+    savedSignInHandledRef.current = location.key
+    setLoading(true)
+    setError('')
+
+    const signInWithSavedSession = async () => {
+      const { data: { session: current }, error: sessionError } = await supabase.auth.getSession()
+      if (sessionError) throw sessionError
+      if (current?.user.id === savedAccountId) {
+        await finishSignedInUser(current.user, current)
+        return
+      }
+      if (current) updateWebRememberedSession(current)
+
+      const savedSession = await resumeWebRememberedSession(savedAccountId)
+      if (!savedSession) {
+        setError('This saved session has ended. Sign in once to remember this account again.')
+        setRememberMe(true)
+        return
+      }
+      const { data, error } = await supabase.auth.setSession({
+        access_token: savedSession.access_token,
+        refresh_token: savedSession.refresh_token,
+      })
+      if (error) throw error
+      if (!data.session || data.session.user.id !== savedAccountId) throw new Error('Unable to restore the selected account.')
+      await finishSignedInUser(data.session.user, data.session)
+    }
+
+    void signInWithSavedSession()
+      .catch(() => setError('Could not open the saved account. Check your connection or sign in with your password.'))
+      .finally(() => setLoading(false))
+  }, [finishSignedInUser, isSwitching, location.key, savedAccountId])
+
   const handleLogin = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (loading) return
 
     const normalizedEmail = normalizeEmail(email)
 
@@ -221,6 +271,8 @@ function LoginPage() {
     setLoading(true)
 
     try {
+      const { data: { session: current } } = await supabase.auth.getSession()
+      if (current) updateWebRememberedSession(current)
       const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
         email: normalizedEmail,
         password,
@@ -235,7 +287,7 @@ function LoginPage() {
       } catch {
         // Remembering an email is optional; continue sign-in if browser storage is unavailable.
       }
-      await finishSignedInUser(user, authData.session)
+      await finishSignedInUser(user, authData.session, rememberMe)
     } catch (caughtError) {
       const errorCode =
         typeof caughtError === 'object' && caughtError !== null && 'code' in caughtError
@@ -363,8 +415,17 @@ function LoginPage() {
           <SocialAuthButtons
             next={redirectAfterLogin}
             disabled={loading}
+            rememberMe={rememberMe}
             onError={setError}
           />
+
+          {!loading && getWebRememberedAccounts().length > 0 && (
+            <p className="auth-switch">
+              <Link to={redirectAfterLogin ? `/auth/switch-account?next=${encodeURIComponent(redirectAfterLogin)}` : '/auth/switch-account'}>
+                Use a saved account
+              </Link>
+            </p>
+          )}
 
           <p className="auth-switch">
             No account yet? <Link to={registerTarget}>Register</Link>

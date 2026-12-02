@@ -1,12 +1,13 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { supabase } from './supabaseClient';
+import { maxReportPhotoBytes, type ReportPhoto } from '../../shared/reportEvidence';
 
 const STORAGE_BUCKET = 'avatars';
 const DEATH_CERTIFICATE_BUCKET = 'death-certificates';
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
-type UploadFolder = 'profiles' | 'service-media' | 'report-evidence' | 'home-content' | 'shops';
+type UploadFolder = 'profiles' | 'service-media' | 'home-content' | 'shops';
 
 function decodeBase64(value: string) {
   const binary = globalThis.atob(value);
@@ -175,8 +176,19 @@ export async function uploadDeathCertificateToVault(
   };
 }
 
-export const uploadReportEvidence = (uri: string) =>
-  uploadImageToSupabase(uri, 'report-evidence');
+export async function prepareReportPhoto(uri: string): Promise<ReportPhoto> {
+  const image = await ImageManipulator.manipulateAsync(uri, [{ resize: { width: 1600 } }], {
+    compress: 0.85, format: ImageManipulator.SaveFormat.JPEG,
+  });
+  try {
+    const base64 = await FileSystem.readAsStringAsync(image.uri, { encoding: FileSystem.EncodingType.Base64 });
+    const body = decodeBase64(base64);
+    if (body.byteLength > maxReportPhotoBytes) throw new Error('Choose a photo that is 10 MB or smaller.');
+    return { body, contentType: 'image/jpeg' };
+  } finally {
+    if (image.uri !== uri) await FileSystem.deleteAsync(image.uri, { idempotent: true }).catch(() => {});
+  }
+}
 
 export const uploadHomeHeroImage = (uri: string) =>
   uploadImageToSupabase(uri, 'home-content');

@@ -103,13 +103,13 @@ export const supabase = createClient(
 
 primaryClient = supabase
 
-// Isolated auth client used exclusively for verifying passwords without
-// writing session cookies/localStorage or firing global onAuthStateChange events that would refresh the UI.
+// Validate credentials and saved sessions without replacing the account signed in to the page.
 export const isolatedAuthClient = createClient(
   requireEnv('VITE_SUPABASE_URL'),
   requireEnv('VITE_SUPABASE_PUBLISHABLE_KEY'),
   {
     auth: {
+      storageKey: 'lifecycle-web-isolated-auth',
       persistSession: false,
       autoRefreshToken: false,
       detectSessionInUrl: false,

@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase'
 import type { User } from '@supabase/supabase-js'
 import ProfileLayout from './ProfileLayout'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
+import { useAccountProfile } from '@/hooks/useAccountProfile'
 import { getProfileAvatar } from '@/utils/profileAvatar'
 
 export default function UserProfilePage() {
@@ -12,6 +13,7 @@ export default function UserProfilePage() {
   const [saving, setSaving] = useState(false)
   const navigate = useNavigate()
   const { openAlert, alertDialog } = useAlertDialog()
+  const { refreshProfile } = useAccountProfile()
 
   /* form mirrors DB exactly */
   const [fullName, setFullName] = useState('')
@@ -52,6 +54,7 @@ export default function UserProfilePage() {
 
     setSaving(false)
     if (!error) {
+      void refreshProfile()
       openAlert({
         title: 'Profile Updated',
         message: 'Profile updated successfully.',
@@ -114,6 +117,7 @@ export default function UserProfilePage() {
 
     if (!updateError) {
       setPhotoURL(newURL)
+      void refreshProfile()
       openAlert({
         title: 'Photo Updated',
         message: 'Profile picture updated.',

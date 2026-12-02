@@ -1,5 +1,6 @@
 const notificationMode =
   process.env.EAS_BUILD_PROFILE === 'development' ? 'development' : 'production';
+const microphonePermission = 'Allow LifeCycle to use the microphone when you record a voice message or a video.';
 
 module.exports = {
   expo: {
@@ -38,7 +39,7 @@ module.exports = {
         {
           photosPermission: 'Allow LifeCycle to access photos and videos you choose to upload.',
           cameraPermission: 'Allow LifeCycle to take pictures or videos when you choose the camera.',
-          microphonePermission: 'Allow LifeCycle to record audio when capturing video.',
+          microphonePermission,
         },
       ],
       "@react-native-community/datetimepicker",
@@ -46,7 +47,7 @@ module.exports = {
       [
         "expo-audio",
         {
-          microphonePermission: "Allow LifeCycle to record voice messages in chat.",
+          microphonePermission,
         },
       ],
       "expo-font",

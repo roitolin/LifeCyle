@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { supabase } from '@/lib/supabase'
+import { setWebOAuthRememberPreference } from '@/utils/webDeviceAccounts'
 
 type SocialProvider = 'google' | 'facebook'
 
 type SocialAuthButtonsProps = {
   next?: string
   disabled?: boolean
+  rememberMe?: boolean
   onError: (message: string) => void
 }
 
@@ -68,7 +70,7 @@ function FacebookIcon() {
   )
 }
 
-export default function SocialAuthButtons({ next = '', disabled = false, onError }: SocialAuthButtonsProps) {
+export default function SocialAuthButtons({ next = '', disabled = false, rememberMe = false, onError }: SocialAuthButtonsProps) {
   const [activeProvider, setActiveProvider] = useState<SocialProvider | null>(null)
 
   const signIn = async (provider: SocialProvider) => {
@@ -91,6 +93,7 @@ export default function SocialAuthButtons({ next = '', disabled = false, onError
       })
       if (error) throw error
       if (!data.url) throw new Error('The sign-in provider did not return a login page.')
+      setWebOAuthRememberPreference(rememberMe)
 
       window.location.assign(data.url)
     } catch (error) {

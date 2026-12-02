@@ -1,6 +1,7 @@
 /// <reference path="../deno.d.ts" />
 // eslint-disable-next-line import/no-unresolved
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { checkoutReturnUrls, matchesCheckoutReturnUrls } from '../_shared/checkoutReturn.ts';
 import { consumeUserRateLimit } from '../_shared/security.ts';
 import { matchesAllowedPaymentChannels } from '../_shared/shopCheckoutChannels.ts';
 
@@ -11,6 +12,7 @@ const MAX_BODY_BYTES = 16 * 1024;
 type CheckoutRequest = {
   platform?: 'mobile' | 'web';
   returnUrl?: string;
+  returnToApp?: boolean;
   action?: 'create' | 'sync';
   paymentMethod?: 'all' | 'gcash' | 'ewallets' | 'cards' | 'bank_transfer';
 };
@@ -114,31 +116,6 @@ function isTestCheckoutUrl(value: string) {
   } catch {
     return false;
   }
-}
-
-function safeWebReturnUrl(request: Request, value: string) {
-  try {
-    const parsed = new URL(value);
-    const requestOrigin = request.headers.get('origin');
-    return parsed.protocol === 'https:' && Boolean(requestOrigin) && parsed.origin === requestOrigin;
-  } catch {
-    return false;
-  }
-}
-
-function webReturnUrls(request: Request, payload: CheckoutRequest) {
-  if (payload.platform !== 'web') return {};
-  const requested = payload.returnUrl?.trim() || '';
-  if (!safeWebReturnUrl(request, requested)) return {};
-
-  const success = new URL(requested);
-  success.searchParams.set('xendit', 'success');
-  const cancelled = new URL(requested);
-  cancelled.searchParams.set('xendit', 'cancelled');
-  return {
-    success_return_url: success.toString(),
-    cancel_return_url: cancelled.toString(),
-  };
 }
 
 async function readJson(request: Request) {
@@ -433,6 +410,7 @@ Deno.serve(async (request: Request) => {
     return jsonResponse(request, { error: 'Your existing payment proof is still awaiting admin review.' }, 409);
   }
 
+  const returnUrls = await checkoutReturnUrls(request, payload, supabaseUrl, serviceRoleKey);
   if (pending?.paymentProvider === 'xendit') {
     const checkoutId = String(pending.providerCheckoutId || '').trim();
     const createdAt = new Date(pending.createdAt).getTime();
@@ -458,7 +436,8 @@ Deno.serve(async (request: Request) => {
       }
       if (status === 'ACTIVE') {
         if (String(pending.providerChannelSelection || 'all') === selectedPaymentMethod &&
-          matchesAllowedPaymentChannels(session.allowed_payment_channels, allowedPaymentChannels)) {
+          matchesAllowedPaymentChannels(session.allowed_payment_channels, allowedPaymentChannels) &&
+          matchesCheckoutReturnUrls(session, returnUrls)) {
           return jsonResponse(request, {
             checkoutUrl: pending.providerCheckoutUrl,
             paymentId: pending.id,
@@ -514,7 +493,6 @@ Deno.serve(async (request: Request) => {
     return jsonResponse(request, { error: 'Unable to prepare the payment record.' }, 500);
   }
 
-  const returnUrls = webReturnUrls(request, payload);
   const sessionBody = {
     reference_id: referenceNumber,
     session_type: 'PAY',

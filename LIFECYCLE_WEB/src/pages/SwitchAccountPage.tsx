@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useConfirmDialog } from '@/hooks/useConfirmDialog'
 import PageBackButton from '@/components/PageBackButton'
@@ -14,6 +14,7 @@ import {
   rememberWebAccount,
   type WebRememberedAccount,
 } from '@/utils/webDeviceAccounts'
+import { getLocalReturnPath } from '@/utils/authRedirect'
 import './SwitchAccountPage.css'
 
 const avatarClass = 'grid size-11 shrink-0 place-items-center overflow-hidden rounded-full bg-[#315f50] font-extrabold text-white [&_img]:size-full [&_img]:object-cover'
@@ -32,6 +33,8 @@ function AccountAvatar({ account }: { account: WebRememberedAccount }) {
 
 export default function SwitchAccountPage() {
   const navigate = useNavigate()
+  const { search } = useLocation()
+  const returnTo = getLocalReturnPath(new URLSearchParams(search).get('next') || '')
   const { openAlert, alertDialog } = useAlertDialog()
   const { openConfirm, confirmDialog } = useConfirmDialog()
   const [accounts, setAccounts] = useState<WebRememberedAccount[]>([])
@@ -73,47 +76,20 @@ export default function SwitchAccountPage() {
     void loadAccounts()
   }, [loadAccounts])
 
-  const signOutCurrentForSwitch = async () => {
-    if (!currentAccountId) return
-    await Promise.allSettled([
-      markWebAccountSessionSignedOut('account_switched'),
-      recordWebAccountLoginActivity('logout'),
-    ])
-    const { error } = await supabase.auth.signOut({ scope: 'local' })
-    if (error) throw error
-    setCurrentAccountId(null)
-  }
-
-  const signInAs = async (account: WebRememberedAccount) => {
-    if (busyAccountId || account.id === currentAccountId) return
-    setBusyAccountId(account.id)
-    try {
-      await signOutCurrentForSwitch()
-      navigate(`/login?switch=1&email=${encodeURIComponent(account.email)}`, { replace: true })
-    } catch (error) {
-      setBusyAccountId(null)
-      openAlert({
-        title: 'Unable to Switch',
-        message: error instanceof Error ? error.message : 'Please try again.',
-        tone: 'danger',
-      })
-    }
-  }
-
-  const addAccount = async () => {
+  const signInAs = (account: WebRememberedAccount) => {
     if (busyAccountId) return
-    setBusyAccountId('add-account')
-    try {
-      await signOutCurrentForSwitch()
-      navigate('/login?switch=1', { replace: true })
-    } catch (error) {
-      setBusyAccountId(null)
-      openAlert({
-        title: 'Unable to Continue',
-        message: error instanceof Error ? error.message : 'Please try again.',
-        tone: 'danger',
-      })
-    }
+    const params = new URLSearchParams({ switch: '1', email: account.email })
+    if (returnTo) params.set('next', returnTo)
+    navigate(`/login?${params}`, {
+      replace: true,
+      state: account.canResume || account.id === currentAccountId ? { savedAccountId: account.id } : undefined,
+    })
+  }
+
+  const addAccount = () => {
+    const params = new URLSearchParams({ switch: '1' })
+    if (returnTo) params.set('next', returnTo)
+    navigate(`/login?${params}`, { replace: true })
   }
 
   const requestRemove = (account: WebRememberedAccount) => {
@@ -122,25 +98,28 @@ export default function SwitchAccountPage() {
       title: 'Remove account from this browser?',
       message: isCurrent
         ? 'This account will be signed out and removed from the saved account list.'
-        : 'The saved account name and email will be removed from this browser.',
+        : 'This account will be removed from this browser.',
       confirmLabel: 'Remove',
       cancelLabel: 'Cancel',
       pendingLabel: 'Removing...',
       tone: 'danger',
       onConfirm: async () => {
         setBusyAccountId(account.id)
-        if (isCurrent) {
-          await Promise.allSettled([
-            markWebAccountSessionSignedOut(),
-            recordWebAccountLoginActivity('logout'),
-          ])
-          const { error } = await supabase.auth.signOut({ scope: 'local' })
-          if (error) throw error
-          setCurrentAccountId(null)
+        try {
+          if (isCurrent) {
+            await Promise.allSettled([
+              markWebAccountSessionSignedOut(),
+              recordWebAccountLoginActivity('logout'),
+            ])
+            const { error } = await supabase.auth.signOut({ scope: 'local' })
+            if (error) throw error
+            setCurrentAccountId(null)
+          }
+          forgetWebRememberedAccount(account.id)
+          setAccounts(getWebRememberedAccounts())
+        } finally {
+          setBusyAccountId(null)
         }
-        forgetWebRememberedAccount(account.id)
-        setAccounts(getWebRememberedAccounts())
-        setBusyAccountId(null)
       },
     })
   }
@@ -169,8 +148,8 @@ export default function SwitchAccountPage() {
                     <button
                       type='button'
                       className='switch-account-select'
-                      disabled={isCurrent || Boolean(busyAccountId)}
-                      onClick={() => void signInAs(account)}
+                      disabled={Boolean(busyAccountId)}
+                      onClick={() => signInAs(account)}
                     >
                       <AccountAvatar account={account} />
                       <span className='switch-account-identity'>
@@ -202,14 +181,11 @@ export default function SwitchAccountPage() {
               Add another account
             </button>
             {!currentAccountId ? (
-              <button type='button' className='ghost-btn' onClick={() => navigate('/login')}>
+              <button type='button' className='ghost-btn' onClick={() => navigate(returnTo ? `/login?next=${encodeURIComponent(returnTo)}` : '/login')}>
                 Sign in
               </button>
             ) : null}
           </div>
-          <p className='text-[0.8rem] leading-[1.55] text-[#64748b]'>
-            For security, saved web accounts store only profile details. You will enter the password when switching accounts.
-          </p>
         </section>
       {confirmDialog}
       {alertDialog}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { Session } from '@supabase/supabase-js';
 import {
   View,
   Text,
@@ -21,9 +22,9 @@ import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { AppBackButton, KeyboardAwareScrollView } from "@/components";
 import SocialAuthButtons from "@/components/SocialAuthButtons";
+import { forgetRememberedAccount, getRememberedAccounts, rememberAccountSession, type RememberedAccount } from '@/services/deviceAccounts';
 import { colors, radii, spacing } from "@/theme";
 import { supabase } from "../../services/supabaseClient";
-import { ensureOwnUserProfile } from "../../services/userProfile";
 import { useAuth } from "../../context/AuthContext";
 import { clearLoginAttempts, getLoginBlockState, recordFailedLoginAttempt } from "../../utils/authAttemptGuard";
 import { normalizeEmail } from "../../utils/inputSecurity";
@@ -46,7 +47,8 @@ export default function LoginScreen({ navigation, route }: any) {
   const [emailFocused, setEmailFocused] = useState(false);
   const [passwordFocused, setPasswordFocused] = useState(false);
   const [banDialog, setBanDialog] = useState<{ reason: string; banEndsLabel: string } | null>(null);
-  const { banNotice, clearBanNotice, refreshUserProfile } = useAuth();
+  const { banNotice, clearBanNotice, completeSignIn, switchAccount } = useAuth();
+  const [savedAccounts, setSavedAccounts] = useState<RememberedAccount[]>([]);
   const scrollRef = useRef<any>(null);
   const emailRef = useRef<TextInputInstance>(null);
   const passwordRef = useRef<TextInputInstance>(null);
@@ -59,6 +61,7 @@ export default function LoginScreen({ navigation, route }: any) {
       setEmail(String(route.params.email));
       return;
     }
+    if (isAddingAccount) return;
 
     let cancelled = false;
     AsyncStorage.getItem(REMEMBERED_EMAIL_KEY)
@@ -72,7 +75,16 @@ export default function LoginScreen({ navigation, route }: any) {
     return () => {
       cancelled = true;
     };
-  }, [route?.params?.email]);
+  }, [isAddingAccount, route?.params?.email]);
+
+  useEffect(() => {
+    if (isAddingAccount) return;
+    let cancelled = false;
+    void getRememberedAccounts()
+      .then(accounts => { if (!cancelled) setSavedAccounts(accounts); })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [isAddingAccount]);
 
   useEffect(() => {
     if (!banNotice) return;
@@ -116,7 +128,43 @@ export default function LoginScreen({ navigation, route }: any) {
     return null;
   };
 
+  const finishLogin = async (session: Session) => {
+    const profile = await completeSignIn(session);
+    if (!profile) return;
+
+    const normalizedEmail = normalizeEmail(session.user.email || email);
+    await clearLoginAttempts(normalizedEmail);
+    await Promise.allSettled(rememberMe ? [
+      rememberAccountSession(session, profile),
+      AsyncStorage.setItem(REMEMBERED_EMAIL_KEY, normalizedEmail),
+    ] : [
+      forgetRememberedAccount(session.user.id),
+      AsyncStorage.removeItem(REMEMBERED_EMAIL_KEY),
+    ]);
+    await recordAccountLoginActivity('login_success');
+    await recordAdminLoginActivity(
+      "login_success",
+      typeof profile.role === "string" ? profile.role : null,
+    );
+  };
+
+  const continueWithSavedAccount = async (account: RememberedAccount) => {
+    if (loading) return;
+    setLoading(true);
+    try {
+      await switchAccount(account.id);
+    } catch (error) {
+      setEmail(account.email);
+      setRememberMe(true);
+      void getRememberedAccounts().then(setSavedAccounts).catch(() => undefined);
+      Alert.alert('Saved account unavailable', error instanceof Error ? error.message : 'Try signing in again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleLogin = async () => {
+    if (loading) return;
     if (!email || !password) {
       Alert.alert("Error", "Please fill in all fields.");
       return;
@@ -137,61 +185,11 @@ export default function LoginScreen({ navigation, route }: any) {
       });
       if (authError) throw authError;
 
-      const user = authData.user;
-      if (!user) {
-        throw new Error("No user returned from Supabase.");
+      if (!authData.session) {
+        throw new Error("Sign-in did not return a session.");
       }
 
-      const finalUserData = await ensureOwnUserProfile(user);
-      await refreshUserProfile();
-
-      const disabled = Boolean(finalUserData?.disabled);
-      const banReason = String(finalUserData?.banReason || "").trim() || "No reason provided by admin.";
-      const bannedUntilRaw = finalUserData?.bannedUntil;
-      const bannedUntil =
-        typeof bannedUntilRaw?.toDate === "function"
-          ? bannedUntilRaw.toDate()
-          : bannedUntilRaw
-          ? new Date(bannedUntilRaw)
-          : null;
-      const hasValidBanEnd = bannedUntil instanceof Date && !Number.isNaN(bannedUntil.getTime());
-
-      if (disabled && hasValidBanEnd && bannedUntil.getTime() <= Date.now()) {
-        await supabase.from("users").update({
-          disabled: false,
-          banReason: null,
-          bannedBy: null,
-          bannedAt: null,
-          bannedUntil: null,
-        }).eq("id", user.id);
-        return;
-      }
-
-      if (disabled) {
-        await supabase.auth.signOut();
-        setBanDialog({
-          reason: banReason,
-          banEndsLabel: hasValidBanEnd ? bannedUntil.toLocaleString(undefined, { hour12: true }) : "No end date (permanent)",
-        });
-        await recordFailedLoginAttempt(normalizedEmail);
-        return;
-      }
-
-      await clearLoginAttempts(normalizedEmail);
-      try {
-        if (rememberMe) {
-          await AsyncStorage.setItem(REMEMBERED_EMAIL_KEY, normalizedEmail);
-        } else {
-          await AsyncStorage.removeItem(REMEMBERED_EMAIL_KEY);
-        }
-      } catch (storageError) {
-        console.warn("Remembered email preference could not be saved:", storageError);
-      }
-      await recordAccountLoginActivity('login_success');
-      await recordAdminLoginActivity(
-        "login_success",
-        typeof finalUserData?.role === "string" ? finalUserData.role : null,
-      );
+      await finishLogin(authData.session);
     } catch (error: any) {
       const errorCode = String(error?.code || "").toLowerCase();
       const errorMessage = String(error?.message || "").toLowerCase();
@@ -204,18 +202,6 @@ export default function LoginScreen({ navigation, route }: any) {
     } finally {
       setLoading(false);
     }
-  };
-
-  const toggleRememberMe = () => {
-    setRememberMe((current) => {
-      const next = !current;
-      if (!next) {
-        void AsyncStorage.removeItem(REMEMBERED_EMAIL_KEY).catch((error) => {
-          console.warn("Remembered email could not be cleared:", error);
-        });
-      }
-      return next;
-    });
   };
 
   const openSupportChannel = async (channel: "sms" | "email") => {
@@ -290,7 +276,7 @@ export default function LoginScreen({ navigation, route }: any) {
           keyboardShouldPersistTaps="handled"
         >
         <LinearGradient colors={["#d9eee7", "#edf2e7", "#f4eadc"]} style={styles.hero}>
-          {navigation.canGoBack?.() ? (
+          {!isAddingAccount && navigation.canGoBack?.() ? (
             <AppBackButton style={styles.backButton} onPress={() => navigation.goBack()} />
           ) : null}
           <View style={styles.brandLockup}>
@@ -333,9 +319,9 @@ export default function LoginScreen({ navigation, route }: any) {
                 onBlur={() => setEmailFocused(false)}
                 autoCapitalize="none"
                 keyboardType="email-address"
-                autoComplete="off"
-                textContentType="none"
-                importantForAutofill="no"
+                autoComplete="username"
+                textContentType="username"
+                importantForAutofill="yes"
                 returnKeyType="next"
                 onSubmitEditing={() => passwordRef.current?.focus()}
                 style={styles.input}
@@ -366,9 +352,9 @@ export default function LoginScreen({ navigation, route }: any) {
                 }}
                 onBlur={() => setPasswordFocused(false)}
                 secureTextEntry={!showPassword}
-                autoComplete="off"
-                textContentType="none"
-                importantForAutofill="no"
+                autoComplete="current-password"
+                textContentType="password"
+                importantForAutofill="yes"
                 returnKeyType="done"
                 onSubmitEditing={handleLogin}
                 style={[styles.input, styles.passwordInput]}
@@ -386,8 +372,8 @@ export default function LoginScreen({ navigation, route }: any) {
               <TouchableOpacity
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: rememberMe }}
-                accessibilityLabel="Remember my email address"
-                onPress={toggleRememberMe}
+                accessibilityLabel="Remember me on this device"
+                onPress={() => setRememberMe(current => !current)}
                 activeOpacity={0.72}
                 style={styles.rememberButton}
               >
@@ -419,8 +405,26 @@ export default function LoginScreen({ navigation, route }: any) {
             {loading ? "Logging in..." : "Log in"}
           </PaperButton>
 
+          {!isAddingAccount && savedAccounts.length > 0 && (
+            <View>
+              <Text style={styles.fieldLabel}>Saved accounts</Text>
+              {savedAccounts.map(account => (
+                <PaperButton
+                  key={account.id}
+                  mode="outlined"
+                  disabled={loading}
+                  onPress={() => void continueWithSavedAccount(account)}
+                  style={styles.savedAccountButton}
+                >
+                  {account.email}
+                </PaperButton>
+              ))}
+            </View>
+          )}
+
           <SocialAuthButtons
             disabled={loading}
+            onSignedIn={finishLogin}
             onError={(title, message) => Alert.alert(title, message)}
           />
 
@@ -439,6 +443,9 @@ export default function LoginScreen({ navigation, route }: any) {
 }
 
 const styles = StyleSheet.create({
+  savedAccountButton: {
+    marginTop: spacing.sm,
+  },
   page: { flex: 1, backgroundColor: PAGE_COLOR },
   statusBarSurface: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 1 },
   navigationBarSurface: { position: "absolute", bottom: 0, left: 0, right: 0, zIndex: 3 },

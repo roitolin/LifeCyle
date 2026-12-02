@@ -96,6 +96,7 @@ const EVENT_TYPE_META: Record<
   delivery: { label: "Delivery", icon: "car-outline", color: "#2f6b55", background: "#eaf5ef" },
   follow_up: { label: "Follow-up", icon: "call-outline", color: "#7b5c31", background: "#f8f0df" },
   blocked: { label: "Unavailable", icon: "ban-outline", color: "#93433e", background: "#faeae8" },
+  burial_full: { label: "Burials fully booked", icon: "calendar-outline", color: "#a44f22", background: "#fbefe5" },
   other: { label: "Other", icon: "calendar-outline", color: "#5d5b82", background: "#efeff8" },
 };
 
@@ -218,7 +219,7 @@ const buildRequestScheduleItems = (requests: ServiceRequestRecord[]): ScheduleIt
 
 const manualScheduleItem = (event: ShopScheduleEvent): ScheduleItem => {
   const meta = EVENT_TYPE_META[event.event_type];
-  const timeRange = event.end_time
+  const timeRange = event.event_type === "burial_full" ? "All day" : event.end_time
     ? formatClock(event.start_time) + " – " + formatClock(event.end_time)
     : formatClock(event.start_time);
   return {
@@ -325,6 +326,9 @@ export default function FuneralShopScheduleScreen({ navigation }: any) {
   }, [visibleItems]);
 
   const selectedItems = itemsByDate[selectedDate] || [];
+  const burialClosures = useMemo(() => new Map(manualEvents.filter(event => event.event_type === "burial_full").map(event => [event.event_date, event])), [manualEvents]);
+  const selectedBurialClosure = burialClosures.get(selectedDate);
+  const closingBurials = eventForm.eventType === "burial_full";
   const nextSevenEnd = new Date();
   nextSevenEnd.setDate(nextSevenEnd.getDate() + 7);
   const nextSevenEndKey = toDateKey(nextSevenEnd);
@@ -411,9 +415,9 @@ export default function FuneralShopScheduleScreen({ navigation }: any) {
     hapticMedium();
   };
 
-  const openCreateEvent = () => {
+  const openCreateEvent = (eventType: ShopScheduleEventType = "appointment") => {
     setEditingEvent(null);
-    setEventForm({ ...EMPTY_EVENT_FORM, eventDate: selectedDate });
+    setEventForm({ ...EMPTY_EVENT_FORM, eventDate: selectedDate, eventType });
     setEventModalVisible(true);
   };
 
@@ -440,9 +444,9 @@ export default function FuneralShopScheduleScreen({ navigation }: any) {
 
   const saveEvent = async () => {
     const user = auth.currentUser;
-    const title = eventForm.title.trim();
+    const title = closingBurials ? "Burials fully booked" : eventForm.title.trim();
     const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
-    if (!user) return;
+    if (!user || savingEvent) return;
     if (title.length < 2) {
       Alert.alert("Title Required", "Enter a short name for this schedule event.");
       return;
@@ -451,15 +455,15 @@ export default function FuneralShopScheduleScreen({ navigation }: any) {
       Alert.alert("Invalid Date", "Use a valid date in YYYY-MM-DD format.");
       return;
     }
-    if (!timePattern.test(eventForm.startTime)) {
+    if (!closingBurials && !timePattern.test(eventForm.startTime)) {
       Alert.alert("Invalid Start Time", "Use 24-hour HH:MM format, such as 09:30.");
       return;
     }
-    if (eventForm.endTime && !timePattern.test(eventForm.endTime)) {
+    if (!closingBurials && eventForm.endTime && !timePattern.test(eventForm.endTime)) {
       Alert.alert("Invalid End Time", "Use 24-hour HH:MM format, such as 11:00.");
       return;
     }
-    if (eventForm.endTime && eventForm.endTime <= eventForm.startTime) {
+    if (!closingBurials && eventForm.endTime && eventForm.endTime <= eventForm.startTime) {
       Alert.alert("Invalid Time Range", "The end time must be later than the start time.");
       return;
     }
@@ -468,9 +472,9 @@ export default function FuneralShopScheduleScreen({ navigation }: any) {
       title,
       eventType: eventForm.eventType,
       eventDate: eventForm.eventDate,
-      startTime: eventForm.startTime,
-      endTime: eventForm.endTime,
-      location: eventForm.location,
+      startTime: closingBurials ? "00:00" : eventForm.startTime,
+      endTime: closingBurials ? "" : eventForm.endTime,
+      location: closingBurials ? "" : eventForm.location,
       notes: eventForm.notes,
     };
 
@@ -494,17 +498,24 @@ export default function FuneralShopScheduleScreen({ navigation }: any) {
       if (savedDate) setVisibleMonth(monthStart(savedDate));
       hapticSuccess();
     } catch (error: any) {
-      Alert.alert("Event Not Saved", error?.message || "Unable to save this schedule event.");
+      if (closingBurials && error?.code === "23505") {
+        Alert.alert("Already fully booked", "Burials are already marked fully booked on this date.");
+      } else {
+        Alert.alert("Event Not Saved", error?.message || "Unable to save this schedule event.");
+      }
     } finally {
       setSavingEvent(false);
     }
   };
 
   const removeEvent = (event: ShopScheduleEvent) => {
-    showConfirmation("Delete Schedule Event", "Delete “" + event.title + "”? This cannot be undone.", [
-      { text: "Keep Event", style: "cancel" },
+    const isBurialClosure = event.event_type === "burial_full";
+    showConfirmation(isBurialClosure ? "Reopen this burial date?" : "Delete Schedule Event", isBurialClosure
+      ? `Allow new burial requests for ${formatDayHeading(event.event_date)}?`
+      : "Delete “" + event.title + "”? This cannot be undone.", [
+      { text: isBurialClosure ? "Cancel" : "Keep Event", style: "cancel" },
       {
-        text: "Delete",
+        text: isBurialClosure ? "Reopen date" : "Delete",
         style: "destructive",
         onPress: async () => {
           try {
@@ -534,7 +545,7 @@ export default function FuneralShopScheduleScreen({ navigation }: any) {
           </View>
           <TouchableOpacity
             style={styles.headerAddButton}
-            onPress={openCreateEvent}
+            onPress={() => openCreateEvent()}
             accessibilityRole="button"
             accessibilityLabel="Add schedule event"
           >
@@ -665,6 +676,7 @@ export default function FuneralShopScheduleScreen({ navigation }: any) {
                     const selected = dateKey === selectedDate;
                     const today = dateKey === todayKey;
                     const inMonth = date.getMonth() === visibleMonth.getMonth();
+                    const burialsFull = burialClosures.has(dateKey);
                     return (
                       <TouchableOpacity
                         key={dateKey}
@@ -678,6 +690,7 @@ export default function FuneralShopScheduleScreen({ navigation }: any) {
                         accessibilityRole="button"
                         accessibilityLabel={
                           formatDayHeading(dateKey) +
+                          (burialsFull ? ", burials fully booked" : "") +
                           (dayItems.length ? ", " + dayItems.length + " scheduled items" : "")
                         }
                       >
@@ -694,7 +707,8 @@ export default function FuneralShopScheduleScreen({ navigation }: any) {
                           </Text>
                         </View>
                         <View style={styles.dayDots}>
-                          {dayItems.slice(0, 3).map((item) => (
+                          {burialsFull ? <View style={[styles.dayDot, { backgroundColor: EVENT_TYPE_META.burial_full.color }]} /> : null}
+                          {dayItems.filter(item => item.manualEvent?.event_type !== "burial_full").slice(0, burialsFull ? 2 : 3).map((item) => (
                             <View key={item.id} style={[styles.dayDot, { backgroundColor: item.color }]} />
                           ))}
                           {dayItems.length > 3 ? <Text style={styles.dayMore}>+{dayItems.length - 3}</Text> : null}
@@ -717,6 +731,10 @@ export default function FuneralShopScheduleScreen({ navigation }: any) {
                     <View style={[styles.legendDot, { backgroundColor: "#2f6b55" }]} />
                     <Text style={styles.legendText}>Shop event</Text>
                   </View>
+                  <View style={styles.legendItem}>
+                    <View style={[styles.legendDot, { backgroundColor: EVENT_TYPE_META.burial_full.color }]} />
+                    <Text style={styles.legendText}>Burials fully booked</Text>
+                  </View>
                 </View>
               </View>
 
@@ -728,10 +746,18 @@ export default function FuneralShopScheduleScreen({ navigation }: any) {
                       {selectedItems.length === 1 ? "1 scheduled item" : selectedItems.length + " scheduled items"}
                     </Text>
                   </View>
-                  <TouchableOpacity style={styles.agendaAddButton} onPress={openCreateEvent}>
+                  <TouchableOpacity style={styles.agendaAddButton} onPress={() => openCreateEvent()} accessibilityRole="button" accessibilityLabel="Add event on selected day">
                     <Ionicons name="add" size={19} color="#ffffff" />
                   </TouchableOpacity>
                 </View>
+
+                <TouchableOpacity
+                  style={styles.burialAvailabilityButton}
+                  accessibilityRole="button"
+                  onPress={() => selectedBurialClosure ? openEditEvent(selectedBurialClosure) : openCreateEvent("burial_full")}
+                >
+                  <Text style={styles.burialAvailabilityButtonText}>{selectedBurialClosure ? "Manage burial availability" : "Mark burials fully booked"}</Text>
+                </TouchableOpacity>
 
                 {selectedItems.length ? (
                   <View style={styles.agendaList}>
@@ -847,7 +873,7 @@ export default function FuneralShopScheduleScreen({ navigation }: any) {
                     <Text style={styles.emptyAgendaText}>
                       This date has no matching request milestones or private shop events.
                     </Text>
-                    <TouchableOpacity style={styles.emptyAgendaButton} onPress={openCreateEvent}>
+                    <TouchableOpacity style={styles.emptyAgendaButton} onPress={() => openCreateEvent()}>
                       <Ionicons name="add" size={17} color="#ffffff" />
                       <Text style={styles.emptyAgendaButtonText}>Add shop event</Text>
                     </TouchableOpacity>
@@ -1064,13 +1090,14 @@ export default function FuneralShopScheduleScreen({ navigation }: any) {
                   />
                 </View>
                 <View style={styles.modalHeaderCopy}>
-                  <Text style={styles.modalTitle}>{editingEvent ? "Edit event" : "Add to schedule"}</Text>
+                  <Text style={styles.modalTitle}>{closingBurials ? (editingEvent ? "Manage burial availability" : "Mark burials fully booked") : (editingEvent ? "Edit event" : "Add to schedule")}</Text>
                 </View>
                 <TouchableOpacity style={styles.modalClose} onPress={closeEventModal}>
                   <Ionicons name="close" size={22} color="#50605a" />
                 </TouchableOpacity>
               </View>
 
+              {!closingBurials && <>
               <Text style={styles.fieldLabel}>Event title *</Text>
               <TextInput
                 style={styles.input}
@@ -1080,6 +1107,7 @@ export default function FuneralShopScheduleScreen({ navigation }: any) {
                 placeholderTextColor="#99a19d"
                 maxLength={120}
               />
+              </>}
 
               <Text style={styles.fieldLabel}>Event type *</Text>
               <View style={styles.eventTypeGrid}>
@@ -1112,6 +1140,9 @@ export default function FuneralShopScheduleScreen({ navigation }: any) {
                 maxLength={10}
               />
 
+              {closingBurials ? (
+                <Text style={styles.burialAvailabilityHint}>Families will see this burial date as fully booked. Wakes and confirmed services can continue as scheduled.</Text>
+              ) : <>
               <View style={styles.timeFieldsRow}>
                 <View style={styles.timeField}>
                   <Text style={styles.fieldLabel}>Start *</Text>
@@ -1149,6 +1180,7 @@ export default function FuneralShopScheduleScreen({ navigation }: any) {
                 placeholderTextColor="#99a19d"
                 maxLength={250}
               />
+              </>}
 
               <Text style={styles.fieldLabel}>Notes</Text>
               <TextInput
@@ -1175,9 +1207,17 @@ export default function FuneralShopScheduleScreen({ navigation }: any) {
               >
                 {savingEvent ? <ActivityIndicator size="small" color="#ffffff" /> : null}
                 <Text style={styles.saveButtonText}>
-                  {savingEvent ? "Saving..." : editingEvent ? "Save changes" : "Add to schedule"}
+                  {savingEvent ? "Saving..." : editingEvent ? "Save changes" : closingBurials ? "Mark fully booked" : "Add to schedule"}
                 </Text>
               </TouchableOpacity>
+              {editingEvent?.event_type === "burial_full" && (
+                <TouchableOpacity style={styles.cancelButton} disabled={savingEvent} onPress={() => {
+                  closeEventModal();
+                  removeEvent(editingEvent);
+                }}>
+                  <Text style={styles.burialAvailabilityButtonText}>Reopen date</Text>
+                </TouchableOpacity>
+              )}
               <TouchableOpacity style={styles.cancelButton} onPress={closeEventModal} disabled={savingEvent}>
                 <Text style={styles.cancelButtonText}>Cancel</Text>
               </TouchableOpacity>
@@ -1319,6 +1359,12 @@ const styles = StyleSheet.create({
     width: 38, height: 38, borderRadius: 13, backgroundColor: "#2f6b55",
     alignItems: "center", justifyContent: "center",
   },
+  burialAvailabilityButton: {
+    minHeight: 42, justifyContent: "center", alignItems: "center", marginTop: 12,
+    paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: "#fbefe5",
+  },
+  burialAvailabilityButtonText: { color: "#88451f", fontWeight: "800", fontSize: 12, textAlign: "center" },
+  burialAvailabilityHint: { color: "#52625c", fontSize: 12, lineHeight: 18, marginTop: 10 },
   agendaList: { gap: 10, paddingTop: 12 },
   agendaItem: {
     flexDirection: "row", alignItems: "flex-start", gap: 10, borderRadius: 17,

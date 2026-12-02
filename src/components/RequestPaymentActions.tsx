@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { AppState, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -7,7 +7,9 @@ import {
   reserveCashServiceBooking,
   type CashServiceBooking,
 } from '@/services/cashServiceBooking';
-import { startServiceOnlineCheckout, syncServiceXenditCheckout, type ServicePaymentOption } from '@/services/serviceXendit';
+import { startServiceOnlineCheckout, type ServicePaymentOption } from '@/services/serviceXendit';
+import type { CheckoutStatus } from '@/hooks/useServiceCheckoutStatus';
+import { openAppCheckout } from '@/services/appCheckoutBrowser';
 
 const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
 
@@ -24,18 +26,21 @@ type Props = {
   savedPaymentAmount?: number;
   paymentNotice?: string | null;
   onPaymentChanged: () => Promise<unknown>;
+  onCheckoutOpened: () => void;
+  checkoutStatus: CheckoutStatus;
+  onCheckPayment: () => void;
 };
 
 export default function RequestPaymentActions({
   requestId, shopName, productName, productImageUrl, variationName, packageItems, cashStatus,
   total, downpayment = 0, savedPaymentAmount = 0, paymentNotice, onPaymentChanged,
+  onCheckoutOpened, checkoutStatus, onCheckPayment,
 }: Props) {
   const [cash, setCash] = useState<CashServiceBooking | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [method, setMethod] = useState<'cash' | 'online' | null>(null);
   const [selectedAmount, setSelectedAmount] = useState<ServicePaymentOption | null>(null);
-  const waitingForOnline = useRef(false);
   const reserved = cashStatus === 'reserved' || cash?.status === 'reserved';
   const hasDownpayment = downpayment > 0 && downpayment <= total;
   const paymentOption = hasDownpayment ? selectedAmount : 'full';
@@ -50,7 +55,10 @@ export default function RequestPaymentActions({
   const servicePrice = isCashPayment && !isDownpayment ? amountDue : total;
   const inclusions = [...new Set((Array.isArray(packageItems) ? packageItems : [])
     .filter(item => typeof item === 'string').map(item => item.trim()).filter(Boolean))];
-  const disabled = busy || !method || !paymentOption || (method === 'cash' && !canPayCash);
+  const checking = checkoutStatus === 'checking';
+  const pending = checkoutStatus === 'pending';
+  const paymentLocked = busy || checking || pending;
+  const disabled = paymentLocked || !method || !paymentOption || (method === 'cash' && !canPayCash);
 
   useEffect(() => {
     let active = true;
@@ -62,17 +70,8 @@ export default function RequestPaymentActions({
     return () => { active = false; };
   }, [requestId, cashStatus]);
 
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', state => {
-      if (state !== 'active' || !waitingForOnline.current) return;
-      waitingForOnline.current = false;
-      void syncServiceXenditCheckout(requestId).catch(() => null).then(onPaymentChanged);
-    });
-    return () => subscription.remove();
-  }, [requestId, onPaymentChanged]);
-
   const confirmPayment = async () => {
-    if (busy || !method || !paymentOption || (method === 'cash' && (!canPayCash || cashAmount == null))) return;
+    if (paymentLocked || !method || !paymentOption || (method === 'cash' && (!canPayCash || cashAmount == null))) return;
     setBusy(true);
     setError('');
     try {
@@ -81,8 +80,8 @@ export default function RequestPaymentActions({
         if (result.paid || result.status === 'payment_verified') {
           await onPaymentChanged();
         } else if (result.checkoutUrl) {
-          waitingForOnline.current = true;
-          await Linking.openURL(result.checkoutUrl);
+          onCheckoutOpened();
+          await openAppCheckout(result.checkoutUrl);
         }
         return;
       }
@@ -99,8 +98,6 @@ export default function RequestPaymentActions({
           const stillAvailable = paymentOption === 'downpayment' ? latest.downpaymentAvailable : latest.available;
           if (!stillAvailable && latest.status !== 'reserved') setMethod(null);
         }
-      } else {
-        waitingForOnline.current = false;
       }
     } finally {
       setBusy(false);
@@ -145,6 +142,17 @@ export default function RequestPaymentActions({
         <View style={styles.card}>
           <Text accessibilityRole="header" style={styles.cardTitle}>Payment details</Text>
           <View style={styles.cardBody}>
+            {(checking || pending || checkoutStatus === 'active') && (
+              <View accessibilityLiveRegion="polite">
+                <Text style={styles.sectionLabel}>{checking ? 'Checking online payment…' : 'Online checkout started'}</Text>
+                <Text style={styles.message}>If you already paid, wait for confirmation or check the payment status again.</Text>
+                {!checking && (
+                  <Pressable accessibilityRole="button" style={styles.checkStatus} onPress={onCheckPayment}>
+                    <Text style={styles.optionLabel}>Check payment status</Text>
+                  </Pressable>
+                )}
+              </View>
+            )}
             {!reserved && !!paymentNotice && <Text style={styles.error}>{paymentNotice}</Text>}
             {reserved ? (
               <View accessibilityLiveRegion="polite">
@@ -155,9 +163,9 @@ export default function RequestPaymentActions({
               <View>
                 <Text accessibilityRole="header" style={styles.sectionLabel}>Payment amount</Text>
                 {(['full', 'downpayment'] as const).map(option => (
-                  <Pressable key={option} accessibilityRole="radio" accessibilityState={{ checked: paymentOption === option, disabled: busy }}
+                  <Pressable key={option} accessibilityRole="radio" accessibilityState={{ checked: paymentOption === option, disabled: paymentLocked }}
                     style={[styles.option, option === 'downpayment' && styles.lastOption]}
-                    disabled={busy} onPress={() => {
+                    disabled={paymentLocked} onPress={() => {
                       setSelectedAmount(option);
                       setMethod(null);
                       setError('');
@@ -175,14 +183,14 @@ export default function RequestPaymentActions({
             {!reserved && paymentOption && (
               <View>
                 <Text accessibilityRole="header" style={styles.sectionLabel}>Payment method</Text>
-                <Pressable accessibilityRole="radio" accessibilityState={{ checked: method === 'cash', disabled: busy || !canPayCash }}
-                  style={styles.option} disabled={busy || !canPayCash} onPress={() => setMethod('cash')}>
+                <Pressable accessibilityRole="radio" accessibilityState={{ checked: method === 'cash', disabled: paymentLocked || !canPayCash }}
+                  style={styles.option} disabled={paymentLocked || !canPayCash} onPress={() => setMethod('cash')}>
                   <Ionicons name={method === 'cash' ? 'radio-button-on' : 'radio-button-off'} size={18} color={canPayCash ? '#2f6b55' : '#73857b'} />
                   <Text style={[styles.optionLabel, styles.optionCopy]}>Cash</Text>
                   {!canPayCash && <Text style={styles.message}>{cash ? 'Unavailable' : 'Checking…'}</Text>}
                 </Pressable>
-                <Pressable accessibilityRole="radio" accessibilityState={{ checked: method === 'online', disabled: busy }}
-                  style={[styles.option, styles.lastOption]} disabled={busy} onPress={() => setMethod('online')}>
+                <Pressable accessibilityRole="radio" accessibilityState={{ checked: method === 'online', disabled: paymentLocked }}
+                  style={[styles.option, styles.lastOption]} disabled={paymentLocked} onPress={() => setMethod('online')}>
                   <Ionicons name={method === 'online' ? 'radio-button-on' : 'radio-button-off'} size={18} color="#2f6b55" />
                   <Text style={[styles.optionLabel, styles.optionCopy]}>Online payment</Text>
                 </Pressable>
@@ -196,7 +204,7 @@ export default function RequestPaymentActions({
         <SafeAreaView edges={['bottom']} style={styles.footer}>
           <Pressable accessibilityRole="button" accessibilityState={{ disabled, busy }}
             style={[styles.button, disabled && styles.disabled]} disabled={disabled} onPress={() => void confirmPayment()}>
-            <Text style={styles.primaryText}>{busy ? 'Please wait…' : method === 'cash' ? 'Confirm booking' : method === 'online' ? 'Pay' : 'Continue'}</Text>
+            <Text style={styles.primaryText}>{checking ? 'Checking payment…' : pending ? 'Confirmation pending' : busy ? 'Please wait…' : method === 'cash' ? 'Confirm booking' : method === 'online' ? (checkoutStatus === 'active' ? 'Resume payment' : 'Pay') : 'Continue'}</Text>
           </Pressable>
         </SafeAreaView>
       )}
@@ -227,6 +235,7 @@ const styles = StyleSheet.create({
   due: { fontSize: 20, fontWeight: '700' },
   sectionLabel: { color: '#254839', fontSize: 15, fontWeight: '600' },
   message: { color: '#526b61', fontSize: 13 },
+  checkStatus: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   footer: { backgroundColor: '#fff', borderTopColor: '#d8e0dc', borderTopWidth: 1, paddingVertical: 8, paddingHorizontal: 16 },
   button: { width: '100%', maxWidth: 528, alignSelf: 'center', alignItems: 'center', borderRadius: 4, minHeight: 48, justifyContent: 'center', padding: 8, backgroundColor: '#22312d' },
   primaryText: { color: '#fff', fontWeight: '700', textAlign: 'center' },

@@ -43,10 +43,6 @@ function isUuid(value: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }
 
-function firstRpcRow<T>(value: T | T[] | null): T | null {
-  return Array.isArray(value) ? value[0] || null : value;
-}
-
 function errorCode(value: unknown) {
   if (typeof value === 'object' && value !== null && 'error_code' in value) {
     const code = String((value as { error_code?: unknown }).error_code || '').trim();
@@ -70,35 +66,6 @@ async function readJson(request: Request) {
   const raw = await request.text();
   if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) throw new Error('body_too_large');
   return JSON.parse(raw);
-}
-
-function computeSaleShopShare(sale: any): number {
-  const explicitNet = Number(sale.payoutAmount ?? sale.shopNetAmount ?? 0);
-  if (Number.isFinite(explicitNet) && explicitNet > 0) {
-    return Math.round(explicitNet * 100) / 100;
-  }
-  const gross = Number(
-    sale.paymentAmount ||
-    (sale.paymentOption === 'downpayment' ? sale.downpaymentAmountSnapshot : (sale.productFullPrice ?? sale.productPrice)) ||
-    0
-  );
-  if (!Number.isFinite(gross) || gross <= 0) return 0;
-  const commission = Math.round(gross * 30) / 100;
-  return Math.max(0, Math.round((gross - commission) * 100) / 100);
-}
-
-function isPaidSaleRow(sale: any): boolean {
-  if (sale.cashBookingStatus) return false;
-  const status = String(sale.status || '').toLowerCase();
-  const provider = String(sale.paymentProvider || '').toLowerCase();
-  const isSettled = ['payment_verified', 'awaiting_customer_confirmation', 'completed'].includes(status);
-  const isWaitingForSplit = status === 'paid_waiting_for_split' && Boolean(sale.providerPaymentCompletedAt);
-  const hasVerifiedTimestamp = Boolean(sale.paymentVerifiedAt);
-  if (!isSettled && !isWaitingForSplit && !hasVerifiedTimestamp && !sale.providerPaymentCompletedAt) return false;
-  if (provider === 'xendit' || Boolean(sale.providerPaymentCompletedAt) || Number(sale.shopNetAmount || 0) > 0) {
-    return computeSaleShopShare(sale) > 0;
-  }
-  return isSettled && computeSaleShopShare(sale) > 0;
 }
 
 Deno.serve(async (request) => {
@@ -165,239 +132,52 @@ Deno.serve(async (request) => {
     }, 429);
   }
 
-  const payoutChannelCodes = requestedPayoutChannelCode
-    ? [requestedPayoutChannelCode]
-    : [...BANK_PAYOUT_CHANNEL_CODES];
-  const { data: bankReceiver, error: bankReceiverError } = await admin
-    .from('funeral_shop_payout_accounts')
-    .select('channelCode, accountName, accountNumber')
-    .eq('shopId', userData.user.id)
-    .eq('active', true)
-    .eq('verifiedByAdmin', true)
-    .in('channelCode', payoutChannelCodes)
-    .order('verifiedAt', { ascending: false, nullsFirst: false })
-    .order('createdAt', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (bankReceiverError) {
-    console.error('Unable to load shop bank withdrawal method:', bankReceiverError.code || 'unknown');
-    return jsonResponse(request, { error: 'Unable to load your bank payout method.' }, 500);
+  const rawAmount = input?.amount;
+  const requestedAmount = typeof rawAmount === 'number' || typeof rawAmount === 'string' ? Number(rawAmount) : null;
+  const requestId = String(input?.requestId || '').trim().toLowerCase();
+  if (rawAmount != null && (
+    requestedAmount === null || !Number.isFinite(requestedAmount) ||
+    requestedAmount <= 0 || Math.round(requestedAmount * 100) / 100 !== requestedAmount
+  )) {
+    return jsonResponse(request, { error: 'Enter a positive withdrawal amount with up to two decimal places.' }, 400);
   }
-  if (!bankReceiver) {
-    return jsonResponse(request, { error: 'Add an active bank payout method and have an administrator verify it first.' }, 409);
+  if (requestedAmount !== null && requestedAmount > 100_000) {
+    return jsonResponse(request, { error: 'The maximum withdrawal is ₱100,000 per day.' }, 400);
   }
-  const payoutChannelCode = String(bankReceiver.channelCode || '').trim().toUpperCase();
+  if ((requestId && !isUuid(requestId)) || (requestedAmount === null && !requestId) || (requestedAmount !== null && requestId)) {
+    return jsonResponse(request, { error: 'Enter a valid withdrawal amount or select a paid sale.' }, 400);
+  }
 
-  const rawRequestedAmount = input?.amount != null ? Number(input.amount) : NaN;
-  const isCustomAmountMode = Number.isFinite(rawRequestedAmount) && rawRequestedAmount > 0;
-
-  if (isCustomAmountMode) {
-    const requestedAmount = Math.round(rawRequestedAmount * 100) / 100;
-    if (requestedAmount <= 0) {
-      return jsonResponse(request, { error: 'Enter a withdrawal amount greater than 0.' }, 400);
-    }
-
-    const [salesRes, withdrawalsRes] = await Promise.all([
-      admin
-        .from('funeral_service_requests')
-        .select('id, status, "paymentOption", "paymentAmount", "downpaymentAmountSnapshot", "productPrice", "productFullPrice", "paymentVerifiedAt", "paymentProvider", "providerPaymentCompletedAt", "payoutStatus", "payoutId", "shopNetAmount", "payoutAmount", "cashBookingStatus"')
-        .eq('shopId', userData.user.id),
-      admin
-        .from('shop_withdrawals')
-        .select('id, amount, status, "payoutId"')
-        .eq('shopId', userData.user.id),
-    ]);
-
-    if (salesRes.error || withdrawalsRes.error) {
-      return jsonResponse(request, { error: 'Unable to calculate your available withdrawal balance.' }, 500);
-    }
-
-    const paidSales = (salesRes.data || []).filter(isPaidSaleRow);
-    const totalEarned = paidSales.reduce((sum, sale) => sum + computeSaleShopShare(sale), 0);
-
-    const activeWithdrawals = (withdrawalsRes.data || []).filter(
-      (w: any) => !['failed', 'cancelled', 'reversed'].includes(String(w.status || '').toLowerCase())
-    );
-    const recordedPayoutIds = new Set(activeWithdrawals.map((w: any) => w.payoutId).filter(Boolean));
-    const legacyWithdrawn = paidSales
-      .filter((s: any) => s.payoutId && !recordedPayoutIds.has(s.payoutId) && !['failed', 'cancelled', 'reversed'].includes(String(s.payoutStatus || '').toLowerCase()))
-      .reduce((sum, s) => sum + computeSaleShopShare(s), 0);
-
-    const totalWithdrawn = activeWithdrawals.reduce((sum: number, w: any) => sum + (Number(w.amount) || 0), 0) + legacyWithdrawn;
-    const availableBalance = Math.max(0, Math.round((totalEarned - totalWithdrawn) * 100) / 100);
-
-    if (requestedAmount > availableBalance + 0.009) {
+  const payoutReferenceId = `lifecycle-withdrawal-${crypto.randomUUID()}`;
+  const referenceNo = generateNumericReferenceNo();
+  const { data: withdrawal, error: reserveError } = await admin.rpc('reserve_shop_withdrawal', {
+    p_shop_id: userData.user.id,
+    p_amount: requestedAmount,
+    p_channel_code: requestedPayoutChannelCode,
+    p_reference_id: payoutReferenceId,
+    p_reference_no: referenceNo,
+    p_service_request_id: requestId || null,
+  });
+  if (reserveError || !withdrawal) {
+    if (reserveError?.code === '23505') {
       return jsonResponse(request, {
-        error: `Entered amount exceeds your available withdrawal balance of ₱${availableBalance.toFixed(2)}.`,
+        error: 'You already requested a withdrawal today. You can request another after midnight Philippine time.',
       }, 409);
     }
-
-    const payoutReferenceId = `lifecycle-withdrawal-${crypto.randomUUID()}`;
-    const referenceNo = generateNumericReferenceNo();
-    const nowIso = new Date().toISOString();
-
-    const { data: withdrawalRow, error: insertError } = await admin
-      .from('shop_withdrawals')
-      .insert({
-        shopId: userData.user.id,
-        amount: requestedAmount,
-        channelCode: payoutChannelCode,
-        accountName: bankReceiver.accountName,
-        accountNumber: bankReceiver.accountNumber,
-        referenceNo,
-        payoutReferenceId,
-        status: 'in_progress',
-        createdAt: nowIso,
-        updatedAt: nowIso,
-      })
-      .select('id, "referenceNo"')
-      .single();
-
-    if (insertError || !withdrawalRow) {
-      console.error('Unable to create shop withdrawal record:', insertError);
-      return jsonResponse(request, { error: 'Unable to record your withdrawal request.' }, 500);
+    if (reserveError?.code && ['23514', '22023', '42501', 'P0002'].includes(reserveError.code)) {
+      const status = reserveError.code === '42501' ? 403 : reserveError.code === 'P0002' ? 404 : 409;
+      return jsonResponse(request, { error: reserveError.message }, status);
     }
-
-    let providerResponse: Response | null = null;
-    let providerBody: any = null;
-    try {
-      providerResponse = await fetch(XENDIT_PAYOUTS_URL, {
-        method: 'POST',
-        headers: {
-          Authorization: basicAuth(xenditSecretKey),
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-          'Idempotency-key': payoutReferenceId,
-        },
-        body: JSON.stringify({
-          reference_id: payoutReferenceId,
-          channel_code: xenditPayoutChannelCode(payoutChannelCode),
-          channel_properties: {
-            account_holder_name: bankReceiver.accountName,
-            account_number: bankReceiver.accountNumber,
-          },
-          amount: requestedAmount,
-          currency: 'PHP',
-          description: `LifeCycle shop withdrawal (${referenceNo})`.slice(0, 200),
-          metadata: {
-            purpose: 'lifecycle_shop_payout',
-            withdrawal_id: withdrawalRow.id,
-            reference_no: referenceNo,
-          },
-        }),
-      });
-      providerBody = await providerResponse.json().catch(() => null);
-    } catch (error) {
-      console.error('Xendit custom withdrawal request failed:', error instanceof Error ? error.name : 'unknown');
-    }
-
-    if (!providerResponse?.ok || !providerBody?.id) {
-      const failureCode = errorCode(providerBody);
-      await admin
-        .from('shop_withdrawals')
-        .update({
-          status: 'failed',
-          failureCode,
-          updatedAt: new Date().toISOString(),
-        })
-        .eq('id', withdrawalRow.id);
-      return jsonResponse(request, {
-        error: 'Xendit did not confirm the withdrawal. Your available balance remains unchanged.',
-        payoutFailureCode: failureCode,
-      }, 502);
-    }
-
-    const completedAt = new Date().toISOString();
-    await admin
-      .from('shop_withdrawals')
-      .update({
-        payoutId: String(providerBody.id).slice(0, 255),
-        status: 'transferred',
-        completedAt,
-        updatedAt: completedAt,
-      })
-      .eq('id', withdrawalRow.id);
-
-    return jsonResponse(request, {
-      accepted: true,
-      alreadyInitiated: false,
-      payoutStatus: 'transferred',
-      payoutId: String(providerBody.id).slice(0, 255),
-      referenceNo,
-      payoutAmount: requestedAmount,
-    });
+    console.error('Unable to reserve a shop withdrawal:', reserveError?.code || 'unknown');
+    return jsonResponse(request, { error: 'Unable to record your withdrawal request.' }, 500);
   }
 
-  const requestId = String(input?.requestId || '').trim().toLowerCase();
-  if (!isUuid(requestId)) return jsonResponse(request, { error: 'Enter a valid withdrawal amount.' }, 400);
-
-  const { data: sale, error: saleError } = await admin
-    .from('funeral_service_requests')
-    .select('id, "shopId", status, "paymentOption", "paymentAmount", "downpaymentAmountSnapshot", "productPrice", "productFullPrice", "paymentVerifiedAt", "paymentProvider", "providerPaymentCompletedAt", "payoutStatus", "payoutId", "shopNetAmount", "payoutAmount", "cashBookingStatus"')
-    .eq('id', requestId)
-    .eq('shopId', userData.user.id)
-    .maybeSingle();
-  if (saleError) {
-    console.error('Unable to load shop sale for withdrawal:', saleError.code || 'unknown');
-    return jsonResponse(request, { error: 'Unable to load this sale.' }, 500);
-  }
-  if (!sale) return jsonResponse(request, { error: 'This sale was not found for your shop.' }, 404);
-  if (!isPaidSaleRow(sale)) {
-    return jsonResponse(request, { error: 'Only paid service sales are available to withdraw.' }, 409);
-  }
-
-  const resolvedShopShare = computeSaleShopShare(sale);
-  const existingPayoutStatus = String(sale.payoutStatus || '').toLowerCase();
-  if (sale.payoutId || existingPayoutStatus === 'succeeded') {
-    return jsonResponse(request, {
-      accepted: true,
-      alreadyInitiated: true,
-      payoutStatus: existingPayoutStatus || 'pending',
-      payoutId: sale.payoutId || null,
-      payoutAmount: resolvedShopShare,
-    });
-  }
-
-  const payoutReferenceId = `lifecycle-payout-${requestId}`;
-  const referenceNo = generateNumericReferenceNo();
-  const { data: payoutData, error: payoutError } = await admin.rpc('initiate_shop_payout', {
-    p_request_id: requestId,
-    p_payout_reference_id: payoutReferenceId,
-    p_payout_channel_code: payoutChannelCode,
-  });
-  let payoutInfo = firstRpcRow<any>(payoutData);
-  if (payoutError || !payoutInfo) {
-    const providerPayoutChannel = xenditPayoutChannelCode(payoutChannelCode);
-    await admin
-      .from('funeral_service_requests')
-      .update({
-        payoutStatus: 'pending',
-        shopNetAmount: resolvedShopShare,
-        payoutAmount: resolvedShopShare,
-        payoutChannelCode: providerPayoutChannel,
-        payoutReferenceId,
-        updatedAt: new Date().toISOString(),
-      })
-      .eq('id', requestId);
-    payoutInfo = {
-      requestId,
-      alreadyInitiated: false,
-      payoutAmount: resolvedShopShare,
-      payoutChannelCode: providerPayoutChannel,
-      payoutAccountName: bankReceiver.accountName,
-      payoutAccountNumber: bankReceiver.accountNumber,
-      payoutReferenceId,
-      currency: 'PHP',
-    };
-  }
-
-  const payoutAmount = Number(payoutInfo.payoutAmount);
-  if (!Number.isFinite(payoutAmount) || payoutAmount <= 0) {
-    return jsonResponse(request, { error: 'This sale has no withdrawable shop share.' }, 409);
+  if (withdrawal.alreadyInitiated) {
+    return jsonResponse(request, { accepted: true, ...withdrawal, withdrawalId: withdrawal.id });
   }
 
   let providerResponse: Response | null = null;
-  let providerBody: any = null;
+  let providerBody: { id?: string; status?: string; amount?: number; currency?: string; failure_code?: string } | null = null;
   try {
     providerResponse = await fetch(XENDIT_PAYOUTS_URL, {
       method: 'POST',
@@ -409,18 +189,18 @@ Deno.serve(async (request) => {
       },
       body: JSON.stringify({
         reference_id: payoutReferenceId,
-        channel_code: xenditPayoutChannelCode(String(payoutInfo.payoutChannelCode || '')),
+        channel_code: xenditPayoutChannelCode(withdrawal.channelCode),
         channel_properties: {
-          account_holder_name: payoutInfo.payoutAccountName,
-          account_number: payoutInfo.payoutAccountNumber,
+          account_holder_name: withdrawal.accountName,
+          account_number: withdrawal.accountNumber,
         },
-        amount: payoutAmount,
+        amount: withdrawal.payoutAmount,
         currency: 'PHP',
-        description: `LifeCycle shop withdrawal for order ${requestId}`.slice(0, 200),
+        description: `LifeCycle shop withdrawal (${referenceNo})`,
         metadata: {
           purpose: 'lifecycle_shop_payout',
-          request_id: requestId,
-          commission_percent: '30',
+          withdrawal_id: withdrawal.id,
+          reference_no: referenceNo,
         },
       }),
     });
@@ -429,59 +209,39 @@ Deno.serve(async (request) => {
     console.error('Xendit withdrawal request failed:', error instanceof Error ? error.name : 'unknown');
   }
 
-  if (!providerResponse?.ok || !providerBody?.id) {
-    const failureCode = errorCode(providerBody);
-    await admin
-      .from('funeral_service_requests')
-      .update({
-        payoutStatus: 'failed',
-        payoutFailureCode: failureCode,
-        updatedAt: new Date().toISOString(),
-      })
-      .eq('id', requestId)
-      .eq('payoutStatus', 'pending')
-      .is('payoutId', null);
-    return jsonResponse(request, {
-      error: 'Xendit did not confirm the withdrawal. The sale remains recorded; check its payout status before trying again.',
-      payoutFailureCode: failureCode,
-    }, 502);
+  let payoutStatus = 'in_progress';
+  let payoutId: string | null = null;
+  const payoutAmount = Number(withdrawal.payoutAmount);
+  const providerId = typeof providerBody?.id === 'string' ? providerBody.id.trim() : '';
+  const responseMatches = providerId && (providerBody?.amount == null || Number(providerBody.amount) === payoutAmount)
+    && (providerBody?.currency == null || providerBody.currency === 'PHP');
+  const rejectedByProvider = providerResponse?.status != null && [400, 401, 403, 404, 422].includes(providerResponse.status);
+  if ((providerResponse?.ok && responseMatches) || rejectedByProvider) {
+    payoutId = providerResponse?.ok && responseMatches ? providerId.slice(0, 128) : null;
+    const rawStatus = String(providerBody?.status || '').toLowerCase();
+    const providerStatus = rejectedByProvider ? 'failed'
+      : ['succeeded', 'failed', 'cancelled', 'reversed'].includes(rawStatus) ? rawStatus : 'pending';
+    const { data: result, error } = await admin.rpc('record_shop_withdrawal_provider_status', {
+      p_reference_id: payoutReferenceId,
+      p_payout_id: payoutId,
+      p_provider_status: providerStatus,
+      p_amount: payoutAmount,
+      p_failure_code: rejectedByProvider ? errorCode(providerBody) : providerBody?.failure_code || null,
+    });
+    if (error) console.error('Unable to save the provider withdrawal status:', error.code || 'unknown');
+    if (result?.payoutStatus) payoutStatus = result.payoutStatus;
   }
 
-  const completedAt = new Date().toISOString();
-  const payoutIdStr = String(providerBody.id).slice(0, 255);
-  await admin
-    .from('funeral_service_requests')
-    .update({
-      payoutId: payoutIdStr,
-      payoutStatus: 'succeeded',
-      payoutCompletedAt: completedAt,
-      updatedAt: completedAt,
-    })
-    .eq('id', requestId);
-
-  await admin
-    .from('shop_withdrawals')
-    .upsert({
-      shopId: userData.user.id,
-      amount: payoutAmount,
-      channelCode: payoutChannelCode,
-      accountName: bankReceiver.accountName,
-      accountNumber: bankReceiver.accountNumber,
-      referenceNo,
-      payoutReferenceId,
-      payoutId: payoutIdStr,
-      status: 'transferred',
-      createdAt: completedAt,
-      completedAt,
-      updatedAt: completedAt,
-    }, { onConflict: 'payoutReferenceId' });
-
+  // If the provider response was ambiguous, keep the reservation until reconciliation.
   return jsonResponse(request, {
     accepted: true,
     alreadyInitiated: false,
-    payoutStatus: 'transferred',
-    payoutId: payoutIdStr,
+    withdrawalId: withdrawal.id,
+    payoutStatus,
+    payoutId,
     referenceNo,
     payoutAmount,
+    createdAt: withdrawal.createdAt,
+    withdrawalDay: withdrawal.withdrawalDay,
   });
 });

@@ -3,7 +3,8 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import type { User } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import { APP_ICON_TRANSPARENT_URL } from '@/assets/appIconAssets'
-import { getDefaultProfileAvatar } from '@/utils/profileAvatar'
+import { useAccountProfile } from '@/hooks/useAccountProfile'
+import { forgetWebRememberedAccount } from '@/utils/webDeviceAccounts'
 import { logWebAdminActivity, recordWebAdminLoginActivity } from '@/utils/adminActivity'
 import { useConfirmDialog } from '@/hooks/useConfirmDialog'
 import NotificationDropdown from '@/components/NotificationDropdown'
@@ -17,18 +18,8 @@ import { adminHomePath, adminNavGroups } from './adminNavigation'
 import './AdminLayout.css'
 import './AdminShellNavigation.css'
 
-type ProfileData = {
-  fullName: string
-  photoURL: string
-  gender: string
-}
-
 type AdminRole = 'super_admin' | 'admin' | 'user'
 const MOBILE_NAVIGATION = '(max-width: 700px)'
-
-function getDefaultAvatar(gender: string) {
-  return getDefaultProfileAvatar(gender)
-}
 
 function AdminLayout() {
   const navigate = useNavigate()
@@ -42,7 +33,7 @@ function AdminLayout() {
   const [workspaceScrollDirection, setWorkspaceScrollDirection] = useState<'up' | 'down' | null>(null)
   const [menuLocation, setMenuLocation] = useState<string | null>(null)
   const menuOpen = menuLocation === location.key
-  const [profile, setProfile] = useState<ProfileData>({ fullName: 'Admin', photoURL: '', gender: '' })
+  const { profile, avatarSrc } = useAccountProfile()
   const menuWrapRef = useRef<HTMLDivElement>(null)
   const menuTriggerRef = useRef<HTMLButtonElement>(null)
   const sidebarRef = useRef<HTMLElement>(null)
@@ -90,28 +81,17 @@ function AdminLayout() {
       try {
         const { data } = await supabase
           .from('users')
-          .select('fullName, photoURL, gender, role')
+          .select('role')
           .eq('id', user.id)
           .maybeSingle()
-        const profileData = data as { fullName?: string; photoURL?: string; gender?: string; role?: string } | null
-        setProfile({
-          fullName: profileData?.fullName?.trim() || 'Admin',
-          photoURL: profileData?.photoURL?.trim() || '',
-          gender: String(profileData?.gender || '').toLowerCase(),
-        })
-        setUserRole((String(profileData?.role || 'user').toLowerCase() as AdminRole) || 'user')
+        setUserRole((String(data?.role || 'user').toLowerCase() as AdminRole) || 'user')
       } catch {
-        setProfile({ fullName: 'Admin', photoURL: '', gender: '' })
         setUserRole('user')
       }
     }
     void loadProfile()
 
     if (!user) return undefined
-    const handleProfileUpdated = () => {
-      void loadProfile()
-    }
-    window.addEventListener('admin-profile-updated', handleProfileUpdated)
     const channel = supabase
       .channel(`admin-header-profile-${user.id}`)
       .on(
@@ -122,12 +102,10 @@ function AdminLayout() {
       .subscribe()
 
     return () => {
-      window.removeEventListener('admin-profile-updated', handleProfileUpdated)
       void supabase.removeChannel(channel)
     }
   }, [user])
 
-  const avatarSrc = profile.photoURL || getDefaultAvatar(profile.gender)
   const isRootAdmin = userRole === 'super_admin' || userRole === 'admin'
   const adminRoleLabel = userRole === 'super_admin' ? 'System Admin' : 'Admin'
   const adminTitle = `${adminRoleLabel} Console`
@@ -152,6 +130,7 @@ function AdminLayout() {
     ])
     const { error } = await supabase.auth.signOut({ scope: 'local' })
     if (error) throw error
+    if (user?.id) forgetWebRememberedAccount(user.id)
     navigate('/')
   }
 
@@ -305,8 +284,10 @@ function AdminLayout() {
               aria-expanded={menuOpen}
               aria-controls="admin-profile-menu"
             >
-              <img src={avatarSrc} alt="" className="user-avatar" />
-              <span className="user-profile-name">{profile.fullName}</span>
+              {avatarSrc
+                ? <img src={avatarSrc} alt="" className="user-avatar" />
+                : <span className="user-avatar" aria-hidden="true" />}
+              <span className="user-profile-name">{profile?.fullName?.trim() || 'Admin'}</span>
               <svg
                 width="12"
                 height="12"
@@ -333,6 +314,9 @@ function AdminLayout() {
                   Notifications
                 </Link>
               )}
+              <Link to="/auth/switch-account" className="user-dropdown-item" onClick={() => setMenuLocation(null)}>
+                Switch account
+              </Link>
               <button
                 type="button"
                 className="user-dropdown-item"
@@ -402,7 +386,7 @@ function AdminLayout() {
       <main className="admin-workspace" onScroll={handleWorkspaceScroll}>
         <Suspense fallback={<div className="user-content admin-content-full-bleed"><RouteLoading /></div>}>
           <div key={location.pathname} className="user-content admin-content-full-bleed lc-page-enter">
-            <Outlet />
+            <Outlet context={user} />
           </div>
         </Suspense>
       </main>

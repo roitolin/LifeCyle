@@ -44,7 +44,7 @@ function BalancePanel({ request, role = 'customer', checkoutPage = false }: Prop
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
   const loadLiveBalance = useRef<(() => Promise<void>) | null>(null)
-  const checkoutOpenedRef = useRef(false)
+  const checkoutOpenedRef = useRef(new URLSearchParams(window.location.search).get('xendit') === 'success')
   const [reason, setReason] = useState('')
   const [rejecting, setRejecting] = useState(false)
   const [viewerUrl, setViewerUrl] = useState('')

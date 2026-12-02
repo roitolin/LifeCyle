@@ -4,13 +4,11 @@ import { supabase } from '@/lib/supabase'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { logWebAdminActivity } from '@/utils/adminActivity'
 import { getProfileAvatar } from '@/utils/profileAvatar'
+import { useAccountProfile } from '@/hooks/useAccountProfile'
 import './AdminProfilePage.css'
 
-function notifyAdminProfileUpdated() {
-  window.dispatchEvent(new CustomEvent('admin-profile-updated'))
-}
-
 export default function AdminProfilePage() {
+  const { refreshProfile } = useAccountProfile()
   const { openAlert, alertDialog } = useAlertDialog()
 
   const [viewer, setViewer] = useState<User | null>(null)
@@ -108,7 +106,7 @@ export default function AdminProfilePage() {
 
       if (!updateError) {
         setPhotoURL(newURL)
-        notifyAdminProfileUpdated()
+        void refreshProfile()
         void logWebAdminActivity({
           adminId: viewer.id,
           action: 'admin_profile_photo_updated',
@@ -154,7 +152,7 @@ export default function AdminProfilePage() {
     setSaving(false)
     if (!error) {
       setFullName(trimmedName)
-      notifyAdminProfileUpdated()
+      void refreshProfile()
       void logWebAdminActivity({
         adminId: viewer.id,
         action: 'admin_profile_updated',

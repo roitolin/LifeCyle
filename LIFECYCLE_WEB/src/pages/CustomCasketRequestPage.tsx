@@ -5,8 +5,9 @@ import { uploadCertificateWeb } from '@/lib/supabaseStorage'
 import { useConfirmDialog } from '@/hooks/useConfirmDialog'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { checkServiceAvailability } from '@/utils/serviceAvailability'
-import AccountTaskHeader, { type AccountHeaderProfile } from '@/components/AccountTaskHeader'
+import AccountTaskHeader from '@/components/AccountTaskHeader'
 import PageBackButton from '@/components/PageBackButton'
+import { computeAgeFromDates, parseDeceasedAge } from '../../../shared/deceasedAge'
 import './CheckoutPage.css' // Reusing Checkout styles for consistent form layout
 
 type CheckoutSuccessState = {
@@ -22,16 +23,6 @@ function generateId(): string {
   )
 }
 
-function computeAgeFromDates(dob: Date | null, dop: Date | null): number | null {
-  if (!dob || !dop) return null
-  if (dop.getTime() <= dob.getTime()) return null
-  const years = dop.getFullYear() - dob.getFullYear()
-  const beforeBirthday =
-    dop.getMonth() < dob.getMonth() ||
-    (dop.getMonth() === dob.getMonth() && dop.getDate() < dop.getDate())
-  return beforeBirthday ? years - 1 : years
-}
-
 export default function CustomCasketRequestPage() {
   const { shopId } = useParams()
   const returnToShop = shopId ? `/shop/${encodeURIComponent(shopId)}` : '/funeral/shops'
@@ -42,7 +33,6 @@ export default function CustomCasketRequestPage() {
 
   // Viewer
   const [viewer, setViewer] = useState<{ id: string } | null>(null)
-  const [profile, setProfile] = useState<AccountHeaderProfile | null>(null)
 
   // Shop state
   const [shopName, setShopName] = useState('Shop')
@@ -99,11 +89,10 @@ export default function CustomCasketRequestPage() {
       if (session?.user) {
         const { data: userData } = await supabase
           .from('users')
-          .select('fullName, photoURL')
+          .select('fullName')
           .eq('id', session.user.id)
           .maybeSingle()
         if (userData) {
-          setProfile(userData)
           setFamilyCoordinatorName(String(userData.fullName || ''))
         }
       }
@@ -173,7 +162,7 @@ export default function CustomCasketRequestPage() {
   }, [openAlert])
 
   const computedAge = useMemo(
-    () => computeAgeFromDates(dateOfBirth ? new Date(dateOfBirth) : null, dateOfPassing ? new Date(dateOfPassing) : null),
+    () => computeAgeFromDates(new Date(`${dateOfBirth}T00:00:00`), new Date(`${dateOfPassing}T00:00:00`)),
     [dateOfBirth, dateOfPassing],
   )
 
@@ -203,19 +192,14 @@ export default function CustomCasketRequestPage() {
     const safePickupAddress = pickupAddress.trim()
     const safeContactNumber = contactNumber.trim()
     const safeDesignNotes = designNotes.trim()
-    const resolvedAge =
-      ageInputMode === 'auto'
-        ? computedAge != null
-          ? String(computedAge)
-          : deceasedAge.trim()
-        : deceasedAge.trim()
+    const resolvedAge = ageInputMode === 'auto' ? computedAge : parseDeceasedAge(deceasedAge)
 
     if (
       !memorialPhotoUrl ||
       !safeDeceasedFullName ||
       !dateOfBirth ||
       !dateOfPassing ||
-      !resolvedAge ||
+      resolvedAge == null ||
       !safeTributeMessage ||
       !safeFamilyCoordinatorName ||
       !safeWakeAddress ||
@@ -298,7 +282,7 @@ export default function CustomCasketRequestPage() {
         deceasedFullName: safeDeceasedFullName,
         deceasedDateOfBirth: new Date(dateOfBirth).toISOString(),
         deceasedDateOfPassing: new Date(dateOfPassing).toISOString(),
-        deceasedAge: Number(resolvedAge) || null,
+        deceasedAge: resolvedAge,
         tributeMessage: safeTributeMessage,
         familyCoordinatorName: safeFamilyCoordinatorName,
         wakeAddress: safeWakeAddress,
@@ -374,7 +358,7 @@ export default function CustomCasketRequestPage() {
   if (shopFound === false) {
     return (
       <div className="checkout-page">
-        <AccountTaskHeader title="Custom casket request" profile={profile} />
+        <AccountTaskHeader title="Custom casket request" />
         <div className="checkout-empty">
           <h2>Shop Not Found</h2>
           <p>The shop you are looking for does not exist or has been removed.</p>
@@ -388,7 +372,7 @@ export default function CustomCasketRequestPage() {
   if (successState) {
     return (
       <div className="checkout-page">
-        <AccountTaskHeader title="Custom casket request" profile={profile} />
+        <AccountTaskHeader title="Custom casket request" />
         <div className="checkout-success">
           <h2 className="checkout-success-title">Request Sent</h2>
           <p className="checkout-success-text">
@@ -408,7 +392,7 @@ export default function CustomCasketRequestPage() {
   // ── Form ──────────────────────────────────────
   return (
     <div className="checkout-page">
-      <AccountTaskHeader title="Custom casket request" profile={profile} />
+      <AccountTaskHeader title="Custom casket request" />
 
       <div className="checkout-main">
         <div className="page-back-row checkout-page-nav">

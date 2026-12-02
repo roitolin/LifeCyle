@@ -677,10 +677,12 @@ export default function FuneralProductViewScreen({ navigation, route }: any) {
   };
 
   const shareProduct = async () => {
-    await Share.share({
-      title: product.name,
-      message: `${product.name} — ${formatPhilippinePeso(calculatedTotal)} from ${product.shopName || "LifeCycle"}`,
-    });
+    const url = `https://lifecycle-funeral-services.vercel.app/funeral/product/${encodeURIComponent(product.id)}`;
+    try {
+      await Share.share({ title: product.name, message: `${product.name} on LifeCycle\n${url}` });
+    } catch {
+      Alert.alert("Unable to share", "Try sharing the product again.");
+    }
   };
 
   const openRelatedProduct = (item: ProductViewItem) => {

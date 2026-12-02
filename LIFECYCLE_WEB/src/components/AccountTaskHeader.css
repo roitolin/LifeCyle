@@ -73,7 +73,7 @@
   cursor: pointer;
 }
 
-.account-task-menu-trigger img {
+.account-task-menu-trigger .sp-user-avatar {
   width: 26px;
   height: 26px;
   border-radius: 50%;

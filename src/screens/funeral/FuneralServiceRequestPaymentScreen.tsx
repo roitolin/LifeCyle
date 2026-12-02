@@ -4,7 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import RequestPaymentActions from '@/components/RequestPaymentActions';
 import { useAuth } from '@/context/AuthContext';
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh';
-import { syncServiceXenditCheckout } from '@/services/serviceXendit';
+import { useServiceCheckoutStatus } from '@/hooks/useServiceCheckoutStatus';
 import { supabase } from '@/services/supabaseClient';
 import type { BalanceRequest } from '@/services/remainingBalancePayments';
 
@@ -24,6 +24,7 @@ export default function FuneralServiceRequestPaymentScreen() {
   const [request, setRequest] = useState<PaymentRequest | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const [checkoutAttempt, setCheckoutAttempt] = useState(0);
   const latestRead = useRef(0);
 
   const refreshRequest = useCallback(async () => {
@@ -48,14 +49,8 @@ export default function FuneralServiceRequestPaymentScreen() {
   }, [requestId, requesterId]);
 
   useEffect(() => {
-    let active = true;
-    void refreshRequest().then(async latest => {
-      if (!active || latest?.status !== 'awaiting_payment' || (!latest.providerCheckoutId && latest.paymentProvider !== 'xendit')) return;
-      await syncServiceXenditCheckout(latest.id).catch(() => null);
-      if (active) await refreshRequest();
-    });
+    void refreshRequest();
     return () => {
-      active = false;
       latestRead.current += 1;
     };
   }, [refreshRequest]);
@@ -65,9 +60,13 @@ export default function FuneralServiceRequestPaymentScreen() {
 
   const ownedRequest = request && request.id === requestId && request.requesterId === requesterId ? request : null;
   const total = Number(ownedRequest?.productFullPrice) || Number(ownedRequest?.productPrice) || Number(ownedRequest?.paymentAmount) || 0;
-  const paid = ownedRequest?.paymentVerifiedAt || ['paid_waiting_for_split', 'payment_verified', 'awaiting_customer_confirmation', 'completed'].includes(ownedRequest?.status ?? '');
+  const recordedPaid = Boolean(ownedRequest?.paymentVerifiedAt) || ['paid_waiting_for_split', 'payment_verified', 'awaiting_customer_confirmation', 'completed'].includes(ownedRequest?.status ?? '');
+  const hasCheckout = ownedRequest?.status === 'awaiting_payment' && ownedRequest.cashBookingStatus !== 'reserved'
+    && (Boolean(ownedRequest.providerCheckoutId) || checkoutAttempt > 0);
+  const { status: checkoutStatus, checkAgain } = useServiceCheckoutStatus(requestId, Boolean(requesterId && hasCheckout), refreshRequest, checkoutAttempt);
+  const paid = recordedPaid || checkoutStatus === 'confirmed';
 
-  if (!loadError && ownedRequest?.status === 'awaiting_payment' && !paid && total > 0) {
+  if (ownedRequest?.status === 'awaiting_payment' && !paid && total > 0) {
     return (
       <RequestPaymentActions
         key={ownedRequest.id}
@@ -83,6 +82,9 @@ export default function FuneralServiceRequestPaymentScreen() {
         savedPaymentAmount={Number(ownedRequest.paymentAmount) || 0}
         paymentNotice={ownedRequest.paymentRejectionReason}
         onPaymentChanged={refreshRequest}
+        onCheckoutOpened={() => setCheckoutAttempt(count => count + 1)}
+        checkoutStatus={checkoutStatus}
+        onCheckPayment={checkAgain}
       />
     );
   }
@@ -92,10 +94,10 @@ export default function FuneralServiceRequestPaymentScreen() {
       {loading && requestId && requesterId ? <ActivityIndicator accessibilityLabel="Loading payment" color="#22312d" /> : (
         <>
           <Text accessibilityRole="header" style={styles.title}>
-            {loadError ? 'Unable to load payment' : paid ? 'Payment received' : ownedRequest?.status === 'payment_submitted' ? 'Payment under review' : 'Payment unavailable'}
+            {paid ? 'Payment received' : loadError ? 'Unable to load payment' : ownedRequest?.status === 'payment_submitted' ? 'Payment under review' : 'Payment unavailable'}
           </Text>
-          {!!paid && !loadError && <Text style={styles.message}>{ownedRequest?.paymentOption === 'downpayment' ? 'Down payment confirmed.' : 'Full payment confirmed.'}</Text>}
-          {loadError && (
+          {paid && <Text style={styles.message}>{ownedRequest?.paymentOption === 'downpayment' ? 'Down payment confirmed.' : 'Full payment confirmed.'}</Text>}
+          {loadError && !paid && (
             <Pressable accessibilityRole="button" style={styles.retry} onPress={() => void refreshRequest()}>
               <Text style={styles.retryText}>Try again</Text>
             </Pressable>

@@ -8,12 +8,6 @@ import AccountTaskHeader from '@/components/AccountTaskHeader'
 import AttentionRecord from '@/components/AttentionRecord'
 import './PurchasePage.css'
 
-type ViewerProfile = {
-  fullName?: string | null
-  photoURL?: string | null
-  gender?: string | null
-}
-
 type UserPayment = {
   id: string
   shopName?: string | null
@@ -67,7 +61,6 @@ function getPaymentStatus(payment: UserPayment) {
 
 export default function PurchasePage() {
   const [payments, setPayments] = useState<UserPayment[]>([])
-  const [profile, setProfile] = useState<ViewerProfile | null>(null)
   const [loading, setLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState('')
   const [query, setQuery] = useState('')
@@ -86,22 +79,14 @@ export default function PurchasePage() {
         return
       }
 
-      const [profileResult, paymentResult] = await Promise.all([
-        supabase
-          .from('users')
-          .select('fullName, photoURL, gender')
-          .eq('id', session.user.id)
-          .maybeSingle(),
-        supabase
-          .from('funeral_service_requests')
-          .select('id, shopName, productName, variationName, status, paymentAmount, paymentPayerName, paymentGcashName, paymentReferenceNumber, paymentSubmittedAt, paymentVerifiedAt, paymentRejectionReason, createdAt')
-          .eq('requesterId', session.user.id)
-          .gt('paymentAmount', 0)
-          .order('createdAt', { ascending: false }),
-      ])
+      const paymentResult = await supabase
+        .from('funeral_service_requests')
+        .select('id, shopName, productName, variationName, status, paymentAmount, paymentPayerName, paymentGcashName, paymentReferenceNumber, paymentSubmittedAt, paymentVerifiedAt, paymentRejectionReason, createdAt')
+        .eq('requesterId', session.user.id)
+        .gt('paymentAmount', 0)
+        .order('createdAt', { ascending: false })
 
       if (paymentResult.error) throw paymentResult.error
-      setProfile(profileResult.data ?? { fullName: session.user.email, photoURL: null, gender: null })
       setPayments((paymentResult.data ?? []) as UserPayment[])
     } catch (error) {
       if (!background) setErrorMessage(error instanceof Error ? error.message : 'Payments could not be loaded.')
@@ -131,7 +116,7 @@ export default function PurchasePage() {
 
   return (
     <div className="purchase-shop-page">
-      <AccountTaskHeader title="My Payments" profile={profile} showAccountNavigation />
+      <AccountTaskHeader title="My Payments" showAccountNavigation />
 
       <main className="purchase-main">
         <div className="page-back-row purchase-page-nav"><PageBackButton fallbackTo="/user/profile" /></div>

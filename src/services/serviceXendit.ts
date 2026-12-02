@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient';
+import { canReturnToApp } from './appCheckoutBrowser';
 
 export type ServiceXenditCheckoutResult = {
   checkoutUrl?: string;
@@ -107,7 +108,7 @@ export async function createServiceXenditCheckout(
   paymentMethod?: string,
 ): Promise<ServiceXenditCheckoutResult> {
   const { data, error } = await supabase.functions.invoke('create-service-xendit-checkout', {
-    body: { requestId, paymentMethod: paymentMethod || undefined, platform: 'mobile' },
+    body: { requestId, paymentMethod: paymentMethod || undefined, platform: 'mobile', returnToApp: canReturnToApp },
   });
 
   if (error) throw new Error(await getFunctionErrorMessage(error));
@@ -138,12 +139,20 @@ export async function startServiceOnlineCheckout(
   return createServiceXenditCheckout(requestId);
 }
 
-export async function syncServiceXenditCheckout(requestId: string): Promise<ServiceXenditCheckoutResult> {
-  const { data, error } = await supabase.functions.invoke('create-service-xendit-checkout', {
-    body: { requestId, action: 'sync', platform: 'mobile' },
-  });
+const activeStatusChecks = new Map<string, Promise<ServiceXenditCheckoutResult>>();
 
-  if (error) throw new Error(await getFunctionErrorMessage(error));
+export function syncServiceXenditCheckout(requestId: string): Promise<ServiceXenditCheckoutResult> {
+  const existing = activeStatusChecks.get(requestId);
+  if (existing) return existing;
 
-  return data as ServiceXenditCheckoutResult;
+  const check = (async () => {
+    const { data, error } = await supabase.functions.invoke('create-service-xendit-checkout', {
+      body: { requestId, action: 'sync', platform: 'mobile' },
+      timeout: 12_000,
+    });
+    if (error) throw new Error(await getFunctionErrorMessage(error));
+    return data as ServiceXenditCheckoutResult;
+  })().finally(() => activeStatusChecks.delete(requestId));
+  activeStatusChecks.set(requestId, check);
+  return check;
 }

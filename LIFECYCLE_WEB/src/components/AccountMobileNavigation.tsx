@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { NavLink } from 'react-router-dom'
-import type { HeaderAccountProfile } from '@/components/HeaderAccountMenu'
 import { accountLinks, accountPolicyLinks, accountSupportLinks } from '@/utils/accountNavigation'
-import { getProfileAvatar } from '@/utils/profileAvatar'
+import { useAccountProfile } from '@/hooks/useAccountProfile'
 import AttentionBadge from '@/components/AttentionBadge'
 import { useNotificationAttention } from '@/hooks/useNotificationAttention'
 import { attentionLabel, countAttentionByPage } from '@/utils/notificationAttention'
@@ -11,11 +10,10 @@ import '@/pages/UserProfilePage.css'
 
 const navigationGroups = [accountLinks, accountSupportLinks, accountPolicyLinks]
 
-export default function AccountMobileNavigation({ profile, email }: {
-  profile?: HeaderAccountProfile | null
-  email?: string | null
-}) {
+export default function AccountMobileNavigation() {
   const [open, setOpen] = useState(false)
+  const { user, profile, avatarSrc } = useAccountProfile()
+  const email = user?.email
   const { items } = useNotificationAttention()
   const attentionCounts = countAttentionByPage(items, false)
   const drawerId = useId()
@@ -90,7 +88,9 @@ export default function AccountMobileNavigation({ profile, email }: {
               </button>
             </div>
             <div className="profile-mobile-menu-profile">
-              <img src={getProfileAvatar(profile?.photoURL, profile?.gender)} alt="" className="profile-mobile-menu-avatar" />
+              {avatarSrc
+                ? <img src={avatarSrc} alt="" className="profile-mobile-menu-avatar" />
+                : <span className="profile-mobile-menu-avatar" aria-hidden="true" />}
               <div>
                 <strong>{profile?.fullName || 'My account'}</strong>
                 {email && <span>{email}</span>}

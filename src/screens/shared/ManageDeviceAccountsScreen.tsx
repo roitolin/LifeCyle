@@ -38,7 +38,7 @@ export default function ManageDeviceAccountsScreen({ navigation }: any) {
 
   useFocusEffect(
     useCallback(() => {
-      void loadAccounts();
+      void loadAccounts().catch(error => console.warn('Saved accounts could not be refreshed:', error));
     }, [loadAccounts])
   );
 
@@ -48,14 +48,15 @@ export default function ManageDeviceAccountsScreen({ navigation }: any) {
     try {
       await switchAccount(account.id);
     } catch (error) {
-      setBusyAccountId(null);
-      await loadAccounts();
       Alert.alert(
         'Sign-in required',
         error instanceof Error
           ? error.message
           : 'This account must be added again before it can be used.'
       );
+    } finally {
+      setBusyAccountId(null);
+      void loadAccounts().catch(error => console.warn('Saved accounts could not be refreshed:', error));
     }
   };
 

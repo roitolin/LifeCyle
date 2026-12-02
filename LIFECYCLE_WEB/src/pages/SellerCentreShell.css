@@ -1,4 +1,5 @@
-.sc-page.sc-page--workspace {
+.sc-page.sc-page--workspace,
+.shop-guide {
   --sc-shell-header-height: 54px;
   --workspace-sidebar-width: 208px;
   --sc-shell-surface: #fff;
@@ -14,6 +15,9 @@
   --workspace-search-border: var(--sc-shell-border);
   --workspace-search-hover: var(--sc-shell-hover);
   --workspace-search-accent: var(--sc-shell-accent);
+}
+
+.sc-page.sc-page--workspace {
   display: grid;
   grid-template-rows: var(--sc-shell-header-height) minmax(0, 1fr);
   height: 100dvh;

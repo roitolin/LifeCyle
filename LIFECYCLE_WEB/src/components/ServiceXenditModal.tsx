@@ -199,7 +199,7 @@ export default function ServiceXenditModal({ isOpen, request, onClose, onSuccess
       }
 
       setCheckoutUrl(result.checkoutUrl)
-      window.open(result.checkoutUrl, '_blank', 'noopener,noreferrer')
+      window.location.assign(result.checkoutUrl)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to start online payment.')
     } finally {

@@ -73,19 +73,6 @@
   }
 }
 
-@theme {
-  --animate-announcement-in: web-announcement-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
-  @keyframes web-announcement-in {
-    from {
-      opacity: 0;
-      transform: translateY(-5px) scale(0.97);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0) scale(1);
-    }
-  }
-}
 @utility page-back-row {
   @apply flex min-h-[52px] w-full items-center;
 }
@@ -2035,9 +2022,6 @@ select:focus-visible {
 .admin-shell {
   @apply min-h-screen grid grid-cols-[260px_1fr] [background:#f5f6f8];
 }
-.admin-sidebar {
-  @apply [background:#fff] grid [align-content:start] gap-[12px] px-[14px] py-[16px] border-r-[#e8e8ec] border-r border-solid;
-}
 .admin-nav {
   @apply grid gap-[8px];
 }
@@ -2990,10 +2974,6 @@ select:focus-visible {
 @media (max-width: 1020px) {
   .admin-shell {
     @apply grid-cols-[1fr];
-  }
-  .admin-sidebar {
-    @apply border-r-0;
-    border-bottom: 1px solid #e8e8ec;
   }
   .user-shell {
     @apply grid-cols-[1fr] h-auto min-h-screen overflow-visible;

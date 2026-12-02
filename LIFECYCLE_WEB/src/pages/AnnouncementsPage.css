@@ -1,0 +1,69 @@
+.announcements-page {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.announcements-back {
+  display: inline-block;
+  margin-top: 12px;
+  color: #315f50;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.announcements-feed {
+  display: grid;
+  gap: 16px;
+}
+
+.announcements-post,
+.announcements-state {
+  margin: 0;
+  padding: clamp(16px, 3vw, 28px);
+  border: 1px solid #dbe4df;
+  border-radius: 12px;
+  background: #fff;
+  color: #22312d;
+}
+
+.announcements-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #56675f;
+}
+
+.announcements-meta span {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #f7eedf;
+  color: #735423;
+  font-weight: 700;
+}
+
+.announcements-post h2 {
+  margin: 10px 0 0;
+  font-size: clamp(18px, 2vw, 24px);
+  font-weight: 750;
+}
+
+.announcements-post h2 a:hover { text-decoration: underline; }
+
+.announcements-body {
+  margin: 12px 0 0;
+  color: #354840;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+
+.announcements-state button {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #315f50;
+  color: #fff;
+  font-weight: 700;
+}

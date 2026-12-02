@@ -7,6 +7,9 @@ export type ShopPayoutRequestResult = {
   payoutId?: string | null;
   referenceNo?: string | null;
   payoutAmount?: number;
+  withdrawalId?: string | null;
+  createdAt?: string | null;
+  withdrawalDay?: string | null;
 };
 
 async function functionErrorMessage(error: unknown) {
@@ -31,7 +34,7 @@ export async function requestShopSaleWithdrawal(requestId: string, payoutChannel
   });
   if (error) throw new Error(await functionErrorMessage(error));
   if (typeof data?.error === 'string') throw new Error(data.error);
-  if (data?.accepted !== true) throw new Error('Xendit did not accept the withdrawal request.');
+  if (data?.accepted !== true) throw new Error('The withdrawal request was not recorded.');
   return data as ShopPayoutRequestResult;
 }
 
@@ -41,6 +44,6 @@ export async function requestCustomShopWithdrawal(amount: number, payoutChannelC
   });
   if (error) throw new Error(await functionErrorMessage(error));
   if (typeof data?.error === 'string') throw new Error(data.error);
-  if (data?.accepted !== true) throw new Error('Xendit did not accept the withdrawal request.');
+  if (data?.accepted !== true) throw new Error('The withdrawal request was not recorded.');
   return data as ShopPayoutRequestResult;
 }

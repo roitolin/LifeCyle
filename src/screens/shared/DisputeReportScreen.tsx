@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Alert, Image, StyleSheet, Text, TextInput, View } from "react-native";
 import { Button, Card } from "react-native-paper";
 import { Picker } from "@react-native-picker/picker";
@@ -6,13 +6,12 @@ import * as ImagePicker from "@/utils/permissionImagePicker";
 import { KeyboardAwareScrollView } from "@/components";
 import { useAuth } from "../../context/AuthContext";
 import { useResponsive } from "../../utils/responsive";
-import { uploadReportEvidence } from '../../services/supabaseStorage';
+import { prepareReportPhoto } from '../../services/supabaseStorage';
 import { db } from "../../services/supabaseAuth";
 import { reportUserAbuse } from "../../utils/userModeration";
 import { consumeRateLimit, isRateLimitError } from "../../utils/rateLimiter";
 import { hasSuspiciousPayload, sanitizePlainText } from "../../utils/inputSecurity";
-
-const REASONS = ["Spam", "Harassment", "Fake Information", "No-show", "Scam Attempt", "Other"];
+import { reportReasons as REASONS } from '../../../shared/reportEvidence';
 
 export default function ReportCenterScreen({ route, navigation }: any) {
   const { user } = useAuth();
@@ -27,25 +26,24 @@ export default function ReportCenterScreen({ route, navigation }: any) {
   const [reason, setReason] = useState(REASONS.includes(initialReason) ? initialReason : REASONS[0]);
   const [details, setDetails] = useState("");
   const [evidenceUri, setEvidenceUri] = useState<string | null>(null);
-  const [uploadingEvidence, setUploadingEvidence] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   const canSubmit = useMemo(() => {
     return Boolean(user?.uid && targetUserId.trim() && reason.trim());
   }, [reason, targetUserId, user?.uid]);
 
   const pickEvidence = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      quality: 0.75,
-      allowsEditing: false,
-    });
-    if (!result.canceled && result.assets?.[0]) {
-      setEvidenceUri(result.assets[0].uri);
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1, allowsEditing: false });
+      if (!result.canceled && result.assets[0]) setEvidenceUri(result.assets[0].uri);
+    } catch {
+      Alert.alert("Unable to open photos", "Please try again.");
     }
   };
 
   const submitReport = async () => {
+    if (submittingRef.current) return;
     if (!user?.uid) {
       Alert.alert("Error", "You must be logged in.");
       return;
@@ -63,16 +61,12 @@ export default function ReportCenterScreen({ route, navigation }: any) {
       return;
     }
 
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       await consumeRateLimit(db, user.uid, "abuse_report", safeTargetUserId);
 
-      let evidenceURL: string | null = null;
-      if (evidenceUri) {
-        setUploadingEvidence(true);
-        evidenceURL = await uploadReportEvidence(evidenceUri);
-        setUploadingEvidence(false);
-      }
+      const photo = evidenceUri ? await prepareReportPhoto(evidenceUri) : undefined;
 
       await reportUserAbuse({
         reporterId: user.uid,
@@ -80,7 +74,7 @@ export default function ReportCenterScreen({ route, navigation }: any) {
         targetUserId: safeTargetUserId,
         reason: safeReason,
         details: safeDetails || undefined,
-        evidenceURL,
+        photo,
         source: reportSource,
         requestId: prefilledRequestId || undefined,
         conversationId: prefilledConversationId || undefined,
@@ -100,7 +94,7 @@ export default function ReportCenterScreen({ route, navigation }: any) {
       Alert.alert("Error", error?.message || "Failed to submit report.");
     } finally {
       setSubmitting(false);
-      setUploadingEvidence(false);
+      submittingRef.current = false;
     }
   };
 
@@ -123,6 +117,7 @@ export default function ReportCenterScreen({ route, navigation }: any) {
             onChangeText={setTargetUserId}
             style={styles.input}
             autoCapitalize="none"
+            editable={!submitting && !prefilledConversationId}
           />
 
           <Text style={styles.label}>Reason *</Text>
@@ -145,19 +140,19 @@ export default function ReportCenterScreen({ route, navigation }: any) {
             textAlignVertical="top"
           />
 
-          <Text style={styles.label}>Evidence Upload (optional)</Text>
+          <Text style={styles.label}>Photo evidence (optional)</Text>
           <View style={styles.evidenceWrap}>
             {evidenceUri ? (
-              <Image source={{ uri: evidenceUri }} style={styles.evidencePreview} resizeMode="cover" />
+              <Image source={{ uri: evidenceUri }} style={styles.evidencePreview} resizeMode="contain" accessibilityLabel="Selected evidence photo" />
             ) : (
-              <Text style={styles.evidenceHint}>Attach screenshot or proof image.</Text>
+              <Text style={styles.evidenceHint}>Attach a photo or screenshot for the moderation team.</Text>
             )}
             <View style={styles.evidenceActions}>
-              <Button mode="outlined" onPress={pickEvidence} disabled={submitting || uploadingEvidence}>
-                {evidenceUri ? "Replace Evidence" : "Upload Evidence"}
+              <Button mode="outlined" onPress={pickEvidence} disabled={submitting}>
+                {evidenceUri ? "Replace photo" : "Attach photo"}
               </Button>
               {evidenceUri ? (
-                <Button mode="text" onPress={() => setEvidenceUri(null)} disabled={submitting || uploadingEvidence}>
+                <Button mode="text" onPress={() => setEvidenceUri(null)} disabled={submitting}>
                   Remove
                 </Button>
               ) : null}
@@ -168,10 +163,10 @@ export default function ReportCenterScreen({ route, navigation }: any) {
             mode="contained"
             onPress={submitReport}
             disabled={!canSubmit || submitting}
-            loading={submitting || uploadingEvidence}
+            loading={submitting}
             style={styles.submitButton}
           >
-            {submitting || uploadingEvidence ? "Submitting..." : "Submit Report"}
+            {submitting ? "Submitting..." : "Submit Report"}
           </Button>
 
           <View style={styles.infoCard}>

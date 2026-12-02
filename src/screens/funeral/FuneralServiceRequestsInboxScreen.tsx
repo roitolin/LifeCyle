@@ -1,5 +1,6 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import ContentSkeleton, { SkeletonBlock, contentFade } from '@/components/ContentSkeleton';
+import AnimatedCountBadge from '@/components/AnimatedCountBadge';
 import {
   Alert,
   ScrollView,
@@ -8,18 +9,20 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import Reanimated from "react-native-reanimated";
+import Reanimated, { FadeInDown, ReduceMotion } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "@/services/supabaseClient";
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh';
+import { useIncomingShopRequests } from '@/hooks/useIncomingShopRequests';
 import { useAuth } from '@/context/AuthContext';
 import { auth } from "@/services";
 import { formatServiceDate, formatServiceTime } from "@/utils/serviceRequestSchedule";
 import { isNewShopRequest, type ShopRequestViewState } from '@/utils/serviceRequestFlow';
 
 const RequestCard = Reanimated.createAnimatedComponent(TouchableOpacity);
+const incomingRequestEnter = FadeInDown.duration(320).reduceMotion(ReduceMotion.System);
 
 type FuneralServiceRequest = ShopRequestViewState & {
   id: string;
@@ -157,12 +160,16 @@ export default function FuneralServiceRequestsInboxScreen() {
   const accountId = account?.id;
   const [loading, setLoading] = useState(true);
   const [requests, setRequests] = useState<FuneralServiceRequest[]>([]);
+  const hasLoadedRequests = useRef(false);
+  const requestLoad = useRef(0);
+  const { arrivals, handleInsert } = useIncomingShopRequests(accountId);
 
   const loadRequests = useCallback(async (background = false) => {
     const user = auth.currentUser;
     if (!user) return;
 
-    if (!background) setLoading(true);
+    const revision = ++requestLoad.current;
+    if (!background && !hasLoadedRequests.current) setLoading(true);
     try {
       const { data: rows, error } = await supabase
         .from("funeral_service_requests")
@@ -170,13 +177,15 @@ export default function FuneralServiceRequestsInboxScreen() {
         .eq("shopId", user.uid)
         .order("createdAt", { ascending: false });
 
+      if (revision !== requestLoad.current) return;
       if (error) throw error;
       const nextRequests = dedupeServiceRequests((rows || []) as FuneralServiceRequest[]);
       setRequests(nextRequests);
+      hasLoadedRequests.current = true;
     } catch (error: any) {
       if (!background) Alert.alert("Error", error?.message || "Failed to load service requests.");
     } finally {
-      setLoading(false);
+      if (revision === requestLoad.current) setLoading(false);
     }
   }, []);
 
@@ -186,7 +195,12 @@ export default function FuneralServiceRequestsInboxScreen() {
     }, [loadRequests])
   );
 
-  useRealtimeRefresh([{ table: 'funeral_service_requests', filter: `shopId=eq.${accountId}` }], () => loadRequests(true), Boolean(accountId) && !loading);
+  useRealtimeRefresh(
+    [{ table: 'funeral_service_requests', filter: `shopId=eq.${accountId}` }],
+    () => loadRequests(true),
+    Boolean(accountId) && !loading,
+    handleInsert,
+  );
 
   const newRequestCount = useMemo(() => requests.filter(isNewShopRequest).length, [requests]);
 
@@ -205,12 +219,14 @@ export default function FuneralServiceRequestsInboxScreen() {
             <Text style={styles.headerTitle}>Incoming requests</Text>
             <Text style={styles.headerSubtitle}>Review incoming requests and respond so families know your next step.</Text>
           </View>
-          {newRequestCount > 0 ? (
-            <View style={styles.pendingPill} accessible accessibilityLabel={`${newRequestCount} new requests`}>
-              <Text style={styles.pendingPillLabel}>New</Text>
-              <Text style={styles.pendingPillValue}>{newRequestCount}</Text>
-            </View>
-          ) : null}
+          <AnimatedCountBadge
+            count={newRequestCount}
+            label={`${newRequestCount} new service requests`}
+            prefix="New"
+            style={styles.pendingPill}
+            textStyle={styles.pendingPillValue}
+            prefixStyle={styles.pendingPillLabel}
+          />
         </View>
 
         <TouchableOpacity style={styles.refreshButton} onPress={() => void loadRequests()}>
@@ -246,13 +262,20 @@ export default function FuneralServiceRequestsInboxScreen() {
           requests.map((item) => {
             const statusMeta = getStatusMeta(item.status, item.paymentOption);
             const isNew = isNewShopRequest(item);
+            const justArrived = isNew && arrivals?.ids.includes(item.id);
             const showDownpaymentBadge =
               String(item.paymentOption || "").toLowerCase() === "downpayment" &&
               Boolean(item.paymentVerifiedAt) &&
               !["paid_waiting_for_split", "payment_verified"].includes(String(item.status || "").toLowerCase());
 
             return (
-              <RequestCard entering={contentFade} key={item.id} style={styles.requestCard} activeOpacity={0.92} onPress={() => openDetails(item)}>
+              <RequestCard
+                entering={justArrived ? incomingRequestEnter : contentFade}
+                key={item.id}
+                style={[styles.requestCard, justArrived && styles.incomingRequestCard]}
+                activeOpacity={0.92}
+                onPress={() => openDetails(item)}
+              >
                 <View style={styles.requestTopRow}>
                   <View style={styles.requestTextBlock}>
                     <Text style={styles.requestName}>{item.deceasedFullName}</Text>
@@ -347,6 +370,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
+  incomingRequestCard: { backgroundColor: "#f0faf4", borderColor: "#79a592" },
   pendingPillLabel: {
     color: "#d2d7d1",
     fontSize: 11,

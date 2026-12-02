@@ -1,5 +1,6 @@
 import { supabase } from "@/services/supabaseClient";
 import { generateId } from "./generateId";
+import { submitAbuseReport, type ReportPhoto } from "../../shared/reportEvidence";
 
 export type BlockState = {
   blockedByMe: boolean;
@@ -81,29 +82,22 @@ export const reportUserAbuse = async (payload: {
   targetName?: string | null;
   reason: string;
   details?: string;
-  evidenceURL?: string | null;
+  photo?: ReportPhoto;
   source?: string;
   requestId?: string;
   conversationId?: string;
 }) => {
-  const reportId = generateId();
-  const { error } = await supabase.from("abuse_reports").insert({
-    id: reportId,
+  return submitAbuseReport(supabase, {
+    id: generateId(),
     reporterId: payload.reporterId,
     targetUserId: payload.targetUserId,
     reporterName: payload.reporterName || null,
     targetName: payload.targetName || null,
     reason: payload.reason,
     details: payload.details || null,
-    evidenceURL: payload.evidenceURL || null,
     source: payload.source || "app",
     requestId: payload.requestId || null,
     conversationId: payload.conversationId || null,
-    status: "open",
-  });
-
-  if (error) throw error;
-
-  return reportId;
+  }, payload.photo);
 };
 

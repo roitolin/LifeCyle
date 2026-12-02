@@ -104,7 +104,7 @@ export async function prepareServicePaymentOption(
 
 export async function createServiceXenditCheckout(requestId: string, paymentMethod?: string): Promise<ServiceXenditCheckoutResult> {
   const { data, error } = await supabase.functions.invoke('create-service-xendit-checkout', {
-    body: { requestId, paymentMethod: paymentMethod || undefined, platform: 'web' },
+    body: { requestId, paymentMethod: paymentMethod || undefined, platform: 'web', returnUrl: window.location.href },
   })
 
   if (error) throw new Error(await getFunctionErrorMessage(error))

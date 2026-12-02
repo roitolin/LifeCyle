@@ -428,7 +428,8 @@
   gap: 8px;
 }
 
-.developer-contact-actions a {
+.developer-contact-actions a,
+.developer-contact-number {
   min-height: 54px;
   display: flex;
   align-items: center;
@@ -439,6 +440,9 @@
   background: rgba(255, 255, 255, 0.13);
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 14px;
+}
+
+.developer-contact-actions a {
   transition: transform 160ms ease, background-color 160ms ease, border-color 160ms ease;
 }
 

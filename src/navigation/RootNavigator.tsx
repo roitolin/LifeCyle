@@ -1,6 +1,6 @@
 import { NavigationContainer } from "@react-navigation/native";
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking } from 'react-native';
+import { Alert, Linking } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 import { useAuth } from "../context/AuthContext";
 import { useAppNotificationSound, useChatDeliveryReceipts, useChatNotificationSound, usePushNotifications } from "@/hooks";
@@ -13,6 +13,7 @@ import AdminStackNavigator from "./AdminStackNavigator";
 import VerificationStackNavigator from "./VerificationStackNavigator";
 import FuneralNavigator from "./FuneralNavigator";
 import TermsNavigator from "./TermsNavigator";
+import { isMobileAdminRestricted } from "@/utils/mobileAdminAccess";
 import {
   flushPendingPushNavigation,
   rootNavigationRef,
@@ -34,7 +35,8 @@ const isPasswordRecoveryUrl = (url: string | null) =>
   Boolean(url?.toLowerCase().startsWith('lifecycle://reset-password'));
 
 export default function RootNavigator() {
-  const { user, role, termsAccepted, loading } = useAuth();
+  const { user: signedInUser, role, termsAccepted, loading, adminDeviceNotice, clearAdminDeviceNotice } = useAuth();
+  const user = isMobileAdminRestricted(role) ? null : signedInUser;
   const [onboardingCompleted, setOnboardingCompleted] = useState<boolean | null>(null);
   const [passwordRecoveryUrl, setPasswordRecoveryUrl] = useState<string | null>(null);
   const hasHiddenNativeSplashRef = useRef(false);
@@ -57,6 +59,12 @@ export default function RootNavigator() {
   useEffect(() => {
     if (!waitingForStartup && passwordRecoveryUrl) revealApp();
   }, [passwordRecoveryUrl, revealApp, waitingForStartup]);
+
+  useEffect(() => {
+    if (waitingForStartup || !adminDeviceNotice) return;
+    clearAdminDeviceNotice();
+    Alert.alert("Can't use this device", "Admin accounts can only sign in through the LifeCycle web dashboard.");
+  }, [adminDeviceNotice, clearAdminDeviceNotice, waitingForStartup]);
 
   useEffect(() => {
     let active = true;

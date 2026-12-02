@@ -1,0 +1,88 @@
+.sc-delete-shop > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sc-delete-shop button {
+  min-height: 42px;
+  padding: 8px 14px;
+  border: 1px solid #d1dbd6;
+  border-radius: 6px;
+  background: #fff;
+  color: #202e2a;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sc-delete-shop button.sc-delete-shop-danger {
+  color: #a52a33;
+  border-color: #d9a5a8;
+}
+
+.sc-delete-shop button.sc-delete-shop-danger:not(:disabled):hover {
+  background: #fbeff0;
+}
+
+.sc-delete-shop button:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
+.sc-delete-shop-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(460px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  border: 1px solid #d1dbd6;
+  border-radius: 10px;
+  background: #fff;
+  color: #202e2a;
+  padding: 22px;
+}
+
+.sc-delete-shop-dialog::backdrop {
+  background: rgb(24 35 31 / 52%);
+}
+
+.sc-delete-shop-dialog form {
+  display: grid;
+  gap: 14px;
+}
+
+.sc-delete-shop-dialog :is(h2, p, ul) {
+  margin: 0;
+}
+
+.sc-delete-shop-dialog ul {
+  padding-inline-start: 22px;
+}
+
+.sc-delete-shop-dialog li + li {
+  margin-top: 8px;
+}
+
+.sc-delete-shop-dialog input {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid #c1cec8;
+  border-radius: 6px;
+  font: inherit;
+}
+
+.sc-delete-shop-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.sc-delete-shop-error {
+  color: #a52a33;
+}

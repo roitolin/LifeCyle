@@ -10,7 +10,8 @@ export const accountLinks = [
 ]
 
 export const accountSupportLinks = [
-  { to: '/user/help', label: 'Help Centre' },
+  { to: '/user/announcements', label: 'Announcements' },
+  { to: '/user/help', label: 'Guides & FAQs' },
   { to: '/user/contact', label: 'Contact Support' },
   { to: '/user/about', label: 'About LifeCycle' },
   { to: '/user/developers', label: 'Our developers' },

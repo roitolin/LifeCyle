@@ -205,8 +205,8 @@ export default function SellerServiceRequestPage() {
       })
       return
     }
-    window.dispatchEvent(new CustomEvent('open-chat', { detail: { userId: targetId } }))
-  }, [openAlert, request?.requesterId])
+    window.dispatchEvent(new CustomEvent('open-chat', { detail: { userId: targetId, shopId: request?.shopId } }))
+  }, [openAlert, request?.requesterId, request?.shopId])
 
   const loadRequest = useCallback(async (background = false) => {
     if (!requestId) {
@@ -818,15 +818,6 @@ export default function SellerServiceRequestPage() {
                   <DetailRow label="Wake venue" value={request.wakeAddress || 'Not provided'} />
                 </DetailList>
                 <div className="sr-contact-actions" aria-label="Family contact actions">
-                  <a
-                    className={`sr-contact-action${request.contactNumber ? '' : ' is-disabled'}`}
-                    href={request.contactNumber ? `tel:${request.contactNumber.replace(/[^\d+]/g, '')}` : undefined}
-                    aria-disabled={!request.contactNumber}
-                    onClick={event => { if (!request.contactNumber) event.preventDefault() }}
-                  >
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7A2 2 0 0 1 22 16.9Z" /></svg>
-                    <span>Call family</span>
-                  </a>
                   <button
                     type="button"
                     className={`sr-contact-action${request.requesterId ? '' : ' is-disabled'}`}

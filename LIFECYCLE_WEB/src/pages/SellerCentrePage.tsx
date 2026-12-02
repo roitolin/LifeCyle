@@ -1,9 +1,16 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type UIEvent } from 'react'
+import {
+  calculateShopWithdrawalBalance, createWithdrawalReceiptRecord, getShopWithdrawalStatusLabel,
+  isSameShopWithdrawal, mergeShopWithdrawalRecords, shopHasWithdrawalToday, withdrawalUsesBalance,
+  SHOP_DAILY_WITHDRAWAL_LIMIT, SHOP_WITHDRAWAL_ALREADY_REQUESTED, SHOP_WITHDRAWAL_LIMIT_TEXT,
+  type ShopWithdrawalRecord,
+} from '../../../shared/shopWithdrawalBalance'
 import PrepaidCommissionBalance from '@/components/PrepaidCommissionBalance'
 import { claimCashDeductionNotice, listCashCommissionDeductions, type CashCommissionDeduction } from '@/utils/cashServiceBooking'
 import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh'
+import { invalidateMarketplaceResources } from '@/hooks/useMarketplaceResource'
 import { acceptFuneralServiceRequest, isNewShopRequest, type ShopRequestViewState } from '@/utils/serviceRequestFlow'
 import type { User } from '@supabase/supabase-js'
 import './SellerCentrePage.css'
@@ -16,7 +23,9 @@ import { fetchNotificationsForUser } from '@/utils/supabaseNotifications'
 import { getProfileAvatar } from '@/utils/profileAvatar'
 import { APP_ICON_TRANSPARENT_URL } from '@/assets/appIconAssets'
 import WorkspacePageSearch, { type WorkspaceSearchPage } from '@/components/WorkspacePageSearch'
+import WorkspaceSidebarToggle from '@/components/WorkspaceSidebarToggle'
 import ShopQuickReplyEditor from '@/components/ShopQuickReplyEditor'
+import DeleteShopCard from '@/components/DeleteShopCard'
 import { sellerNavigation, type SellerNavigationPage } from './sellerCentreNavigation'
 import { getSellerRequestMetrics, isCustomCasketRequest, SELLER_REQUEST_LIMIT } from './sellerAnalyticsData'
 import PageBackButton from '@/components/PageBackButton'
@@ -110,17 +119,14 @@ type PackageItem = {
 }
 
 type ShopPackage = {
-  id?: string
-  shopId?: string
   items: PackageItem[]
   flowersImageUrl?: string | null
   candlesImageUrl?: string | null
   curtainsImageUrl?: string | null
   vehicleImageUrl?: string | null
-  active: boolean
-  createdAt?: string | null
-  updatedAt?: string | null
 }
+
+type PackageEditorState = { shopId: string; items: PackageItem[] }
 
 const MAX_PACKAGE_ITEMS = 12
 
@@ -235,20 +241,7 @@ type ServiceCustomerProfile = {
   gender?: string | null
 }
 
-type ShopWithdrawalRecord = {
-  id: string
-  shopId: string
-  amount: number | string
-  channelCode: string
-  accountName: string
-  accountNumber: string
-  referenceNo: string
-  payoutId?: string | null
-  status: string
-  failureCode?: string | null
-  createdAt?: string | null
-  completedAt?: string | null
-}
+type WithdrawalLedger = { shopId: string; rows: ShopWithdrawalRecord[] | null; failed: boolean }
 const withdrawalHistoryTabs = [
   { key: 'all', label: 'All', kind: null },
   { key: 'withdrawals', label: 'Withdrawals', kind: 'withdrawal' },
@@ -469,6 +462,7 @@ const SCHEDULE_EVENT_TYPES: { value: ShopScheduleEventType; label: string }[] = 
   { value: 'delivery', label: 'Delivery' },
   { value: 'follow_up', label: 'Follow-up' },
   { value: 'blocked', label: 'Unavailable' },
+  { value: 'burial_full', label: 'Burials fully booked' },
   { value: 'other', label: 'Other' },
 ]
 
@@ -841,8 +835,9 @@ function buildRequestScheduleItems(requests: ServiceRequest[]): ScheduleItem[] {
 
 function buildShopScheduleItem(event: ShopScheduleEvent): ScheduleItem {
   const typeLabel = SCHEDULE_EVENT_TYPES.find(type => type.value === event.event_type)?.label || 'Shop event'
-  const start = event.start_time ? formatScheduleTime(event.start_time) : 'All day'
-  const end = event.end_time ? ` – ${formatScheduleTime(event.end_time)}` : ''
+  const allDay = event.event_type === 'burial_full'
+  const start = !allDay && event.start_time ? formatScheduleTime(event.start_time) : 'All day'
+  const end = !allDay && event.end_time ? ` – ${formatScheduleTime(event.end_time)}` : ''
   return {
     id: `shop-${event.id}`,
     source: 'shop',
@@ -961,7 +956,11 @@ export default function SellerCentrePage() {
   const userEmail = user?.email ?? ''
   const [shop, setShop] = useState<ShopInfo | null>(null)
   const [products, setProducts] = useState<ShopProduct[]>([])
-  const [packages, setPackages] = useState<ShopPackage[]>([])
+  const [savedPackage, setSavedPackage] = useState<PackageEditorState | null>(null)
+  const [packageDraft, setPackageDraft] = useState<PackageEditorState | null>(null)
+  const packageSaveVersion = useRef(0)
+  const currentPackage = packageDraft?.shopId === userId ? packageDraft : savedPackage
+  const packageItems = currentPackage?.shopId === userId ? currentPackage?.items ?? [] : []
   const [requests, setRequests] = useState<ServiceRequest[]>([])
   const [withdrawalSales, setWithdrawalSales] = useState<ServiceRequest[]>([])
   const [customerProfiles, setCustomerProfiles] = useState<Record<string, ServiceCustomerProfile>>({})
@@ -985,8 +984,11 @@ export default function SellerCentrePage() {
   })
   const [payoutDraft, setPayoutDraft] = useState({ channel: '', name: '', number: '', email: '', confirmed: false })
   const [payoutAccounts, setPayoutAccounts] = useState<ShopPayoutAccount[]>([])
-  const [shopWithdrawals, setShopWithdrawals] = useState<ShopWithdrawalRecord[]>([])
+  const [withdrawalLedger, setWithdrawalLedger] = useState<WithdrawalLedger | null>(null)
+  const [withdrawalReceipts, setWithdrawalReceipts] = useState<ShopWithdrawalRecord[]>([])
+  const [withdrawalDeduction, setWithdrawalDeduction] = useState<ShopWithdrawalRecord | null>(null)
   const [withdrawalAmountDraft, setWithdrawalAmountDraft] = useState('')
+  const [withdrawalClock, setWithdrawalClock] = useState(() => new Date())
   const [withdrawingCustom, setWithdrawingCustom] = useState(false)
   const [withdrawalHistoryTab, setWithdrawalHistoryTab] = useState<WithdrawalHistoryTab>('withdrawals')
   const [cashDeductionHistory, setCashDeductionHistory] = useState<CashDeductionHistory | null>(null)
@@ -1597,15 +1599,23 @@ export default function SellerCentrePage() {
   }
 
   const requestCustomWithdrawal = () => {
+    if (!userId || !withdrawalBalanceReady || withdrawingCustom) return
     const payoutAccount = selectedWithdrawalBank
     if (!payoutAccount) {
       if (bankPayoutAccounts.length > 0) setActiveTab('payout_accounts')
       else openPayoutAccountEditor()
       return
     }
-    if (withdrawingCustom) return
     const cleaned = withdrawalAmountDraft.replace(/[^\d.]/g, '')
     const amount = Math.round((Number(cleaned) || 0) * 100) / 100
+    if (shopHasWithdrawalToday(shopWithdrawals)) {
+      openAlert({ title: 'Daily withdrawal limit reached', message: SHOP_WITHDRAWAL_ALREADY_REQUESTED, tone: 'warning' })
+      return
+    }
+    if (amount > SHOP_DAILY_WITHDRAWAL_LIMIT) {
+      openAlert({ title: 'Amount exceeds the daily limit', message: SHOP_WITHDRAWAL_LIMIT_TEXT, tone: 'warning' })
+      return
+    }
     if (availableWithdrawalBalance <= 0) {
       openAlert({
         title: 'No Available Balance',
@@ -1651,18 +1661,23 @@ export default function SellerCentrePage() {
           if (functionError) throw new Error(await getPayoutFunctionError(functionError, 'Unable to request this withdrawal.'))
           if (data?.accepted !== true) throw new Error(data?.error || 'Xendit did not accept the withdrawal request.')
 
+          const receipt = createWithdrawalReceiptRecord(data, userId, amount, payoutAccount)
+          const released = !withdrawalUsesBalance(data.payoutStatus)
+          if (receipt) setWithdrawalReceipts(previous => mergeShopWithdrawalRecords([receipt], previous))
           setWithdrawalAmountDraft('')
           setWithdrawalHistoryTab('withdrawals')
           setWithdrawalHistoryPage(1)
           setActiveTab('withdrawals')
-          await loadData()
+          void loadData(true)
           openAlert({
-            title: 'Withdrawal Transferred',
-            message: `₱${formatPesoDecimal(amount)} was submitted to your bank account.${data.referenceNo ? ` Reference No. ${data.referenceNo}` : ''}`,
-            tone: 'info',
+            title: released ? 'Withdrawal did not go through' : 'Withdrawal requested',
+            message: `${released ? 'The amount is available in your balance.' : 'Track the transfer and admin confirmation in your withdrawal history.'}${data.referenceNo ? ` Reference No. ${data.referenceNo}` : ''}`,
+            tone: released ? 'warning' : 'info',
             okLabel: 'Done',
+            onClose: receipt && !released && !data.alreadyInitiated ? () => setWithdrawalDeduction(receipt) : undefined,
           })
         } catch (err: unknown) {
+          void loadData(true)
           openAlert({
             title: 'Withdrawal not completed',
             message: err instanceof Error ? err.message : 'Please refresh and try again.',
@@ -1815,50 +1830,45 @@ export default function SellerCentrePage() {
     }
   }
 
+  const changePackageItems = (change: (items: PackageItem[]) => PackageItem[]) => {
+    if (!userId) return
+    setPackageDraft(previous => ({
+      shopId: userId,
+      items: change(previous?.shopId === userId ? previous.items : packageItems),
+    }))
+  }
+
   const addPackageItem = () => {
-    if (!user) return
-    setPackages(previous => {
-      const current = previous[0] || { shopId: user.id, active: true, items: [] }
-      const items = normalizePackageItems(current)
-      if (items.length >= MAX_PACKAGE_ITEMS) return previous.length ? previous : [current]
-      return [{ ...current, items: [...items, { id: createPackageItemId(), name: '', imageUrl: null }] }]
-    })
+    const item = { id: createPackageItemId(), name: '', imageUrl: null }
+    changePackageItems(items => items.length < MAX_PACKAGE_ITEMS ? [...items, item] : items)
   }
 
   const updatePackageItem = (itemId: string, updates: Partial<PackageItem>) => {
-    if (!user) return
-    setPackages(previous => {
-      const current = previous[0] || { shopId: user.id, active: true, items: [] }
-      return [{
-        ...current,
-        items: normalizePackageItems(current).map(item => item.id === itemId ? { ...item, ...updates } : item),
-      }]
-    })
+    changePackageItems(items => items.map(item => item.id === itemId ? { ...item, ...updates } : item))
   }
 
   const removePackageItem = (itemId: string) => {
-    if (!user) return
-    setPackages(previous => {
-      const current = previous[0] || { shopId: user.id, active: true, items: [] }
-      return [{ ...current, items: normalizePackageItems(current).filter(item => item.id !== itemId) }]
-    })
+    changePackageItems(items => items.filter(item => item.id !== itemId))
   }
 
   const handlePackageImageUpload = async (itemId: string, event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    if (!file || !user) return
+    const input = event.currentTarget
+    const file = input.files?.[0]
+    input.value = ''
+    if (!file || !user || uploadingPackageItemId || packageSaving) return
     if (!file.type.startsWith('image/')) {
       openAlert({ title: 'Invalid File', message: 'Please choose an image file.', tone: 'warning', okLabel: 'Got It' })
       return
     }
 
+    // Keep the current draft when the file picker triggers a background refresh.
+    changePackageItems(items => items)
     setUploadingPackageItemId(itemId)
     try {
       const uploadFile = await compressImageForUpload(file)
       const ext = uploadFile.name.split('.').pop() || 'webp'
       const path = `packages/${user.id}_${itemId}_${Date.now()}.${ext}`
       const { error: uploadError } = await supabase.storage.from('avatars').upload(path, uploadFile, {
-        upsert: true,
         contentType: uploadFile.type,
         cacheControl: '31536000',
       })
@@ -1869,14 +1879,12 @@ export default function SellerCentrePage() {
       openAlert({ title: 'Upload Failed', message: err?.message || 'Unable to upload package picture.', tone: 'danger', okLabel: 'Dismiss' })
     } finally {
       setUploadingPackageItemId(null)
-      event.target.value = ''
     }
   }
 
   const handleSavePackage = async () => {
-    if (!user || packageSaving) return
-    const current = packages[0]
-    const items = normalizePackageItems(current).map(item => ({
+    if (!user || packageSaving || uploadingPackageItemId) return
+    const items = packageItems.map(item => ({
       id: item.id,
       name: item.name.trim(),
       imageUrl: item.imageUrl || null,
@@ -1897,16 +1905,15 @@ export default function SellerCentrePage() {
 
     setPackageSaving(true)
     try {
-      const payload: ShopPackage = {
-        id: current.id,
-        shopId: user.id,
-        items,
-        active: true,
-        updatedAt: new Date().toISOString(),
-      }
-      const { error } = await supabase.from('funeral_shop_packages').upsert(payload, { onConflict: 'shopId' })
+      const { data, error } = await supabase
+        .from('funeral_shop_packages')
+        .upsert({ shopId: user.id, items, active: true, updatedAt: new Date().toISOString() }, { onConflict: 'shopId' })
+        .select('items')
+        .single()
       if (error) throw error
-      await loadData()
+      packageSaveVersion.current += 1
+      setSavedPackage({ shopId: user.id, items: normalizePackageItems(data) })
+      setPackageDraft(current => current?.shopId === user.id ? null : current)
       openAlert({ title: 'Package Saved', message: 'Your package will appear automatically on your products.', tone: 'info', okLabel: 'Done' })
     } catch (err: any) {
       openAlert({ title: 'Save Failed', message: err?.message || 'Unable to save this package.', tone: 'danger', okLabel: 'Dismiss' })
@@ -1987,7 +1994,7 @@ export default function SellerCentrePage() {
         email: userEmail,
         confirmed: false,
       })
-      if (!shopData || shopData.status === 'pending' || shopData.status === 'rejected') return
+      if (!shopData || ['pending', 'rejected', 'deleted'].includes(shopData.status)) return
 
       const loadOrders = async () => {
         const { data } = await supabase
@@ -2030,6 +2037,7 @@ export default function SellerCentrePage() {
         return sales.filter(isPaidXenditSale)
       }
 
+      const packageVersion = packageSaveVersion.current
       const [payoutResult, paymentResult, productsResult, packagesResult, orderResult, sales, withdrawalsResult] = await Promise.all([
         supabase.from('funeral_shop_payout_accounts')
           .select('id, "shopId", "channelCode", "accountName", "accountNumber", "accountEmail", active, "verifiedByAdmin", "verifiedAt", "createdAt", "updatedAt"')
@@ -2044,15 +2052,24 @@ export default function SellerCentrePage() {
           `)
           .eq('shopId', userId).order('createdAt', { ascending: false }).abortSignal(signal),
         supabase.from('funeral_shop_packages')
-          .select('id, "shopId", items, "flowersImageUrl", "candlesImageUrl", "curtainsImageUrl", "vehicleImageUrl", active, "createdAt", "updatedAt"')
+          .select('items, flowersImageUrl, candlesImageUrl, curtainsImageUrl, vehicleImageUrl')
           .eq('shopId', userId).abortSignal(signal).maybeSingle(),
         loadOrders(),
         loadWithdrawalSales(),
         supabase.from('shop_withdrawals')
-          .select('id, "shopId", amount, "channelCode", "accountName", "accountNumber", "referenceNo", "payoutId", status, "failureCode", "createdAt", "completedAt"')
+          .select('id, "shopId", amount, "channelCode", "accountName", "accountNumber", "referenceNo", "payoutId", status, "failureCode", "createdAt", "completedAt", "withdrawalDay", "providerStatus", "confirmedAt"')
           .eq('shopId', userId).order('createdAt', { ascending: false }).abortSignal(signal),
       ])
       if (signal.aborted) return
+
+      setWithdrawalSales(sales)
+      setWithdrawalLedger(previous => ({
+        shopId: userId,
+        rows: withdrawalsResult.error
+          ? previous?.shopId === userId ? previous.rows : null
+          : (withdrawalsResult.data ?? []) as ShopWithdrawalRecord[],
+        failed: Boolean(withdrawalsResult.error),
+      }))
 
       const { data: payoutAccountData, error: payoutAccountError } = payoutResult
       if (payoutAccountError) throw payoutAccountError
@@ -2084,24 +2101,13 @@ export default function SellerCentrePage() {
       setProducts(prods)
 
       const { data: packagesData, error: packagesErr } = packagesResult
-      if (packagesErr) throw packagesErr
-      setPackages(packagesData ? [{
-        id: String((packagesData as any).id),
-        shopId: String((packagesData as any).shopId || userId),
-        items: normalizePackageItems(packagesData as ShopPackage),
-        flowersImageUrl: (packagesData as any).flowersImageUrl ?? null,
-        candlesImageUrl: (packagesData as any).candlesImageUrl ?? null,
-        curtainsImageUrl: (packagesData as any).curtainsImageUrl ?? null,
-        vehicleImageUrl: (packagesData as any).vehicleImageUrl ?? null,
-        active: Boolean((packagesData as any).active),
-        createdAt: (packagesData as any).createdAt ?? null,
-        updatedAt: (packagesData as any).updatedAt ?? null,
-      }] : [])
+      if (packageVersion === packageSaveVersion.current) {
+        if (packagesErr) throw packagesErr
+        setSavedPackage({ shopId: userId, items: normalizePackageItems(packagesData) })
+      }
 
       setRequests(orderResult.orders)
       setCustomerProfiles(orderResult.profiles)
-      setShopWithdrawals(withdrawalsResult.error ? [] : ((withdrawalsResult.data || []) as ShopWithdrawalRecord[]))
-      setWithdrawalSales(sales)
 
     } catch (e: any) {
       if (!signal.aborted && !background) setError(e?.message ?? 'Unable to load shop data.')
@@ -2310,12 +2316,15 @@ export default function SellerCentrePage() {
       onConfirm: async () => {
         setSaving(true)
         try {
-          const { error } = await supabase
+          const { data: liveShop, error } = await supabase
             .from('funeral_shops')
             .update({ status: 'live', paidUntil: goLivePaidUntil, updatedAt: new Date().toISOString() })
             .eq('id', currentShop.id)
+            .select('status, paidUntil')
+            .single()
           if (error) throw error
-          setShop(prev => (prev ? { ...prev, status: 'live', paidUntil: goLivePaidUntil } : prev))
+          invalidateMarketplaceResources()
+          setShop(prev => prev?.id === currentShop.id ? { ...prev, ...liveShop } : prev)
           openAlert({
             title: 'Your Shop is Live',
             message: 'Congratulations! Your shop is now live and visible to buyers until ' + formatSubscriptionDate(goLivePaidUntil) + '. Share your shop with buyers to start receiving orders.',
@@ -2351,12 +2360,15 @@ export default function SellerCentrePage() {
       onConfirm: async () => {
         setSaving(true)
         try {
-          const { error } = await supabase
+          const { data: offlineShop, error } = await supabase
             .from('funeral_shops')
             .update({ status: 'offline', updatedAt: new Date().toISOString() })
             .eq('id', shop.id)
+            .select('status')
+            .single()
           if (error) throw error
-          setShop(prev => (prev ? { ...prev, status: 'offline' } : prev))
+          invalidateMarketplaceResources()
+          setShop(prev => prev?.id === shop.id ? { ...prev, ...offlineShop } : prev)
           openAlert({
             title: 'Shop is Offline',
             message: 'Your shop is now hidden from buyers. You can go live again anytime before your subscription ends on ' + formatSubscriptionDate(shop.paidUntil) + '.',
@@ -2757,6 +2769,9 @@ export default function SellerCentrePage() {
   }, [allScheduleItems])
 
   const selectedScheduleItems = scheduleItemsByDate[selectedScheduleDate] || []
+  const burialClosures = useMemo(() => new Map(shopScheduleEvents.filter(event => event.event_type === 'burial_full').map(event => [event.event_date, event])), [shopScheduleEvents])
+  const selectedBurialClosure = burialClosures.get(selectedScheduleDate)
+  const closingBurials = scheduleDraft.eventType === 'burial_full'
   const scheduleTodayKey = toScheduleDateKey(new Date())
   const scheduleNextWeek = useMemo(() => {
     const end = new Date()
@@ -2765,9 +2780,9 @@ export default function SellerCentrePage() {
     return combinedScheduleItems.filter(item => item.dateKey >= scheduleTodayKey && item.dateKey <= endKey).length
   }, [combinedScheduleItems, scheduleTodayKey])
 
-  const openNewScheduleEvent = (date = selectedScheduleDate) => {
+  const openNewScheduleEvent = (date = selectedScheduleDate, eventType: ShopScheduleEventType = 'appointment') => {
     setEditingScheduleEvent(null)
-    setScheduleDraft({ ...EMPTY_SCHEDULE_DRAFT, eventDate: date })
+    setScheduleDraft({ ...EMPTY_SCHEDULE_DRAFT, eventDate: date, eventType })
     setScheduleModalOpen(true)
   }
 
@@ -2787,12 +2802,12 @@ export default function SellerCentrePage() {
 
   const saveScheduleEvent = async () => {
     if (!shop?.id || savingScheduleEvent) return
-    const title = scheduleDraft.title.trim()
+    const title = closingBurials ? 'Burials fully booked' : scheduleDraft.title.trim()
     if (!title || !scheduleDraft.eventDate) {
       openAlert({ title: 'Missing information', message: 'Enter a title and date.', tone: 'warning', okLabel: 'Done' })
       return
     }
-    if (scheduleDraft.endTime && scheduleDraft.startTime && scheduleDraft.endTime <= scheduleDraft.startTime) {
+    if (!closingBurials && scheduleDraft.endTime && scheduleDraft.startTime && scheduleDraft.endTime <= scheduleDraft.startTime) {
       openAlert({ title: 'Check the time', message: 'The end time must be later than the start time.', tone: 'warning', okLabel: 'Done' })
       return
     }
@@ -2801,9 +2816,9 @@ export default function SellerCentrePage() {
       title,
       eventType: scheduleDraft.eventType,
       eventDate: scheduleDraft.eventDate,
-      startTime: scheduleDraft.startTime,
-      endTime: scheduleDraft.endTime,
-      location: scheduleDraft.location,
+      startTime: closingBurials ? '00:00' : scheduleDraft.startTime,
+      endTime: closingBurials ? '' : scheduleDraft.endTime,
+      location: closingBurials ? '' : scheduleDraft.location,
       notes: scheduleDraft.notes,
     }
 
@@ -2818,7 +2833,11 @@ export default function SellerCentrePage() {
       if (savedDate) setScheduleMonth(new Date(savedDate.getFullYear(), savedDate.getMonth(), 1))
       await loadShopSchedule()
     } catch (scheduleSaveError: any) {
-      openAlert({ title: 'Event not saved', message: scheduleSaveError?.message || 'Could not save the event.', tone: 'danger', okLabel: 'Dismiss' })
+      if (closingBurials && scheduleSaveError?.code === '23505') {
+        openAlert({ title: 'Already fully booked', message: 'Burials are already marked fully booked on this date.', tone: 'warning', okLabel: 'Done' })
+      } else {
+        openAlert({ title: 'Event not saved', message: scheduleSaveError?.message || 'Could not save the event.', tone: 'danger', okLabel: 'Dismiss' })
+      }
     } finally {
       setSavingScheduleEvent(false)
     }
@@ -2827,10 +2846,11 @@ export default function SellerCentrePage() {
   const removeScheduleEvent = () => {
     if (!editingScheduleEvent || savingScheduleEvent) return
     const event = editingScheduleEvent
+    const isBurialClosure = event.event_type === 'burial_full'
     openConfirm({
-      title: 'Delete schedule event?',
-      message: `Remove “${event.title}” from the shop schedule?`,
-      confirmLabel: 'Delete event',
+      title: isBurialClosure ? 'Reopen this burial date?' : 'Delete schedule event?',
+      message: isBurialClosure ? `Allow new burial requests for ${formatScheduleDayHeading(event.event_date)}?` : `Remove “${event.title}” from the shop schedule?`,
+      confirmLabel: isBurialClosure ? 'Reopen date' : 'Delete event',
       cancelLabel: 'Cancel',
       tone: 'danger',
       onConfirm: async () => {
@@ -2949,22 +2969,27 @@ export default function SellerCentrePage() {
   const selectedWithdrawalBank = activeVerifiedBankAccounts.find(account => account.channelCode === shop?.payoutChannelCode)
     || activeVerifiedBankAccounts[0]
     || null
-  const availableWithdrawalBalance = useMemo(() => {
-    const totalEarned = Math.round(withdrawalSales.reduce((sum, sale) => sum + getShopSalePayoutAmount(sale), 0) * 100) / 100
-    const activeWithdrawals = shopWithdrawals.filter(
-      w => !['failed', 'cancelled', 'reversed'].includes(String(w.status || '').toLowerCase())
-    )
-    const recordedPayoutIds = new Set(activeWithdrawals.map(w => String(w.payoutId || '')).filter(Boolean))
-    const legacyWithdrawn = withdrawalSales
-      .filter(s => {
-        const pId = String(s.payoutId || '')
-        const pStatus = String(s.payoutStatus || '').toLowerCase()
-        return Boolean(pId) && !recordedPayoutIds.has(pId) && !['failed', 'cancelled', 'reversed'].includes(pStatus)
-      })
-      .reduce((sum, sale) => sum + getShopSalePayoutAmount(sale), 0)
-    const withdrawnFromTable = activeWithdrawals.reduce((sum, w) => sum + (Number(w.amount) || 0), 0)
-    return Math.max(0, Math.round((totalEarned - (withdrawnFromTable + legacyWithdrawn)) * 100) / 100)
-  }, [withdrawalSales, shopWithdrawals])
+  const currentWithdrawalLedger = withdrawalLedger?.shopId === userId ? withdrawalLedger : null
+  const withdrawalBalanceReady = currentWithdrawalLedger?.rows != null
+  const shopWithdrawals = useMemo(() => mergeShopWithdrawalRecords(
+    currentWithdrawalLedger?.rows ?? [],
+    withdrawalReceipts.filter(receipt => receipt.shopId === userId),
+  ), [currentWithdrawalLedger, userId, withdrawalReceipts])
+  const { available: availableWithdrawalBalance } = useMemo(
+    () => calculateShopWithdrawalBalance(withdrawalSales, shopWithdrawals, getShopSalePayoutAmount),
+    [withdrawalSales, shopWithdrawals],
+  )
+  useEffect(() => {
+    if (activeTab !== 'withdrawals' && activeTab !== 'withdraw_funds') return
+    setWithdrawalClock(new Date())
+    const interval = window.setInterval(() => setWithdrawalClock(new Date()), 30_000)
+    return () => window.clearInterval(interval)
+  }, [activeTab])
+  const dailyWithdrawalUsed = shopHasWithdrawalToday(shopWithdrawals, withdrawalClock)
+  const maximumWithdrawal = Math.min(availableWithdrawalBalance, SHOP_DAILY_WITHDRAWAL_LIMIT)
+  const visibleWithdrawalDeduction = withdrawalDeduction && shopWithdrawals.some(row =>
+    isSameShopWithdrawal(row, withdrawalDeduction) && withdrawalUsesBalance(row.status),
+  ) ? withdrawalDeduction : null
 
   const allWithdrawalDetailRows = useMemo(() => {
     const withdrawalItems = shopWithdrawals.map(w => {
@@ -2977,13 +3002,14 @@ export default function SellerCentrePage() {
         fullTimeText: formatTimestamp(ts),
         isoDate: String(ts || '').slice(0, 10),
         amount: Number(w.amount) || 0,
-        status: String(w.status || 'transferred').toLowerCase(),
+        status: String(w.status || 'in_progress').toLowerCase(),
         referenceNo: String(w.referenceNo || '—'),
         title: `${getPayoutChannelLabel(w.channelCode)} · ${maskPayoutAccount(w.accountNumber)}`,
         bankName: getPayoutChannelLabel(w.channelCode),
         accountName: w.accountName || '—',
         accountNumber: maskPayoutAccount(w.accountNumber),
         failureCode: w.failureCode || null,
+        providerStatus: w.providerStatus,
         serviceName: null as string | null,
         customerName: null as string | null,
         paymentTypeLabel: null as string | null,
@@ -3136,9 +3162,6 @@ export default function SellerCentrePage() {
     return products.filter(p => !p.active || p.stock <= 0)
   }, [products, productTab])
 
-  const shopPackage = packages[0] || null
-  const packageItems = normalizePackageItems(shopPackage)
-
   const galleryImages = useMemo(() => {
     if (!selectedProduct) return []
     const imgs = [
@@ -3210,6 +3233,20 @@ export default function SellerCentrePage() {
     )
   }
 
+  if (!loading && shop?.status === 'deleted') {
+    return (
+      <div className="sc-page">
+        <div className="sc-status-page">
+          <h2>Shop Deleted</h2>
+          <p>Your storefront and product listings have been removed from the marketplace.</p>
+          <div className="sc-status-page-actions">
+            <Link to="/funeral" className="sc-primary-btn">Return to Marketplace</Link>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   if (!loading && shop?.status === 'pending') {
     return (
       <div className="sc-page">
@@ -3256,6 +3293,7 @@ export default function SellerCentrePage() {
     setActiveTab(page.tab, page.id === 'custom_casket' ? 'custom_casket' : 'all')
   }
   const pageLink = (page: SellerNavigationPage) => {
+    if (page.id === 'help') return '/seller/help'
     if (page.id === 'storefront') return `/shop/${shop.id}`
     if (page.id === 'marketplace') return '/funeral'
     return undefined
@@ -3284,10 +3322,8 @@ export default function SellerCentrePage() {
             <img src={APP_ICON_TRANSPARENT_URL} alt="" />
             <span><strong>LifeCycle</strong><small>Shop Center</small></span>
           </Link>
-          <button
+          <WorkspaceSidebarToggle
             ref={toggleRef}
-            type="button"
-            className="sc-shell-toggle"
             onClick={() => {
               if (isMobile) setMobileNavOpen(open => !open)
               else setSidebarOpen(open => !open)
@@ -3296,12 +3332,7 @@ export default function SellerCentrePage() {
             aria-controls="seller-centre-sidebar"
             aria-expanded={isMobile ? mobileNavOpen : sidebarOpen}
             title="Toggle Shop Center navigation"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
-              <rect x="3" y="5" width="18" height="14" rx="2.5" />
-              <path d="M9 5v14" />
-            </svg>
-          </button>
+          />
         </div>
         <span className="sc-shell-page-title">{pageTitle}</span>
         <WorkspacePageSearch label="Search Shop Center pages" pages={searchPages} onSelect={finishNavigation} />
@@ -4119,6 +4150,7 @@ export default function SellerCentrePage() {
                           const outsideMonth = date.getMonth() !== scheduleMonth.getMonth()
                           const selected = dateKey === selectedScheduleDate
                           const today = dateKey === scheduleTodayKey
+                          const burialsFull = burialClosures.has(dateKey)
                           return (
                             <button
                               key={dateKey}
@@ -4128,11 +4160,12 @@ export default function SellerCentrePage() {
                                 setSelectedScheduleDate(dateKey)
                                 if (outsideMonth) setScheduleMonth(new Date(date.getFullYear(), date.getMonth(), 1))
                               }}
-                              aria-label={`${formatScheduleDayHeading(dateKey)}${dayItems.length ? `, ${dayItems.length} scheduled` : ''}`}
+                              aria-label={`${formatScheduleDayHeading(dateKey)}${burialsFull ? ', burials fully booked' : ''}${dayItems.length ? `, ${dayItems.length} scheduled` : ''}`}
                             >
                               <span className='sc-schedule-day-number'>{date.getDate()}</span>
                               <span className='sc-schedule-day-dots' aria-hidden='true'>
-                                {dayItems.slice(0, 3).map(item => <i key={item.id} className={`is-${item.kind}`} />)}
+                                {burialsFull && <i className='is-burial_full' />}
+                                {dayItems.filter(item => item.kind !== 'burial_full').slice(0, burialsFull ? 2 : 3).map(item => <i key={item.id} className={`is-${item.kind}`} />)}
                                 {dayItems.length > 3 && <small>+{dayItems.length - 3}</small>}
                               </span>
                             </button>
@@ -4143,6 +4176,13 @@ export default function SellerCentrePage() {
                         <span><i className='is-wake' />Wake</span>
                         <span><i className='is-burial' />Burial</span>
                         <span><i className='is-appointment' />Shop event</span>
+                        <span><i className='is-burial_full' />Burials fully booked</span>
+                      </div>
+
+                      <div className='sc-schedule-burial-actions'>
+                        <button type='button' className='sc-btn' disabled={scheduleLoading || Boolean(scheduleError)} onClick={() => selectedBurialClosure ? openScheduleEvent(selectedBurialClosure) : openNewScheduleEvent(selectedScheduleDate, 'burial_full')}>
+                          {selectedBurialClosure ? 'Manage burial availability' : 'Mark burials fully booked'}
+                        </button>
                       </div>
                     </section>
 
@@ -4663,14 +4703,14 @@ export default function SellerCentrePage() {
                       </div>
                       <span className="sc-live-data-label">Available to withdraw</span>
                       <div className="sc-live-data-row">
-                        <div className="sc-live-data-amount">
+                        <div className={`sc-live-data-amount${visibleWithdrawalDeduction ? ' is-deducted' : ''}`} key={visibleWithdrawalDeduction?.id ?? 'balance'}>
                           <span>₱</span>
-                          <strong>{formatPesoDecimal(availableWithdrawalBalance)}</strong>
+                          <strong>{withdrawalBalanceReady ? formatPesoDecimal(availableWithdrawalBalance) : '—'}</strong>
                         </div>
                         <button
                           type="button"
                           className="sc-withdraw-open-btn"
-                          disabled={!shopAccountApproved}
+                          disabled={!shopAccountApproved || !withdrawalBalanceReady || dailyWithdrawalUsed}
                           onClick={() => {
                             if (!selectedWithdrawalBank) {
                               if (bankPayoutAccounts.length > 0) setActiveTab('payout_accounts')
@@ -4684,8 +4724,19 @@ export default function SellerCentrePage() {
                           Withdraw
                         </button>
                       </div>
+                      {visibleWithdrawalDeduction && (
+                        <p className="sc-withdrawal-deduction" role="status" key={`notice-${visibleWithdrawalDeduction.id}`}>
+                          −₱{formatPesoDecimal(visibleWithdrawalDeduction.amount)} reserved for withdrawal
+                        </p>
+                      )}
+                      {currentWithdrawalLedger?.failed && (
+                        <div className="sc-cash-deduction-error" role="status">
+                          Withdrawal history couldn’t be refreshed.
+                          <button type="button" className="sc-history-export-btn" onClick={() => void loadData(true)}>Retry</button>
+                        </div>
+                      )}
                       <p className="sc-live-data-note">
-                        You can make one withdrawal every 24 hours.
+                        {dailyWithdrawalUsed ? SHOP_WITHDRAWAL_ALREADY_REQUESTED : SHOP_WITHDRAWAL_LIMIT_TEXT}
                       </p>
                     </div>
 
@@ -4852,9 +4903,9 @@ export default function SellerCentrePage() {
                             pagedWithdrawalHistoryRows.map(row => {
                               const isWithdrawal = row.kind === 'withdrawal'
                               const isDeduction = row.kind === 'deduction'
-                              const isFailed = row.status === 'failed' || row.status === 'cancelled' || row.status === 'reversed'
-                              const isPending = row.status === 'in_progress' || row.status === 'pending' || row.status === 'requested'
-                              const isTransferred = !isFailed && !isPending
+                              const label = getShopWithdrawalStatusLabel(row.status)
+                              const isFailed = isWithdrawal && !withdrawalUsesBalance(row.status)
+                              const isPending = isWithdrawal && label === 'In progress'
 
                               return (
                                 <tr
@@ -4900,13 +4951,7 @@ export default function SellerCentrePage() {
                                           )}
                                         </span>
                                         <span className="sc-history-stepper-label is-final">
-                                          {isWithdrawal
-                                            ? isFailed
-                                              ? 'Failed'
-                                              : isTransferred
-                                                ? 'Transferred'
-                                                : 'Pending'
-                                            : 'Credited'}
+                                          {isWithdrawal ? (isPending ? 'Pending confirmation' : label) : 'Credited'}
                                         </span>
                                       </div>
                                     </div>}
@@ -4951,7 +4996,7 @@ export default function SellerCentrePage() {
                       <div className="sc-withdraw-dedicated-summary">
                         <div className="sc-withdraw-dedicated-stat">
                           <span>Available balance</span>
-                          <strong>₱{formatPesoDecimal(availableWithdrawalBalance)}</strong>
+                          <strong>{withdrawalBalanceReady ? `₱${formatPesoDecimal(availableWithdrawalBalance)}` : '—'}</strong>
                         </div>
                       </div>
 
@@ -4962,6 +5007,7 @@ export default function SellerCentrePage() {
                           requestCustomWithdrawal()
                         }}
                       >
+                        <p className="sc-live-data-note">{dailyWithdrawalUsed ? SHOP_WITHDRAWAL_ALREADY_REQUESTED : SHOP_WITHDRAWAL_LIMIT_TEXT}</p>
                         <div className="sc-add-payout-field">
                           <label htmlFor="sc-withdraw-amount-input">Withdrawal amount</label>
                           <div className="sc-withdraw-page-input-wrap">
@@ -4978,12 +5024,12 @@ export default function SellerCentrePage() {
                                 setWithdrawalAmountDraft(formatAmountInputWithCommas(event.target.value))
                               }}
                             />
-                            {availableWithdrawalBalance > 0 ? (
+                            {maximumWithdrawal > 0 && !dailyWithdrawalUsed ? (
                               <button
                                 type="button"
                                 className="sc-withdraw-amount-max"
                                 disabled={withdrawingCustom || !shopAccountApproved}
-                                onClick={() => setWithdrawalAmountDraft(formatPesoDecimal(availableWithdrawalBalance))}
+                                onClick={() => setWithdrawalAmountDraft(formatPesoDecimal(maximumWithdrawal))}
                               >
                                 Max
                               </button>
@@ -5003,7 +5049,7 @@ export default function SellerCentrePage() {
                           <button
                             type="submit"
                             className="sc-settings-primary-btn"
-                            disabled={withdrawingCustom || !shopAccountApproved || availableWithdrawalBalance <= 0}
+                            disabled={withdrawingCustom || !shopAccountApproved || !withdrawalBalanceReady || maximumWithdrawal <= 0 || dailyWithdrawalUsed}
                           >
                             {withdrawingCustom ? 'Requesting…' : 'Withdraw'}
                           </button>
@@ -5047,22 +5093,10 @@ export default function SellerCentrePage() {
                       )
                     }
                     const isWithdrawal = selectedWithdrawalDetailItem.kind === 'withdrawal'
-                    const isFailed =
-                      selectedWithdrawalDetailItem.status === 'failed' ||
-                      selectedWithdrawalDetailItem.status === 'cancelled' ||
-                      selectedWithdrawalDetailItem.status === 'reversed'
-                    const isPending =
-                      selectedWithdrawalDetailItem.status === 'in_progress' ||
-                      selectedWithdrawalDetailItem.status === 'pending' ||
-                      selectedWithdrawalDetailItem.status === 'requested'
-                    const isTransferred = !isFailed && !isPending
-                    const finalStatusLabel = isWithdrawal
-                      ? isFailed
-                        ? 'Failed'
-                        : isTransferred
-                          ? 'Transferred'
-                          : 'Pending'
-                      : 'Credited'
+                    const label = getShopWithdrawalStatusLabel(selectedWithdrawalDetailItem.status)
+                    const isFailed = isWithdrawal && !withdrawalUsesBalance(selectedWithdrawalDetailItem.status)
+                    const isPending = isWithdrawal && label === 'In progress'
+                    const finalStatusLabel = isWithdrawal ? (isPending ? 'Pending confirmation' : label) : 'Credited'
 
                     return (
                       <div className="sc-add-payout-wrapper">
@@ -5081,6 +5115,11 @@ export default function SellerCentrePage() {
                                 : `+₱${formatPesoDecimal(selectedWithdrawalDetailItem.amount)}`}
                             </strong>
                             <p className="sc-tx-detail-subtitle">{selectedWithdrawalDetailItem.title}</p>
+                            {selectedWithdrawalDetailItem.kind === 'withdrawal' && isPending && (
+                              <p className="sc-tx-detail-subtitle">{selectedWithdrawalDetailItem.providerStatus === 'succeeded'
+                                ? 'Waiting for an admin to confirm the successful payout.'
+                                : 'Waiting for the payout provider to confirm the transfer.'}</p>
+                            )}
                           </div>
 
                           <div className="sc-tx-detail-stepper-box">
@@ -5738,15 +5777,33 @@ export default function SellerCentrePage() {
 
                         <div className="sc-settings-profile-media">
                           <div className="sc-settings-cover-preview">
-                            {shop.coverImageUrl ? <ImageWithSkeleton src={shop.coverImageUrl} alt={`${shop.shopName} cover`} deliveryWidth={1200} deliveryHeight={420} sizes="(max-width: 768px) 100vw, 900px" /> : <span>Cover photo</span>}
+                            {shop.coverImageUrl ? (
+                              <ImageWithSkeleton
+                                src={shop.coverImageUrl}
+                                alt={`${shop.shopName} cover`}
+                                deliveryWidth={1600}
+                                deliveryFit="contain"
+                                sizes="(max-width: 768px) 100vw, calc(100vw - 280px)"
+                              />
+                            ) : <span>Cover photo</span>}
                             <label>
                               {uploadingShopCover ? 'Uploading…' : 'Change cover'}
                               <input type="file" accept="image/*" onChange={event => handleUploadShopImage(event, 'coverImageUrl')} />
                             </label>
                           </div>
-                          <div className="sc-settings-logo-preview">
-                            {shop.shopImageUrl ? <ImageWithSkeleton src={shop.shopImageUrl} alt={shop.shopName} deliveryWidth={256} deliveryHeight={256} sizes="76px" /> : <span>{shop.shopName.slice(0, 2).toUpperCase()}</span>}
-                            <label>
+                          <div className="sc-settings-logo">
+                            <div className="sc-settings-logo-preview">
+                              {shop.shopImageUrl ? (
+                                <ImageWithSkeleton
+                                  src={shop.shopImageUrl}
+                                  alt={`${shop.shopName} logo`}
+                                  deliveryWidth={256}
+                                  deliveryFit="contain"
+                                  sizes="(max-width: 960px) 96px, (max-width: 1280px) 10vw, 128px"
+                                />
+                              ) : <span>{shop.shopName.slice(0, 2).toUpperCase()}</span>}
+                            </div>
+                            <label className="sc-settings-logo-upload">
                               {uploadingShopProfile ? 'Uploading…' : 'Change logo'}
                               <input type="file" accept="image/*" onChange={event => handleUploadShopImage(event, 'shopImageUrl')} />
                             </label>
@@ -5870,6 +5927,10 @@ export default function SellerCentrePage() {
 
                       </section>
 
+                      <DeleteShopCard onDeleted={() => {
+                        invalidateMarketplaceResources()
+                        navigate('/funeral', { replace: true })
+                      }} />
                     </div>
 
                   </div>
@@ -6203,13 +6264,13 @@ export default function SellerCentrePage() {
           <div className='sc-modal sc-schedule-modal' role='dialog' aria-modal='true' aria-labelledby='sc-schedule-modal-title' onClick={event => event.stopPropagation()}>
             <div className='sc-modal-header'>
               <div>
-                <h3 id='sc-schedule-modal-title'>{editingScheduleEvent ? 'Edit schedule event' : 'Add to schedule'}</h3>
+                <h3 id='sc-schedule-modal-title'>{closingBurials ? (editingScheduleEvent ? 'Manage burial availability' : 'Mark burials fully booked') : (editingScheduleEvent ? 'Edit schedule event' : 'Add to schedule')}</h3>
               </div>
               <button type='button' className='sc-modal-close' aria-label='Close' disabled={savingScheduleEvent} onClick={() => setScheduleModalOpen(false)}>×</button>
             </div>
             <div className='sc-modal-body'>
               <div className='sc-schedule-form'>
-                <label className='sc-schedule-field sc-schedule-field-wide'>
+                {!closingBurials && <label className='sc-schedule-field sc-schedule-field-wide'>
                   <span>Event title</span>
                   <input
                     type='text'
@@ -6219,7 +6280,7 @@ export default function SellerCentrePage() {
                     placeholder='Event name'
                     autoFocus
                   />
-                </label>
+                </label>}
                 <label className='sc-schedule-field'>
                   <span>Event type</span>
                   <select value={scheduleDraft.eventType} onChange={event => setScheduleDraft(current => ({ ...current, eventType: event.target.value as ShopScheduleEventType }))}>
@@ -6230,6 +6291,9 @@ export default function SellerCentrePage() {
                   <span>Date</span>
                   <input type='date' value={scheduleDraft.eventDate} onChange={event => setScheduleDraft(current => ({ ...current, eventDate: event.target.value }))} />
                 </label>
+                {closingBurials ? (
+                  <p className='sc-schedule-field-wide sc-schedule-burial-hint'>Families will see this burial date as fully booked. Wakes and confirmed services can continue as scheduled.</p>
+                ) : <>
                 <label className='sc-schedule-field'>
                   <span>Start time</span>
                   <input type='time' value={scheduleDraft.startTime} onChange={event => setScheduleDraft(current => ({ ...current, startTime: event.target.value }))} />
@@ -6242,6 +6306,7 @@ export default function SellerCentrePage() {
                   <span>Location <small>Optional</small></span>
                   <input type='text' maxLength={180} value={scheduleDraft.location} onChange={event => setScheduleDraft(current => ({ ...current, location: event.target.value }))} placeholder='Location' />
                 </label>
+                </>}
                 <label className='sc-schedule-field sc-schedule-field-wide'>
                   <span>Notes <small>Optional</small></span>
                   <textarea maxLength={500} rows={3} value={scheduleDraft.notes} onChange={event => setScheduleDraft(current => ({ ...current, notes: event.target.value }))} placeholder='Notes' />
@@ -6249,10 +6314,10 @@ export default function SellerCentrePage() {
               </div>
             </div>
             <div className='sc-schedule-modal-actions'>
-              {editingScheduleEvent && <button type='button' className='sc-schedule-delete-btn' disabled={savingScheduleEvent} onClick={removeScheduleEvent}>Delete</button>}
+              {editingScheduleEvent && <button type='button' className='sc-schedule-delete-btn' disabled={savingScheduleEvent} onClick={removeScheduleEvent}>{editingScheduleEvent.event_type === 'burial_full' ? 'Reopen date' : 'Delete'}</button>}
               <span />
               <button type='button' className='sc-btn' disabled={savingScheduleEvent} onClick={() => setScheduleModalOpen(false)}>Cancel</button>
-              <button type='button' className='sc-btn sc-btn-primary' disabled={savingScheduleEvent} onClick={() => void saveScheduleEvent()}>{savingScheduleEvent ? 'Saving…' : editingScheduleEvent ? 'Save changes' : 'Add event'}</button>
+              <button type='button' className='sc-btn sc-btn-primary' disabled={savingScheduleEvent} onClick={() => void saveScheduleEvent()}>{savingScheduleEvent ? 'Saving…' : editingScheduleEvent ? 'Save changes' : closingBurials ? 'Mark fully booked' : 'Add event'}</button>
             </div>
           </div>
         </div>

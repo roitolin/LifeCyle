@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import AttentionRecord from '@/components/AttentionRecord'
+import AdminReportPhoto from '@/components/AdminReportPhoto'
 import { collection, doc, getDocs, serverTimestamp, updateDoc } from '@/lib/supabaseDbCompat'
 import { db } from '@/lib/supabaseAuth'
 import { hasToDate, type TimestampLike } from '@/types/supabase'
@@ -18,6 +19,7 @@ type AbuseReport = {
   reason?: string
   details?: string
   evidenceURL?: string | null
+  evidencePath?: string | null
   source?: string
   status?: string
   createdAt?: TimestampLike
@@ -337,15 +339,7 @@ function AdminModerationPage() {
                 <div className="request-actions section-actions">
                   {item.reporterId ? <Link to={`/admin/users/${item.reporterId}`} className="ghost-btn btn-link table-action">Reporter</Link> : null}
                   {item.targetUserId ? <Link to={`/admin/users/${item.targetUserId}`} className="ghost-btn btn-link table-action">Target</Link> : null}
-                  {item.evidenceURL ? (
-                    <a className="ghost-btn btn-link table-action" href={item.evidenceURL} target="_blank" rel="noreferrer">
-                      Open Full Evidence
-                    </a>
-                  ) : (
-                    <button type="button" className="ghost-btn table-action" disabled>
-                      Open Full Evidence
-                    </button>
-                  )}
+                  {(item.evidencePath || item.evidenceURL) && <AdminReportPhoto evidencePath={item.evidencePath} evidenceURL={item.evidenceURL} />}
                   <button type="button" className="ghost-btn table-action" disabled={savingId === item.id} onClick={() => confirmSetReportStatus(item.id, 'reviewing')}>
                     Reviewing
                   </button>

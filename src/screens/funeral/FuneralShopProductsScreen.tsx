@@ -738,9 +738,9 @@ export default function FuneralShopProductsScreen({ navigation, route }: any) {
             <AnimatedRemoteImage
               uri={heroImageUrl}
               style={StyleSheet.absoluteFill}
-              imageStyle={styles.heroImage}
+              resizeMode={shop?.coverImageUrl ? "contain" : "cover"}
               deliveryWidth={1080}
-              deliveryHeight={560}
+              deliveryHeight={shop?.coverImageUrl ? undefined : 560}
               accessibilityLabel={`${shopName} cover photo`}
             />
           ) : (
@@ -897,7 +897,6 @@ const styles = StyleSheet.create({
   retryButtonText: { color: colors.surface, fontSize: 13, fontWeight: "900" },
   hero: { height: 286, backgroundColor: "#d6e2d2", justifyContent: "flex-end" },
   heroFallback: { ...StyleSheet.absoluteFill, width: "100%", height: "100%" },
-  heroImage: { resizeMode: "cover" },
   heroOverlay: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(20, 29, 26, 0.28)" },
   heroContent: { flex: 1, paddingHorizontal: 12, paddingBottom: 18 },
   topControls: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 42 },

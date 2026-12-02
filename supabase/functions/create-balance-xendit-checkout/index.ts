@@ -1,5 +1,6 @@
 // eslint-disable-next-line import/no-unresolved
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { checkoutReturnUrls, matchesCheckoutReturnUrls } from '../_shared/checkoutReturn.ts';
 import { consumeUserRateLimit } from '../_shared/security.ts';
 import { SHOP_CHECKOUT_CHANNELS, availableShopCheckoutChannels, matchesAllowedPaymentChannels } from '../_shared/shopCheckoutChannels.ts';
 
@@ -188,6 +189,7 @@ async function reconcileSession(
     providerStatus: status.toLowerCase() || 'active',
     checkoutUrl: isTestCheckoutUrl(recoveredCheckoutUrl) ? recoveredCheckoutUrl : undefined,
     allowedPaymentChannels: response?.ok ? session?.allowed_payment_channels : undefined,
+    returnUrls: response?.ok ? { success_return_url: session?.success_return_url, cancel_return_url: session?.cancel_return_url } : undefined,
   };
 }
 
@@ -197,6 +199,7 @@ async function resolveLockedCheckout(
   requestId: string,
   userId: string,
   configuredChannels: readonly string[],
+  returnUrls: Awaited<ReturnType<typeof checkoutReturnUrls>>,
 ) {
   const { data: paymentRow, error } = await admin
     .from('funeral_balance_payments')
@@ -262,7 +265,8 @@ async function resolveLockedCheckout(
     String(paymentRow.provider_payment_method || paymentRow.receiver_channel || '').toUpperCase());
   const expectedChannels = savedMethod?.providerChannel ? [savedMethod.providerChannel] : configuredChannels;
   const savedMethodStillConfigured = !savedMethod?.providerChannel || configuredChannels.includes(savedMethod.providerChannel);
-  if (!savedMethodStillConfigured || !matchesAllowedPaymentChannels(synced.allowedPaymentChannels, expectedChannels)) {
+  if (!savedMethodStillConfigured || !matchesAllowedPaymentChannels(synced.allowedPaymentChannels, expectedChannels) ||
+    !matchesCheckoutReturnUrls(synced.returnUrls, returnUrls)) {
     if (synced.providerStatus !== 'active') {
       return { retry: false, response: { error: 'Unable to verify the saved checkout methods. Please try again.' } };
     }
@@ -328,7 +332,7 @@ Deno.serve(async (request) => {
   const { data: userData, error: userError } = await admin.auth.getUser(accessToken);
   if (userError || !userData.user) return jsonResponse(request, { error: 'Your session is invalid or expired.' }, 401);
 
-  let input: { requestId?: unknown; action?: unknown; paymentMethod?: unknown };
+  let input: { requestId?: unknown; action?: unknown; paymentMethod?: unknown; platform?: unknown; returnUrl?: unknown; returnToApp?: unknown };
   try {
     input = await readJson(request);
   } catch (error) {
@@ -412,12 +416,14 @@ Deno.serve(async (request) => {
     return jsonResponse(request, { error: 'This shop has not configured an active payment receiver account yet.' }, 409);
   }
 
-  let selectedMethod = PAYMENT_METHODS.find((method) => method.accountChannel === requestedMethod);
-  if (!selectedMethod) return jsonResponse(request, { error: 'Choose an available payment method.' }, 409);
+  const initialMethod = PAYMENT_METHODS.find((method) => method.accountChannel === requestedMethod);
+  if (!initialMethod) return jsonResponse(request, { error: 'Choose an available payment method.' }, 409);
+  let selectedMethod = initialMethod;
   if (selectedMethod.accountChannel !== 'ANY' && !availableMethods.some((method) => method.accountChannel === selectedMethod.accountChannel)) {
     return jsonResponse(request, { error: 'Choose one of the payment methods configured by this shop.' }, 409);
   }
 
+  const returnUrls = await checkoutReturnUrls(request, input, supabaseUrl, serviceRoleKey, requestId);
   let { data: claimData, error: claimError } = await admin.rpc('claim_xendit_balance_checkout', {
     p_request_id: requestId,
     p_user_id: userData.user.id,
@@ -425,7 +431,7 @@ Deno.serve(async (request) => {
   });
   if (claimError && String(claimError.message || '').includes('locked to another payment method')) {
     try {
-      const locked = await resolveLockedCheckout(admin, xenditSecretKey, requestId, userData.user.id, configuredProviderChannels);
+      const locked = await resolveLockedCheckout(admin, xenditSecretKey, requestId, userData.user.id, configuredProviderChannels, returnUrls);
       if (locked.response) {
         const hasRecoverableError = typeof (locked.response as any).error === 'string';
         return jsonResponse(request, locked.response, hasRecoverableError ? 409 : 200);
@@ -476,7 +482,8 @@ Deno.serve(async (request) => {
         const expectedChannels = selectedMethod.providerChannel
           ? [selectedMethod.providerChannel]
           : configuredProviderChannels;
-        if (!matchesAllowedPaymentChannels(synced.allowedPaymentChannels, expectedChannels)) {
+        if (!matchesAllowedPaymentChannels(synced.allowedPaymentChannels, expectedChannels) ||
+          !matchesCheckoutReturnUrls(synced.returnUrls, returnUrls)) {
           if (synced.providerStatus !== 'active') {
             return jsonResponse(request, { error: 'Unable to verify the saved checkout methods. Please try again.' }, 502);
           }
@@ -546,6 +553,7 @@ Deno.serve(async (request) => {
     expires_at: new Date(Date.now() + CHECKOUT_TTL_MS).toISOString(),
     locale: 'en',
     description: `LifeCycle remaining balance - ${productName}`.slice(0, 200),
+    ...returnUrls,
     metadata: {
       purpose: 'lifecycle_remaining_balance',
       request_id: requestId,

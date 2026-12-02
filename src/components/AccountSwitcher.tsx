@@ -73,7 +73,7 @@ export default function AccountSwitcher({
 
   useFocusEffect(
     useCallback(() => {
-      void refreshAccounts();
+      void refreshAccounts().catch(error => console.warn('Saved accounts could not be refreshed:', error));
     }, [refreshAccounts])
   );
 
@@ -95,14 +95,15 @@ export default function AccountSwitcher({
     try {
       await switchAccount(account.id);
     } catch (error) {
-      setSwitchingAccountId(null);
-      await refreshAccounts();
       Alert.alert(
         'Sign-in required',
         error instanceof Error
           ? error.message
           : 'This account must be added again before it can be used.'
       );
+    } finally {
+      setSwitchingAccountId(null);
+      void refreshAccounts().catch(error => console.warn('Saved accounts could not be refreshed:', error));
     }
   };
 

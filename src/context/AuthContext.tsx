@@ -2,14 +2,15 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState, Linking } from "react-native";
 import type { Session, User } from "@supabase/supabase-js";
-import { supabase } from "../services/supabaseClient";
-import { ensureOwnUserProfile } from "../services/userProfile";
+import { savedAccountAuthClient, supabase } from "../services/supabaseClient";
+import { ensureOwnUserProfile, type UserProfile } from "../services/userProfile";
 import { recordAdminLoginActivity } from "../utils/adminLoginActivity";
 import { unregisterCurrentDevicePushToken } from '@/services/pushNotifications';
+import { isMobileAdminRestricted } from '@/utils/mobileAdminAccess';
 import {
   forgetRememberedAccount,
-  getRememberedAccountSession,
-  rememberAccountSession,
+  getRememberedAccountRefreshToken,
+  updateRememberedAccountSession,
 } from '@/services/deviceAccounts';
 
 import { recordAccountLoginActivity } from '../utils/accountLoginActivity';
@@ -39,10 +40,12 @@ interface AuthContextType {
   role: Role;
   termsAccepted: boolean;
   banNotice: BanNotice;
+  adminDeviceNotice: boolean;
   loading: boolean;
   acceptTerms: () => Promise<void>;
-  refreshUserProfile: () => Promise<void>;
+  completeSignIn: (session: Session) => Promise<UserProfile | null>;
   clearBanNotice: () => void;
+  clearAdminDeviceNotice: () => void;
   logout: () => Promise<void>;
   switchAccount: (accountId: string) => Promise<void>;
   logoutEverywhere: () => Promise<void>;
@@ -53,10 +56,12 @@ const AuthContext = createContext<AuthContextType>({
   role: null,
   termsAccepted: false,
   banNotice: null,
+  adminDeviceNotice: false,
   loading: true,
   acceptTerms: async () => {},
-  refreshUserProfile: async () => {},
+  completeSignIn: async () => null,
   clearBanNotice: () => {},
+  clearAdminDeviceNotice: () => {},
   logout: async () => {},
   switchAccount: async () => {},
   logoutEverywhere: async () => {},
@@ -69,9 +74,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [role, setRole] = useState<Role>(null);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [banNotice, setBanNotice] = useState<BanNotice>(null);
+  const [adminDeviceNotice, setAdminDeviceNotice] = useState(false);
   const [loading, setLoading] = useState(true);
   const acceptedTermsUserIdRef = useRef<string | null>(null);
   const syncedProfileUserIdRef = useRef<string | null>(null);
+  const sessionCheck = useRef<{ token: string; result: Promise<UserProfile | null> } | null>(null);
 
   const toDate = (value: unknown): Date | null => {
     if (!value) return null;
@@ -85,6 +92,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   };
 
   const clearBanNotice = () => setBanNotice(null);
+  const clearAdminDeviceNotice = useCallback(() => setAdminDeviceNotice(false), []);
 
   const toAppUser = (supabaseUser: User): AppUser =>
     Object.assign(supabaseUser, {
@@ -135,7 +143,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     }
   }, []);
 
-  const handleUserProfile = useCallback(async (supabaseUser: User, data: Record<string, any>) => {
+  const handleUserProfile = useCallback(async (supabaseUser: User, data: UserProfile, isCurrent: () => boolean) => {
     const disabled = Boolean(data?.disabled);
     const bannedUntil = toDate(data?.bannedUntil);
     const hasValidBanEnd = bannedUntil !== null;
@@ -157,6 +165,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       }
     }
 
+    if (!isCurrent()) return false;
+
     if (disabled && (!hasValidBanEnd || bannedUntil.getTime() > Date.now())) {
       setBanNotice({
         reason: String(data?.banReason || "").trim() || "No reason provided by admin.",
@@ -170,10 +180,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       } catch {
         // Ignore auth race errors on forced sign-out.
       }
-      return;
+      return false;
     }
 
-    setRole((data.role ?? null) as Role);
     const hasTermsAcceptedField = Object.prototype.hasOwnProperty.call(data, "termsAccepted");
     const acceptedInCurrentSession = acceptedTermsUserIdRef.current === supabaseUser.id;
     const acceptedInProfile = hasTermsAcceptedField ? Boolean(data.termsAccepted) : true;
@@ -192,9 +201,12 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     } catch (error) {
       console.warn('Local terms acceptance could not be read:', error);
     }
+    if (!isCurrent()) return false;
+    setRole((data.role ?? null) as Role);
     setTermsAccepted(
       acceptedInCurrentSession || acceptedInProfile || acceptedOnDevice
     );
+    return true;
   }, []);
 
   const acceptTerms = async () => {
@@ -236,121 +248,97 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     setTermsAccepted(true);
   };
 
-  const refreshUserProfile = async () => {
-    const { data: sessionData } = await supabase.auth.getSession();
-    const supabaseUser = sessionData.session?.user;
-    if (!supabaseUser) {
-      setRole(null);
-      acceptedTermsUserIdRef.current = null;
-      setTermsAccepted(false);
-      return;
-    }
+  const clearSession = useCallback(() => {
+    sessionCheck.current = null;
+    syncedProfileUserIdRef.current = null;
+    acceptedTermsUserIdRef.current = null;
+    setUser(null);
+    setRole(null);
+    setTermsAccepted(false);
+    setLoading(false);
+  }, []);
 
-    try {
-      const data = await ensureOwnUserProfile(supabaseUser);
-      await handleUserProfile(supabaseUser, data);
-    } catch (error) {
-      const dbError = error as any;
-      if (dbError?.code !== "permission-denied") {
-        console.warn("User profile could not be loaded.");
-      }
-      setRole(null);
-      if (acceptedTermsUserIdRef.current !== supabaseUser.id) setTermsAccepted(false);
-    }
-  };
+  const completeSignIn = useCallback((session: Session, recheck = false) => {
+    if (!recheck && sessionCheck.current?.token === session.access_token) return sessionCheck.current.result;
 
-  useEffect(() => {
-    let unsubscribeAuth = () => {};
+    const check = { token: session.access_token, result: Promise.resolve<UserProfile | null>(null) };
+    sessionCheck.current = check;
+    const isCurrent = () => sessionCheck.current === check;
+    const supabaseUser = session.user;
+    setLoading(true);
 
-    try {
-      const syncUser = async (session: Session | null) => {
-        setLoading(true);
-        const supabaseUser = session?.user ?? null;
+    check.result = (async () => {
+      try {
+        const profile = await ensureOwnUserProfile(supabaseUser);
+        if (!isCurrent()) return null;
 
-        if (supabaseUser) {
-          setUser(toAppUser(supabaseUser));
-          // Session bookkeeping is not required to render the first screen.
-          // Run it in the background so a slow network cannot block startup.
-          void registerCurrentAccountSession(session).catch((error: { message?: string }) => {
-            console.warn(
-              "Account session could not be registered:",
-              error.message ?? "Unknown error",
-            );
-          });
-          try {
-            const data = await ensureOwnUserProfile(supabaseUser);
-            await handleUserProfile(supabaseUser, data);
-            if (session && !Boolean(data?.disabled)) {
-              syncedProfileUserIdRef.current = supabaseUser.id;
-              void rememberAccountSession(session, data).catch((error) => {
-                console.warn('Account could not be saved to the device switcher:', error);
-              });
-            }
-          } catch (error) {
-            const profileError = error as { message?: string };
-            console.warn("User profile could not be loaded:", profileError.message ?? "Unknown error");
-            setRole(null);
-            if (syncedProfileUserIdRef.current === supabaseUser.id) {
-              syncedProfileUserIdRef.current = null;
-            }
-            if (acceptedTermsUserIdRef.current !== supabaseUser.id) setTermsAccepted(false);
-            setLoading(false);
-            return;
-          }
-          setLoading(false);
-          return;
-        }
-
-        setUser(null);
-        setRole(null);
-        syncedProfileUserIdRef.current = null;
-        acceptedTermsUserIdRef.current = null;
-        setTermsAccepted(false);
-        setLoading(false);
-      };
-
-      void supabase.auth
-        .getSession()
-        .then(({ data }) => syncUser(data.session))
-        .catch((error: { message?: string }) => {
-          console.warn("Saved login session could not be restored:", error.message ?? "Unknown error");
+        if (isMobileAdminRestricted(profile.role)) {
+          setAdminDeviceNotice(true);
+          setBanNotice(null);
           setUser(null);
           setRole(null);
+          setTermsAccepted(false);
           syncedProfileUserIdRef.current = null;
           acceptedTermsUserIdRef.current = null;
-          setTermsAccepted(false);
-          setLoading(false);
-        });
-      const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
-        // Supabase can emit SIGNED_IN more than once for the same active user,
-        // and refreshes access tokens in the background. The already resolved
-        // agreement state remains valid for both events, so avoid reopening the
-        // profile-loading gate and causing an unnecessary full-screen flicker.
-        if (
-          session?.user.id &&
-          syncedProfileUserIdRef.current === session.user.id &&
-          (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED')
-        ) {
-          setUser(toAppUser(session.user));
-          return;
+          await Promise.allSettled([
+            forgetRememberedAccount(supabaseUser.id),
+            unregisterCurrentDevicePushToken(),
+          ]);
+          if (isCurrent()) {
+            const { error } = await supabase.auth.signOut({ scope: 'local' }).catch(error => ({ error }));
+            if (error) {
+              console.warn("Blocked mobile session could not be signed out:", error?.message ?? "Unknown error");
+            }
+          }
+          return null;
         }
-        void syncUser(session);
-      });
-      unsubscribeAuth = () => listener.subscription.unsubscribe();
-    } catch {
-      console.warn("Auth listener failed to initialize.");
-      setUser(null);
-      setRole(null);
-      syncedProfileUserIdRef.current = null;
-      acceptedTermsUserIdRef.current = null;
-      setTermsAccepted(false);
-      setLoading(false);
-    }
 
+        if (!(await handleUserProfile(supabaseUser, profile, isCurrent)) || !isCurrent()) return null;
+        syncedProfileUserIdRef.current = supabaseUser.id;
+        setUser(toAppUser(supabaseUser));
+        void registerCurrentAccountSession(session).catch((error: { message?: string }) => {
+          console.warn("Account session could not be registered:", error.message ?? "Unknown error");
+        });
+        return profile;
+      } catch (error) {
+        if (!isCurrent()) return null;
+        clearSession();
+        throw error;
+      } finally {
+        if (isCurrent()) setLoading(false);
+      }
+    })();
+
+    return check.result;
+  }, [clearSession, handleUserProfile]);
+
+  useEffect(() => {
+    let pendingCheck: ReturnType<typeof setTimeout> | undefined;
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      clearTimeout(pendingCheck);
+      if (!session) {
+        clearSession();
+        return;
+      }
+      if (event === 'TOKEN_REFRESHED') {
+        void updateRememberedAccountSession(session).catch(() => undefined);
+      }
+      if (syncedProfileUserIdRef.current === session.user.id &&
+          (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED')) {
+        setUser(toAppUser(session.user));
+        return;
+      }
+      pendingCheck = setTimeout(() => {
+        void completeSignIn(session, event === 'USER_UPDATED').catch(error => {
+          console.warn("User profile could not be loaded:", error?.message ?? "Unknown error");
+        });
+      }, 0);
+    });
     return () => {
-      unsubscribeAuth();
+      clearTimeout(pendingCheck);
+      listener.subscription.unsubscribe();
     };
-  }, [handleUserProfile]);
+  }, [clearSession, completeSignIn]);
 
   useEffect(() => {
     void Linking.getInitialURL().then(handleSupabaseAuthUrl);
@@ -429,8 +417,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const targetAccountId = accountId.trim();
     if (!targetAccountId || targetAccountId === user?.id) return;
 
-    const targetSession = await getRememberedAccountSession(targetAccountId);
-    if (!targetSession) {
+    const refreshToken = await getRememberedAccountRefreshToken(targetAccountId);
+    if (!refreshToken) {
       await forgetRememberedAccount(targetAccountId);
       throw new Error('This saved account needs to sign in again.');
     }
@@ -438,30 +426,44 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const { data: currentData, error: currentError } = await supabase.auth.getSession();
     if (currentError) throw currentError;
     const currentSession = currentData.session;
-    if (!currentSession) throw new Error('The current account session is unavailable.');
+    if (currentSession?.user.id === targetAccountId) return;
+    if (currentSession) await updateRememberedAccountSession(currentSession);
 
-    await rememberAccountSession(currentSession);
-    await markCurrentAccountSessionSignedOut('account_switched');
-    await recordAccountLoginActivity('logout');
-    if (role === 'admin' || role === 'super_admin') {
-      await recordAdminLoginActivity('logout', role);
+    const { data: refreshed, error: refreshError } = await savedAccountAuthClient.auth.refreshSession({
+      refresh_token: refreshToken,
+    });
+    const nextSession = refreshed.session;
+    if (refreshError && (!refreshError.status || refreshError.status === 429 || refreshError.status >= 500)) {
+      throw new Error('Could not reach the saved account. Check your connection and try again.');
     }
+    if (refreshError || nextSession?.user.id !== targetAccountId) {
+      await forgetRememberedAccount(targetAccountId);
+      throw new Error('This saved session has ended. Sign in once to remember this account again.');
+    }
+    await updateRememberedAccountSession(nextSession);
 
     const restoreCurrentAccount = async () => {
-      await supabase.auth.setSession({
+      if (!currentSession) return;
+      const { data, error } = await supabase.auth.setSession({
         access_token: currentSession.access_token,
         refresh_token: currentSession.refresh_token,
       });
+      if (error) throw error;
+      if (data.session) await completeSignIn(data.session);
     };
 
     try {
       const { data, error } = await supabase.auth.setSession({
-        access_token: targetSession.accessToken,
-        refresh_token: targetSession.refreshToken,
+        access_token: nextSession.access_token,
+        refresh_token: nextSession.refresh_token,
       });
       if (error) throw error;
       if (data.session?.user.id !== targetAccountId) {
         throw new Error('The saved session did not match the selected account.');
+      }
+      if (!(await completeSignIn(data.session))) {
+        await restoreCurrentAccount();
+        return;
       }
       await recordAccountLoginActivity('login_success');
     } catch (error) {
@@ -491,10 +493,12 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         role,
         termsAccepted,
         banNotice,
+        adminDeviceNotice,
         loading,
         acceptTerms,
-        refreshUserProfile,
+        completeSignIn,
         clearBanNotice,
+        clearAdminDeviceNotice,
         logout,
         switchAccount,
         logoutEverywhere,

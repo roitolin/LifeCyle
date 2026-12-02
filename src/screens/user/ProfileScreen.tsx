@@ -29,7 +29,7 @@ type ActionRowProps = {
   showChevron?: boolean;
 };
 
-type ShopStatus = "none" | "pending" | "verified" | "live" | "offline" | "rejected";
+type ShopStatus = "none" | "pending" | "verified" | "live" | "offline" | "rejected" | "deleted";
 
 const hasShopCenterAccess = (status: ShopStatus) =>
   status === "verified" || status === "live" || status === "offline";
@@ -38,7 +38,7 @@ const getShopStatus = (shop: { status?: string | null } | null): ShopStatus => {
   if (!shop) return "none";
 
   const status = String(shop.status || "pending").toLowerCase();
-  if (["pending", "verified", "live", "offline", "rejected"].includes(status)) {
+  if (["pending", "verified", "live", "offline", "rejected", "deleted"].includes(status)) {
     return status as ShopStatus;
   }
 
@@ -127,6 +127,11 @@ export default function ProfileScreen({ navigation }: any) {
         return;
       }
 
+      if (currentStatus === "deleted") {
+        Alert.alert("Shop Deleted", "Your storefront and product listings have been removed from the marketplace.");
+        return;
+      }
+
       if (currentStatus === "rejected") {
         showConfirmation(
           "Registration Needs Changes",
@@ -160,13 +165,15 @@ export default function ProfileScreen({ navigation }: any) {
   };
 
   const shopActionDescription =
-    shopStatus === "pending"
-      ? "Registration awaiting admin verification"
-      : shopStatus === "rejected"
-        ? "Update and resubmit your registration"
-        : hasShopCenterAccess(shopStatus)
-          ? "Manage your verified funeral shop"
-          : "Register your funeral shop";
+    shopStatus === "deleted"
+      ? "Storefront deleted"
+      : shopStatus === "pending"
+        ? "Registration awaiting admin verification"
+        : shopStatus === "rejected"
+          ? "Update and resubmit your registration"
+          : hasShopCenterAccess(shopStatus)
+            ? "Manage your verified funeral shop"
+            : "Register your funeral shop";
 
   const profileSetupIncomplete = !gender || !dateOfBirth;
 
@@ -271,6 +278,7 @@ export default function ProfileScreen({ navigation }: any) {
       <SettingsSection label='Help & Information'>
         <ActionRow icon='information-circle-outline' label='About LifeCycle' onPress={() => navigation.navigate('AboutUs')} />
         <ActionRow icon='star-outline' label='Rate & Feedback' onPress={() => navigation.navigate('AppFeedback')} />
+        <ActionRow icon='book-outline' label='Guides & FAQs' description='Learn how to request and track a funeral service' onPress={() => navigation.navigate('CustomerGuides')} />
         <ActionRow icon='help-circle-outline' label='Help Center' description='Contact LifeCycle support' onPress={() => navigation.navigate('Contact')} />
         <ActionRow icon='shield-outline' label='Privacy Policy' onPress={() => navigation.navigate('PrivacyPolicy')} />
         <ActionRow icon='document-text-outline' label='Terms of Use' onPress={() => navigation.navigate('TermsOfUse')} last />

@@ -75,15 +75,22 @@ export const fetchNotificationsForUser = async (userId: string) => {
   return (data || []) as AppNotification[];
 };
 
-export const countUnreadNotificationsForUser = async (userId: string) => {
-  const { data, error } = await supabase
-    .from("notifications")
-    .select("type")
-    .eq("userId", userId)
-    .eq("read", false);
-
-  if (error) throw error;
-  return (data || []).filter((item) => !isChatNotificationType(item.type)).length;
+export const fetchUnreadNotificationTypesForUser = async (userId: string) => {
+  const notifications: { type: string }[] = [];
+  const pageSize = 500;
+  let afterId: string | undefined;
+  for (;;) {
+    let query = supabase.from("notifications").select("id,type").eq("userId", userId)
+      .eq("read", false).order("id").limit(pageSize);
+    if (afterId) query = query.gt("id", afterId);
+    const { data, error } = await query;
+    if (error) throw error;
+    for (const item of data) {
+      if (!isChatNotificationType(item.type)) notifications.push({ type: item.type });
+    }
+    if (data.length < pageSize) return notifications;
+    afterId = data[data.length - 1].id;
+  }
 };
 
 export const markNotificationRead = async (id: string) => {

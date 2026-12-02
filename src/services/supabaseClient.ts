@@ -32,12 +32,12 @@ const fetchWithRetry: typeof fetch = async (input, init) => {
   throw lastError instanceof Error ? lastError : new Error('Network request failed.');
 };
 
+const supabaseUrl = requireEnv("EXPO_PUBLIC_SUPABASE_URL", process.env.EXPO_PUBLIC_SUPABASE_URL);
+const supabaseKey = requireEnv("EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY", process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
+
 export const supabase = createClient(
-  requireEnv("EXPO_PUBLIC_SUPABASE_URL", process.env.EXPO_PUBLIC_SUPABASE_URL),
-  requireEnv(
-    "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
-    process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-  ),
+  supabaseUrl,
+  supabaseKey,
   {
     auth: {
       storage: ReactNativeAsyncStorage,
@@ -50,3 +50,12 @@ export const supabase = createClient(
     },
   },
 );
+
+export const savedAccountAuthClient = createClient(supabaseUrl, supabaseKey, {
+  auth: {
+    storageKey: 'lifecycle-mobile-saved-account',
+    persistSession: false,
+    autoRefreshToken: false,
+    detectSessionInUrl: false,
+  },
+});

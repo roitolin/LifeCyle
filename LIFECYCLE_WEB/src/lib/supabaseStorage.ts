@@ -70,16 +70,20 @@ export const uploadCertificateWeb = (file: File) => uploadImageWeb(file, 'servic
 
 export const uploadHomeHeroImageWeb = (file: File) => uploadImageWeb(file, 'home-content')
 
-function detectChatMediaType(mimeType: string, fileName: string): ChatMediaType {
+export function detectChatMediaType(mimeType: string, fileName: string): ChatMediaType {
   const normalizedMime = mimeType.toLowerCase().split(';')[0].trim()
+  if (normalizedMime.startsWith('image/')) return 'image'
+  if (normalizedMime.startsWith('video/')) return 'video'
+  if (normalizedMime.startsWith('audio/')) return 'audio'
+
   const ext = fileName.split('.').pop()?.toLowerCase() || ''
-  if (normalizedMime.startsWith('image/') || ['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'heif'].includes(ext)) {
+  if (['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'heif'].includes(ext)) {
     return 'image'
   }
-  if (normalizedMime.startsWith('video/') || ['mp4', 'mov', 'webm', 'm4v', '3gp', 'mkv'].includes(ext)) {
+  if (['mp4', 'mov', 'webm', 'm4v', '3gp', 'mkv'].includes(ext)) {
     return 'video'
   }
-  if (normalizedMime.startsWith('audio/') || ['m4a', 'mp3', 'wav', 'ogg', 'aac', 'amr', 'opus', 'weba'].includes(ext)) {
+  if (['m4a', 'mp3', 'wav', 'ogg', 'aac', 'amr', 'opus', 'weba'].includes(ext)) {
     return 'audio'
   }
   return 'file'

@@ -1,7 +1,7 @@
 import { AttentionReason, MarkAttentionRead, attentionHighlight } from "@/components/NotificationAttention";
 import { useAttentionArea } from "@/providers/NotificationAttentionProvider";
 import { useEffect, useState } from "react";
-import { Alert, FlatList, Image, Linking, StyleSheet, View } from "react-native";
+import { Alert, FlatList, StyleSheet, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { Button, Card, SegmentedButtons, Text } from "react-native-paper";
 import { supabase } from "@/services/supabaseClient";
@@ -9,6 +9,7 @@ import { auth } from "../../services/supabaseAuth";
 import { useResponsive } from "../../utils/responsive";
 import { buildRiskProfiles, RiskProfile } from "../../utils/riskScoring";
 import { logAdminAction } from "../../utils/adminAuditLog";
+import AdminReportPhoto from './AdminReportPhoto';
 
 type ModerationMode = "reports" | "blocks" | "risk";
 
@@ -23,6 +24,7 @@ type AbuseReport = {
   reason: string;
   details?: string;
   evidenceURL?: string | null;
+  evidencePath?: string | null;
   source?: string;
   status?: "open" | "reviewing" | "resolved" | "dismissed";
   createdAt?: any;
@@ -190,12 +192,9 @@ export default function AdminModerationScreen() {
         {item.conversationId ? <Text style={styles.meta}>Conversation ID: {item.conversationId}</Text> : null}
         <Text style={styles.meta}>Source: {item.source || "app"}</Text>
         {!!item.details && <Text style={styles.details}>Details: {item.details}</Text>}
-        {item.evidenceURL ? (
+        {(item.evidencePath || item.evidenceURL) ? (
           <View style={styles.evidenceWrap}>
-            <Image source={{ uri: item.evidenceURL }} style={styles.evidenceImage} />
-            <Button mode="outlined" compact onPress={() => Linking.openURL(item.evidenceURL || "")}>
-              Open Full Evidence
-            </Button>
+            <AdminReportPhoto evidencePath={item.evidencePath} evidenceURL={item.evidenceURL} />
           </View>
         ) : null}
         <Text style={styles.time}>
@@ -455,12 +454,6 @@ const styles = StyleSheet.create({
   evidenceWrap: {
     marginTop: 6,
     gap: 6,
-  },
-  evidenceImage: {
-    width: "100%",
-    height: 170,
-    borderRadius: 8,
-    backgroundColor: "#f3f4f6",
   },
   riskActionRow: {
     flexDirection: "row",

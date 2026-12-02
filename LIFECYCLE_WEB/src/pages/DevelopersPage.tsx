@@ -1,6 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { useOutletContext } from 'react-router-dom'
-import type { User } from '@supabase/supabase-js'
 import AccountMobileNavigation from '@/components/AccountMobileNavigation'
 import BrandLogo from '@/components/BrandLogo'
 import ImageWithSkeleton from '@/components/ImageWithSkeleton'
@@ -55,7 +53,6 @@ function ContactMark({ kind }: { kind: 'email' | 'phone' }) {
 }
 
 export default function DevelopersPage() {
-  const viewer = useOutletContext<User | null>()
   const trackRef = useRef<HTMLDivElement>(null)
   const [activeIndex, setActiveIndex] = useState(0)
   const [selectedDeveloper, setSelectedDeveloper] = useState<Developer | null>(null)
@@ -103,7 +100,7 @@ export default function DevelopersPage() {
       <header className="developers-page-header">
         <div className="developers-page-header-inner">
           <div className="developers-header-nav">
-            <AccountMobileNavigation email={viewer?.email} />
+            <AccountMobileNavigation />
             <PageBackButton to="/user/about" className="developers-back-button" />
           </div>
           <div className="developers-header-actions">
@@ -219,10 +216,10 @@ export default function DevelopersPage() {
                   <span className="developer-contact-icon is-email"><ContactMark kind="email" /></span>
                   <span className="developer-contact-detail"><small>Email</small>{selectedDeveloper.email}</span>
                 </a>
-                <a href={`tel:+63${selectedDeveloper.phone.slice(1)}`}>
+                <div className="developer-contact-number">
                   <span className="developer-contact-icon is-phone"><ContactMark kind="phone" /></span>
                   <span className="developer-contact-detail"><small>Phone</small>{selectedDeveloper.phone}</span>
-                </a>
+                </div>
               </div>
             </div>
           </section>

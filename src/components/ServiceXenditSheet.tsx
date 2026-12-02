@@ -7,7 +7,6 @@ import {
   Easing,
   Image,
   ImageStyle,
-  Linking,
   Modal,
   Platform,
   ScrollView,
@@ -18,6 +17,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { openAppCheckout } from '@/services/appCheckoutBrowser';
 import {
   chooseServicePaymentOption,
   createServiceXenditCheckout,
@@ -243,7 +243,9 @@ export default function ServiceXenditSheet({ visible, request, onClose, onChange
       if (!result.checkoutUrl) {
         throw new Error('Checkout link is unavailable.');
       }
-      await Linking.openURL(result.checkoutUrl);
+      await openAppCheckout(result.checkoutUrl);
+      await syncServiceXenditCheckout(targetRequestId).catch(() => null);
+      await onChanged?.();
     } catch (error) {
       Alert.alert(
         'Unable to complete payment',

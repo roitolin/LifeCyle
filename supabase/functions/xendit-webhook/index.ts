@@ -79,7 +79,7 @@ async function readBody(request: Request) {
 type NormalizedEvent = {
   eventId: string;
   eventType: string;
-  eventKind: 'payment_completed' | 'payment_expired' | 'payout_succeeded' | 'payout_failed';
+  eventKind: 'payment_completed' | 'payment_expired' | 'payout_succeeded' | 'payout_failed' | 'payout_reversed' | 'payout_cancelled';
   checkoutId: string | null;
   referenceId: string;
   paymentId: string | null;
@@ -204,7 +204,7 @@ function normalizeEvent(payload: any): NormalizedEvent | null {
   }
 
   // ── Payout events (new — for 70% shop payout confirmation) ──
-  if (eventType === 'payout.succeeded' || eventType === 'payout.failed') {
+  if (['payout.succeeded', 'payout.failed', 'payout.reversed', 'payout.cancelled'].includes(eventType)) {
     const payoutId = stringValue(data.id, 128);
     const referenceId = stringValue(data.reference_id, 255);
     const payoutStatus = stringValue(data.status, 40).toUpperCase();
@@ -214,13 +214,15 @@ function normalizeEvent(payload: any): NormalizedEvent | null {
     const shopAccountId = stringValue(data.business_id || payload?.business_id, 128);
 
     if (!payoutId || !referenceId || currency !== 'PHP') return null;
-    if (eventType === 'payout.succeeded' && payoutStatus !== 'SUCCEEDED') return null;
-    if (eventType === 'payout.failed' && payoutStatus !== 'FAILED') return null;
+    if (eventType !== `payout.${payoutStatus.toLowerCase()}`) return null;
+    const eventKind = payoutStatus === 'SUCCEEDED' ? 'payout_succeeded'
+      : payoutStatus === 'FAILED' ? 'payout_failed'
+      : payoutStatus === 'REVERSED' ? 'payout_reversed' : 'payout_cancelled';
 
     return {
       eventId: `xendit:${eventType}:${payoutId}`,
       eventType,
-      eventKind: eventType === 'payout.succeeded' ? 'payout_succeeded' : 'payout_failed',
+      eventKind,
       checkoutId: null,
       referenceId,
       paymentId: null,
@@ -277,6 +279,8 @@ Deno.serve(async (request) => {
     'payment.succeeded',
     'payout.succeeded',
     'payout.failed',
+    'payout.reversed',
+    'payout.cancelled',
   ]);
   if (!supported.has(eventType)) return jsonResponse({ ignored: true });
 
@@ -288,6 +292,24 @@ Deno.serve(async (request) => {
   });
 
   // ── Handle payout webhook events ──
+  if (event.eventKind.startsWith('payout_') && event.referenceId.startsWith('lifecycle-withdrawal-')) {
+    const { data, error } = await admin.rpc('record_shop_withdrawal_provider_status', {
+      p_reference_id: event.referenceId,
+      p_payout_id: event.payoutId,
+      p_provider_status: event.eventKind.slice('payout_'.length),
+      p_amount: event.payoutAmount,
+      p_failure_code: event.payoutFailureCode,
+    });
+    if (error) {
+      console.error('Unable to reconcile withdrawal payout:', error.code || 'unknown');
+      return jsonResponse({ error: 'Unable to reconcile the withdrawal payout.' }, 500);
+    }
+    return jsonResponse({ received: true, withdrawalId: data?.id || null, payoutStatus: data?.payoutStatus || null });
+  }
+  if (event.eventKind === 'payout_reversed' || event.eventKind === 'payout_cancelled') {
+    return jsonResponse({ ignored: true });
+  }
+
   if (event.eventKind === 'payout_succeeded' || event.eventKind === 'payout_failed') {
     const { data, error } = await admin.rpc('reconcile_payout_event', {
       p_event_id: event.eventId,

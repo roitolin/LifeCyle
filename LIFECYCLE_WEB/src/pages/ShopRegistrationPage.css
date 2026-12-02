@@ -6,17 +6,11 @@
 .reg-header {
   @apply [background:#fff] shadow-[0_1px_4px_rgba(0,0,0,0.05)] flex items-center px-[24px] py-[16px];
 }
-.reg-logo-area {
-  @apply flex items-center no-underline gap-[12px];
+.reg-header-inner {
+  @apply mx-auto flex w-full max-w-[800px] flex-wrap items-center justify-between gap-x-[24px] gap-y-[12px];
 }
-.reg-logo-box {
-  @apply w-[32px] h-[32px] [background:#334155] text-white flex items-center justify-center font-bold text-[16px] rounded-[4px];
-}
-.reg-logo-text {
-  @apply text-[20px] font-semibold text-[#333];
-}
-.reg-logo-sub {
-  @apply text-[#888] font-normal text-[18px] ml-[8px];
+.reg-header h1 {
+  @apply m-0 text-[24px] leading-tight font-bold text-[#22312d];
 }
 .reg-content {
   @apply flex-1 flex justify-center px-[20px] py-[40px];
@@ -25,22 +19,25 @@
   @apply [background:#fff] w-full max-w-[800px] shadow-[0_4px_12px_rgba(0,0,0,0.05)] overflow-hidden flex flex-col rounded-[8px];
 }
 .reg-steps {
-  @apply flex [background:#fafafa] border-b-[#eee] border-b border-solid;
+  @apply m-0 flex list-none border-b border-solid border-[#dce6e0] bg-[#f5f8f6] p-0;
 }
 .reg-step-item {
-  @apply flex-1 text-center text-[14px] font-medium text-[#999] relative transition-all duration-300 ease-[ease] p-[16px];
+  @apply relative flex-1 p-[16px] text-center text-[14px] font-medium text-[#52645c];
 }
 .reg-step-item.active {
-  @apply text-slate-700 after:content-[''] after:absolute after:h-[3px] after:[background:#334155] after:bottom-0 after:inset-x-0;
+  @apply bg-[#eaf2ed] font-semibold text-[#22312d] after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:bg-[#315f50] after:content-[''];
 }
 .reg-step-item.completed {
-  @apply text-[#333];
+  @apply text-[#315f50];
 }
 .reg-form-body {
   @apply flex-1 px-[40px] py-[32px];
 }
 .reg-section-title {
-  @apply text-[18px] font-semibold text-[#333] mb-[24px];
+  @apply m-0 text-[20px] leading-tight font-semibold text-[#22312d];
+}
+.reg-section-description {
+  @apply mt-[6px] mb-[18px] text-[14px] text-[#52645c];
 }
 .reg-form-group {
   @apply mb-[20px];
@@ -137,7 +134,7 @@
     @apply flex-wrap gap-[10px] px-[20px] py-[16px];
   }
   .reg-step-item {
-    @apply text-[12px] whitespace-nowrap px-[6px] py-[12px];
+    @apply text-[12px] px-[8px] py-[12px];
   }
   .reg-review-label {
     @apply w-[140px];
@@ -147,23 +144,8 @@
   }
 }
 @media (max-width: 480px) {
-  .reg-logo-text {
-    @apply text-[18px];
-  }
-  .reg-logo-sub {
-    @apply text-[15px] block ml-0;
-  }
-  .reg-logo-area {
-    @apply flex-wrap gap-[8px];
-  }
-  .reg-steps {
-    @apply flex-col;
-  }
-  .reg-step-item {
-    @apply text-left px-[16px] py-[10px];
-  }
-  .reg-step-item.active {
-    @apply after:w-[3px] after:h-auto after:left-auto after:right-0 after:inset-y-0;
+  .reg-header h1 {
+    @apply text-[20px];
   }
   .reg-review-item {
     @apply flex-col gap-[4px];

@@ -28,7 +28,7 @@ export async function createXenditShopCheckout(
   paymentMethod: XenditShopPaymentMethod = 'all',
   reauthAccessToken?: string,
 ): Promise<XenditShopCheckoutResult> {
-  const returnUrl = `${window.location.origin}/seller/payment`
+  const returnUrl = window.location.href
   const { data, error } = await supabase.functions.invoke('create-xendit-shop-checkout', {
     body: { platform: 'web', returnUrl, paymentMethod },
     headers: reauthAccessToken

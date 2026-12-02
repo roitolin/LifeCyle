@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { invalidateMobileMarketplace } from "@/utils/marketplaceRefresh";
 import {
   ActivityIndicator,
   Alert,
@@ -18,12 +19,13 @@ import AnimatedRemoteImage from "@/components/AnimatedRemoteImage";
 import * as ImagePicker from "@/utils/permissionImagePicker";
 import { AppBackButton, KeyboardAwareScrollView } from "@/components";
 import LoadingStatus from "@/components/LoadingStatus";
+import ShopDeletionCard from "@/components/ShopDeletionCard";
 import { auth, uploadShopImage } from "@/services";
 import { supabase } from "@/services/supabaseClient";
 import { sanitizePlainText } from "@/utils/inputSecurity";
 import { useConfirmation } from '@/providers/ConfirmationProvider';
 
-type ShopStatus = "none" | "pending" | "verified" | "live" | "offline" | "rejected";
+type ShopStatus = "none" | "pending" | "verified" | "live" | "offline" | "rejected" | "deleted";
 type ShopRecord = {
   id: string;
   shopName?: string | null;
@@ -79,13 +81,13 @@ const styles = StyleSheet.create({
   identityCard: {
     overflow: "hidden", borderRadius: 22, borderWidth: 1, borderColor: "#cfd6d1", backgroundColor: "#ffffff",
   },
-  identityBackdrop: { height: 86, backgroundColor: "#dce7dd" },
+  identityBackdrop: { height: 142, backgroundColor: "#e5ede5" },
   identityCover: { width: "100%", height: "100%" },
   identityContent: {
     minHeight: 96, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingBottom: 14,
   },
   identityAvatar: {
-    width: 74, height: 74, borderRadius: 37, marginTop: -26, borderWidth: 3, borderColor: "#ffffff",
+    width: 90, height: 90, borderRadius: 45, marginTop: -30, borderWidth: 3, borderColor: "#ffffff",
     backgroundColor: "#e9efea", overflow: "hidden", alignItems: "center", justifyContent: "center",
   },
   identityImage: { width: "100%", height: "100%" },
@@ -149,7 +151,7 @@ const styles = StyleSheet.create({
   coverPreview: { width: "100%", height: "100%", borderRadius: 19 },
   photoFallback: { alignItems: "center", justifyContent: "center" },
   logoPreview: {
-    position: "absolute", left: 16, bottom: -25, width: 66, height: 66, borderRadius: 22,
+    position: "absolute", left: 16, bottom: -25, width: 76, height: 76, borderRadius: 38,
     borderWidth: 3, borderColor: "#f8f7f3", backgroundColor: "#e9efea", overflow: "hidden",
     alignItems: "center", justifyContent: "center",
   },
@@ -320,7 +322,7 @@ export default function FuneralShopSettingsScreen({ navigation }: any) {
     setProfileVisible(true);
   };
   const pickProfileImage = async (kind: "logo" | "cover") => {
-    const picker = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: true, quality: 0.82 });
+    const picker = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: kind === "logo", quality: 0.82 });
     if (picker.canceled || !picker.assets[0]) return;
     setUploadingImage(kind);
     try {
@@ -398,6 +400,7 @@ export default function FuneralShopSettingsScreen({ navigation }: any) {
           const update = { status: nextLive ? "live" : "offline", paidUntil, updatedAt: new Date().toISOString() };
           const { error } = await supabase.from("funeral_shops").update(update).eq("id", user.uid);
           if (error) throw error;
+          invalidateMobileMarketplace();
           setShop((current) => current ? { ...current, ...update, status: update.status as ShopStatus } : current);
         } catch (error: any) {
           Alert.alert("Update failed", error?.message || "Unable to change storefront availability.");
@@ -407,6 +410,19 @@ export default function FuneralShopSettingsScreen({ navigation }: any) {
   };
 
   if (loading) return <SafeAreaView style={styles.screen}><LoadingStatus label="Loading shop settings…" fullScreen /></SafeAreaView>;
+  if (status === "deleted") {
+    return (
+      <SafeAreaView style={styles.screen}>
+        <View style={styles.headerBar}>
+          <AppBackButton onPress={() => navigation.popToTop()} />
+          <Text style={styles.headerTitle}>Shop Deleted</Text>
+        </View>
+        <View style={styles.content}>
+          <Text style={styles.pageDescription}>Your storefront and product listings have been removed from the marketplace.</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <View style={styles.screen}>
@@ -432,7 +448,7 @@ export default function FuneralShopSettingsScreen({ navigation }: any) {
 
           <View style={styles.identityCard}>
             <View style={styles.identityBackdrop}>
-              {shop?.coverImageUrl ? <AnimatedRemoteImage uri={shop.coverImageUrl} style={styles.identityCover} deliveryWidth={900} deliveryHeight={420} /> : null}
+              {shop?.coverImageUrl ? <AnimatedRemoteImage uri={shop.coverImageUrl} style={styles.identityCover} deliveryWidth={900} resizeMode="contain" /> : null}
             </View>
             <View style={styles.identityContent}>
               <View style={styles.identityAvatar}>
@@ -516,6 +532,10 @@ export default function FuneralShopSettingsScreen({ navigation }: any) {
             </TouchableOpacity>
             </View>
           </View>
+          {isVerified && shop ? <ShopDeletionCard onDeleted={() => {
+            invalidateMobileMarketplace();
+            navigation.popToTop();
+          }} /> : null}
         </ScrollView>
       </SafeAreaView>
 
@@ -534,7 +554,7 @@ export default function FuneralShopSettingsScreen({ navigation }: any) {
               </View>
               <View style={styles.photoPreview}>
                 {profileDraft.cover ? (
-                  <AnimatedRemoteImage uri={profileDraft.cover} style={styles.coverPreview} deliveryWidth={900} deliveryHeight={420} />
+                  <AnimatedRemoteImage uri={profileDraft.cover} style={styles.coverPreview} deliveryWidth={900} resizeMode="contain" />
                 ) : (
                   <View style={[styles.coverPreview, styles.photoFallback]}><Ionicons name="image-outline" size={26} color="#8b9691" /></View>
                 )}

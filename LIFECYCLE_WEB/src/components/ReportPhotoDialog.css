@@ -1,0 +1,46 @@
+.report-photo-dialog {
+  width: min(34rem, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: clamp(16px, 4vw, 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #d8e0dc;
+  border-radius: 12px;
+  background: #fff;
+  color: #22312d;
+  overflow-wrap: anywhere;
+}
+
+.report-photo-dialog::backdrop { background: #17262099; }
+.report-photo-dialog h2 { margin: 0 0 12px; font-size: 20px; font-weight: 750; }
+.report-photo-form { display: grid; gap: 12px; }
+.report-photo-form label { display: grid; gap: 5px; min-width: 0; font-weight: 650; }
+.report-photo-form select,
+.report-photo-form textarea,
+.report-photo-form input {
+  min-width: 0;
+  width: 100%;
+  padding: 9px;
+  border: 1px solid #bdcbc4;
+  border-radius: 6px;
+  font-weight: 400;
+}
+
+.report-photo-preview { display: block; width: 100%; max-height: 180px; object-fit: contain; background: #f3f6f4; }
+.report-photo-error { color: #a42b2b; }
+.report-photo-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.report-photo-actions button,
+.report-photo-remove {
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid #bdcbc4;
+  border-radius: 6px;
+  font-weight: 650;
+}
+.report-photo-remove { justify-self: start; }
+.report-photo-actions button[type='submit'] { border-color: #315f50; background: #315f50; color: #fff; }
+.report-photo-actions button:disabled,
+.report-photo-remove:disabled { opacity: 0.6; }
+.report-photo-dialog.report-photo-viewer { width: min(68rem, calc(100% - 24px)); }
+.report-photo-viewer img { display: block; width: 100%; max-height: calc(100dvh - 160px); object-fit: contain; background: #f3f6f4; }

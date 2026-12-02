@@ -17,6 +17,7 @@ export default function MarketplaceFooter({ compact = false }: { compact?: boole
           <Link to="/policies">Platform policies</Link>
           <Link to="/privacy-policy">Privacy policy</Link>
           <Link to="/seller">Shop Center</Link>
+          <Link to="/#install-app">Download App</Link>
           <a href="https://www.facebook.com/profile.php?id=61595733504807" target="_blank" rel="noopener noreferrer">Facebook</a>
         </div>
         <div className="marketplace-footer__payments">
@@ -32,9 +33,10 @@ export default function MarketplaceFooter({ compact = false }: { compact?: boole
       <div className="marketplace-footer__bottom">
         <span>© {new Date().getFullYear()} LifeCycle Funeral Services Philippines</span>
         {compact && (
-          <nav aria-label="Legal">
+          <nav aria-label="Footer">
             <Link to="/policies">Platform policies</Link>
             <Link to="/privacy-policy">Privacy policy</Link>
+            <Link to="/#install-app">Download App</Link>
           </nav>
         )}
       </div>

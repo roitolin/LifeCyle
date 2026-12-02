@@ -5,6 +5,7 @@ import type { User } from '@supabase/supabase-js'
 import './ShopRegistrationPage.css'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { usePageBack } from '@/hooks/usePageBack'
+import BrandLogo from '@/components/BrandLogo'
 
 type RegistrationData = {
   shopName: string
@@ -208,25 +209,24 @@ export default function ShopRegistrationPage() {
   return (
     <div className="reg-page">
       <header className="reg-header">
-        <Link to="/funeral" className="reg-logo-area">
-          <div className="reg-logo-box">LC</div>
-          <span className="reg-logo-text">LifeCycle</span>
-          <span className="reg-logo-sub">Seller Registration</span>
-        </Link>
+        <div className="reg-header-inner">
+          <BrandLogo compact />
+          <h1>Shop Registration</h1>
+        </div>
       </header>
 
-      <div className="reg-content">
+      <main className="reg-content">
         <div className="reg-card">
-          <div className="reg-steps">
-            <div className={`reg-step-item ${step === 1 ? 'active' : (step > 1 ? 'completed' : '')}`}>1. Shop</div>
-            <div className={`reg-step-item ${step === 2 ? 'active' : ''}`}>2. Verification</div>
-          </div>
+          <ol className="reg-steps" aria-label="Registration steps">
+            <li className={`reg-step-item ${step === 1 ? 'active' : 'completed'}`} aria-current={step === 1 ? 'step' : undefined}>1. Shop details</li>
+            <li className={`reg-step-item${step === 2 ? ' active' : ''}`} aria-current={step === 2 ? 'step' : undefined}>2. Business verification</li>
+          </ol>
 
           <div className="reg-form-body">
             {step === 1 && (
               <div>
-                <h3 className="reg-section-title">Shop Information</h3>
-                <p style={{ color: '#66746f', fontSize: '14px', marginBottom: '18px' }}>Customers will see these details.</p>
+                <h2 className="reg-section-title">Shop Information</h2>
+                <p className="reg-section-description">Customers will see these details.</p>
 
                 <div className="reg-form-group">
                   <label>Shop Name *</label>
@@ -247,8 +247,8 @@ export default function ShopRegistrationPage() {
 
             {step === 2 && (
               <div>
-                <h3 className="reg-section-title">Business Information</h3>
-                <p style={{ color: '#66746f', fontSize: '14px', marginBottom: '18px' }}>Used to verify your business.</p>
+                <h2 className="reg-section-title">Business Information</h2>
+                <p className="reg-section-description">Used to verify your business.</p>
                 <div className="reg-form-group">
                   <label>Individual Registered Name *</label>
                   <input type="text" className="reg-input" name="individualRegisteredName" value={formData.individualRegisteredName} onChange={handleChange} required />
@@ -322,7 +322,7 @@ export default function ShopRegistrationPage() {
             )}
           </div>
         </div>
-      </div>
+      </main>
       {alertDialog}
     </div>
   )

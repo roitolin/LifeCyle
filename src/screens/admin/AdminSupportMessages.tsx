@@ -18,6 +18,7 @@ import { getDefaultProfileImage } from "../../utils/defaultProfileImage";
 import { useConfirmation } from '@/providers/ConfirmationProvider';
 import { AttentionCount, attentionHighlight } from "@/components/NotificationAttention";
 import { unreadLabel } from "@/utils/notificationAttention";
+import AdminContactRequests from "./AdminContactRequests";
 
 type Conversation = {
   id: string;
@@ -43,6 +44,7 @@ type UnreadCounts = Record<string, number>;
 export default function AdminSupportMessages({ navigation }: any) {
   const showConfirmation = useConfirmation();
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [view, setView] = useState<"requests" | "conversations">("requests");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [unreadCounts, setUnreadCounts] = useState<UnreadCounts>({});
@@ -286,12 +288,22 @@ export default function AdminSupportMessages({ navigation }: any) {
     ]);
   };
 
-  if (loading && !refreshing && conversations.length === 0) {
-    return <LoadingStatus label="Loading support messages…" fullScreen />;
-  }
-
   return (
     <View style={[styles.container, isDesktop && styles.containerDesktop]}>
+      <View accessibilityRole="tablist" style={styles.tabs}>
+        {(["requests", "conversations"] as const).map(tab => (
+          <TouchableOpacity key={tab} accessibilityRole="tab" accessibilityState={{ selected: view === tab }}
+            onPress={() => setView(tab)} style={[styles.tab, view === tab && styles.tabSelected]}>
+            <Text style={styles.tabLabel}>{tab === "requests" ? "Contact requests" : "Conversations"}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+      {view === "requests" ? (
+        <AdminContactRequests adminId={currentUserId || ""} onOpenChat={(conversationId, otherUserId) =>
+          navigation.navigate("Chat", { conversationId, otherUserId })} />
+      ) : loading && !refreshing && conversations.length === 0 ? (
+        <LoadingStatus label="Loading support messages…" />
+      ) : (
       <FlatList
         data={conversations}
         keyExtractor={(item) => item.id}
@@ -396,11 +408,16 @@ export default function AdminSupportMessages({ navigation }: any) {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         ListEmptyComponent={<Text style={styles.empty}>No support conversations yet.</Text>}
       />
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  tabs: { flexDirection: "row", gap: 5, borderRadius: 13, padding: 4, backgroundColor: "#e3ebe5" },
+  tab: { flex: 1, paddingVertical: 11, alignItems: "center", borderRadius: 10 },
+  tabSelected: { backgroundColor: "#fff" },
+  tabLabel: { color: "#25473a", fontWeight: "700", textAlign: "center" },
   container: {
     flex: 1,
     backgroundColor: "#f5f5f5",

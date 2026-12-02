@@ -19,6 +19,7 @@ import ServiceRequestScheduleFields from "@/components/ServiceRequestScheduleFie
 import { auth, uploadCertificate } from "@/services";
 import { supabase } from "@/services/supabaseClient";
 import { hapticSuccess } from "@/utils/haptics";
+import { computeAgeFromDates, parseDeceasedAge } from '../../../shared/deceasedAge';
 import {
   parseDateOnly,
   parseTimeOnly,
@@ -87,16 +88,6 @@ const formatDateLabel = (value: Date | null, fallback: string) =>
   value
     ? value.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })
     : fallback;
-
-const computeAgeFromDates = (dateOfBirth: Date | null, dateOfPassing: Date | null) => {
-  if (!dateOfBirth || !dateOfPassing || dateOfPassing.getTime() <= dateOfBirth.getTime()) return null;
-  let age = dateOfPassing.getFullYear() - dateOfBirth.getFullYear();
-  const beforeBirthday =
-    dateOfPassing.getMonth() < dateOfBirth.getMonth() ||
-    (dateOfPassing.getMonth() === dateOfBirth.getMonth() && dateOfPassing.getDate() < dateOfBirth.getDate());
-  if (beforeBirthday) age -= 1;
-  return age;
-};
 
 type PhotoFieldProps = {
   label: string;
@@ -190,7 +181,7 @@ export default function FuneralEditServiceRequestScreen({ navigation, route }: a
     () => computeAgeFromDates(form.deceasedDateOfBirth, form.deceasedDateOfPassing),
     [form.deceasedDateOfBirth, form.deceasedDateOfPassing]
   );
-  const resolvedAge = ageInputMode === "auto" && computedAge != null ? String(computedAge) : form.deceasedAge.trim();
+  const resolvedAge = ageInputMode === "auto" ? computedAge : parseDeceasedAge(form.deceasedAge);
 
   const setField = <K extends keyof EditForm>(key: K, value: EditForm[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -232,7 +223,7 @@ export default function FuneralEditServiceRequestScreen({ navigation, route }: a
       deceasedFullName: form.deceasedFullName.trim(),
       deceasedDateOfBirth: form.deceasedDateOfBirth?.toISOString() || null,
       deceasedDateOfPassing: form.deceasedDateOfPassing?.toISOString() || null,
-      deceasedAge: resolvedAge ? Number(resolvedAge) : null,
+      deceasedAge: resolvedAge,
       tributeMessage: form.tributeMessage.trim(),
       familyCoordinatorName: form.familyCoordinatorName.trim(),
       wakeAddress: form.wakeAddress.trim(),
@@ -252,10 +243,10 @@ export default function FuneralEditServiceRequestScreen({ navigation, route }: a
     });
 
     if (!form.deceasedDateOfBirth || !form.deceasedDateOfPassing || computedAge == null) {
-      Alert.alert("Check Deceased Information", "Birth date and date of passing cannot be empty.");
+      Alert.alert("Check Deceased Information", "Enter a birth date and a date of passing on or after it.");
       return;
     }
-    if (!resolvedAge || !Number.isFinite(Number(resolvedAge)) || Number(resolvedAge) < 0) {
+    if (resolvedAge == null) {
       Alert.alert("Check Age", "Age cannot be empty and must be a valid number.");
       return;
     }

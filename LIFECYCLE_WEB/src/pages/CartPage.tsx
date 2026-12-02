@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { supabase } from '@/lib/supabase'
 import { loadFuneralCart, saveFuneralCart, type WebFuneralCartItem } from '@/utils/funeralCart'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useConfirmDialog } from '@/hooks/useConfirmDialog'
-import AccountTaskHeader, { type AccountHeaderProfile } from '@/components/AccountTaskHeader'
+import AccountTaskHeader from '@/components/AccountTaskHeader'
+import { useAccountProfile } from '@/hooks/useAccountProfile'
 import ImageWithSkeleton from '@/components/ImageWithSkeleton'
 import PageBackButton from '@/components/PageBackButton'
 import './CartPage.css'
@@ -40,21 +40,7 @@ export default function CartPage() {
   const { openConfirm, confirmDialog } = useConfirmDialog()
   const [items, setItems] = useState<WebFuneralCartItem[]>(loadFuneralCart)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
-  const [viewerId, setViewerId] = useState<string | null>(null)
-  const [account, setAccount] = useState<{ id: string; profile: AccountHeaderProfile } | null>(null)
-
-  useEffect(() => {
-    const { data } = supabase.auth.onAuthStateChange((_, session) => setViewerId(session?.user.id ?? null))
-    return () => data.subscription.unsubscribe()
-  }, [])
-
-  useEffect(() => {
-    if (!viewerId) return
-    let active = true
-    void supabase.from('users').select('fullName, photoURL, gender').eq('id', viewerId).maybeSingle()
-      .then(({ data }) => { if (active && data) setAccount({ id: viewerId, profile: data }) })
-    return () => { active = false }
-  }, [viewerId])
+  const { user } = useAccountProfile()
 
   useEffect(() => {
     const refreshCart = () => {
@@ -118,7 +104,7 @@ export default function CartPage() {
 
   const checkout = () => {
     if (selectedItems.length !== 1) return
-    if (!viewerId) {
+    if (!user) {
       navigate('/login?next=/user/cart')
       return
     }
@@ -127,7 +113,7 @@ export default function CartPage() {
 
   return (
     <div className="web-cart">
-      <AccountTaskHeader title="Shopping Cart" profile={account?.id === viewerId ? account.profile : null} showShopCenter />
+      <AccountTaskHeader title="Shopping Cart" showShopCenter />
       <main className="web-cart-main">
         <PageBackButton />
 

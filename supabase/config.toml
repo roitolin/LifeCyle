@@ -428,6 +428,9 @@ verify_jwt = true
 [functions.create-xendit-shop-checkout]
 verify_jwt = true
 
+[functions.xendit-checkout-return]
+verify_jwt = false
+
 [functions.xendit-webhook]
 verify_jwt = false
 

@@ -35,6 +35,7 @@ export const sellerNavigation = [
     label: 'Shop',
     pages: [
       { id: 'settings', tab: 'settings', label: 'Profile & Settings', keywords: 'profile business information', icon: 'M5 5h14v14H5ZM8 9h8m-8 3h8m-8 3h5' },
+      { id: 'help', label: 'Guides & FAQs', keywords: 'help center support tutorials payment commission deductions cash prepaid earnings withdrawals payouts subscription receipts', icon: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4m.1 3h.01' },
       { id: 'storefront', label: 'View Storefront', keywords: 'public shop', icon: 'M4 10 12 4l8 6v10H4Zm5 10v-6h6v6' },
       { id: 'marketplace', label: 'Return to Marketplace', keywords: 'leave shop center shop centre', icon: 'M10 7 5 12l5 5m-5-5h14' },
     ],

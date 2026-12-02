@@ -5,6 +5,7 @@ export type ShopScheduleEventType =
   | 'delivery'
   | 'follow_up'
   | 'blocked'
+  | 'burial_full'
   | 'other';
 
 export type ShopScheduleEvent = {
@@ -33,7 +34,11 @@ export type ShopScheduleEventInput = {
 };
 
 const EVENT_COLUMNS =
-  'id, shop_id, title, event_type, event_date, start_time, end_time, location, notes, related_service_request_id, created_at, updated_at';
+  'id, shop_id, title, event_type, burial_only, event_date, start_time, end_time, location, notes, related_service_request_id, created_at, updated_at';
+
+function readScheduleEvent(event: ShopScheduleEvent & { burial_only: boolean }): ShopScheduleEvent {
+  return event.burial_only ? { ...event, event_type: 'burial_full' } : event;
+}
 
 export async function listShopScheduleEvents(
   shopId: string,
@@ -50,7 +55,7 @@ export async function listShopScheduleEvents(
     .order('start_time', { ascending: true });
 
   if (error) throw error;
-  return (data || []) as ShopScheduleEvent[];
+  return (data || []).map(readScheduleEvent);
 }
 
 export async function createShopScheduleEvent(
@@ -62,7 +67,8 @@ export async function createShopScheduleEvent(
     .insert({
       shop_id: shopId,
       title: input.title.trim(),
-      event_type: input.eventType,
+      event_type: input.eventType === 'burial_full' ? 'blocked' : input.eventType,
+      burial_only: input.eventType === 'burial_full',
       event_date: input.eventDate,
       start_time: input.startTime,
       end_time: input.endTime?.trim() || null,
@@ -73,7 +79,7 @@ export async function createShopScheduleEvent(
     .single();
 
   if (error) throw error;
-  return data as ShopScheduleEvent;
+  return readScheduleEvent(data);
 }
 
 export async function updateShopScheduleEvent(
@@ -84,7 +90,8 @@ export async function updateShopScheduleEvent(
     .from('shop_schedule_events')
     .update({
       title: input.title.trim(),
-      event_type: input.eventType,
+      event_type: input.eventType === 'burial_full' ? 'blocked' : input.eventType,
+      burial_only: input.eventType === 'burial_full',
       event_date: input.eventDate,
       start_time: input.startTime,
       end_time: input.endTime?.trim() || null,
@@ -96,7 +103,7 @@ export async function updateShopScheduleEvent(
     .single();
 
   if (error) throw error;
-  return data as ShopScheduleEvent;
+  return readScheduleEvent(data);
 }
 
 export async function deleteShopScheduleEvent(eventId: string): Promise<void> {

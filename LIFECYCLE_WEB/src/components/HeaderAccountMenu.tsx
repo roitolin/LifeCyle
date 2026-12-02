@@ -4,18 +4,10 @@ import LogoutLink from '@/components/LogoutLink'
 import AttentionBadge from '@/components/AttentionBadge'
 import { useNotificationAttention } from '@/hooks/useNotificationAttention'
 import { attentionLabel, countAttentionByPage } from '@/utils/notificationAttention'
-import { getProfileAvatar } from '@/utils/profileAvatar'
+import { useAccountProfile } from '@/hooks/useAccountProfile'
 import './HeaderAccountMenu.css'
 
-export type HeaderAccountProfile = {
-  fullName?: string | null
-  photoURL?: string | null
-  gender?: string | null
-}
-
-export default function HeaderAccountMenu({ profile, fallbackName, task = false, showShopCenter = false, showNotifications = true }: {
-  profile?: HeaderAccountProfile | null
-  fallbackName?: string | null
+export default function HeaderAccountMenu({ task = false, showShopCenter = false, showNotifications = true }: {
   task?: boolean
   showShopCenter?: boolean
   showNotifications?: boolean
@@ -26,11 +18,12 @@ export default function HeaderAccountMenu({ profile, fallbackName, task = false,
   const id = useId()
   const { pathname } = useLocation()
   const { items } = useNotificationAttention()
+  const { user, profile, avatarSrc } = useAccountProfile()
   const counts = countAttentionByPage(items, false)
   const requestsCount = counts.get('/user/requests') ?? 0
   const paymentsCount = counts.get('/user/purchase') ?? 0
   const menuCount = showNotifications ? items.length : requestsCount + paymentsCount
-  const name = profile?.fullName || fallbackName || 'Account'
+  const name = profile?.fullName || user?.email || 'Account'
   const close = () => setOpen(false)
 
   useEffect(() => {
@@ -66,7 +59,9 @@ export default function HeaderAccountMenu({ profile, fallbackName, task = false,
         aria-controls={id}
         onClick={() => setOpen(previous => !previous)}
       >
-        <img src={getProfileAvatar(profile?.photoURL, profile?.gender)} alt="" className="sp-user-avatar" width={26} height={26} />
+        {avatarSrc
+          ? <img src={avatarSrc} alt="" className="sp-user-avatar" width={26} height={26} />
+          : <span className="sp-user-avatar" aria-hidden="true" />}
         <span className="sp-user-name">{name}</span>
         <AttentionBadge count={menuCount} />
         <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">

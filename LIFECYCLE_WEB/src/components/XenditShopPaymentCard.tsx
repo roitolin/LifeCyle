@@ -316,7 +316,7 @@ export default function XenditShopPaymentCard({
     <section className={'lp-layout' + (className ? ` ${className}` : '')}>
       <h2 className="lp-page-title">LifeCycle Payments</h2>
 
-      {returned === 'success' && <div className="lp-banner is-success">Checkout finished. Confirming your payment now.</div>}
+      {returned === 'success' && <div className="lp-banner is-success" role="status">{paymentComplete ? 'Payment confirmed.' : 'Checkout finished. Confirming your payment now.'}</div>}
       {returned === 'cancelled' && <div className="lp-banner">Checkout was cancelled. You can continue whenever you are ready.</div>}
       {manualPending && (
         <div className="lp-banner is-warning">Your previous manual payment is awaiting admin review. It must be resolved before starting another checkout.</div>
@@ -539,7 +539,7 @@ export default function XenditShopPaymentCard({
               {selectedPayment.rejectionReason && <div className='pm-receipt-error'>{selectedPayment.rejectionReason}</div>}
 
               {selectedPayment.status === 'pending' && selectedPayment.paymentProvider === 'xendit' && selectedPayment.providerCheckoutUrl && (
-                <button className='pm-receipt-primary' type='button' onClick={() => window.location.assign(selectedPayment.providerCheckoutUrl!)}>Continue Checkout</button>
+                <button className='pm-receipt-primary' type='button' onClick={() => { setSelectedPayment(null); confirmCheckout() }}>Continue Checkout</button>
               )}
               <button className='pm-receipt-secondary' type='button' onClick={() => setSelectedPayment(null)}>Close Receipt</button>
             </div>

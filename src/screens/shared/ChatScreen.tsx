@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { AppHeaderBackButton } from "@/components";
 import Reanimated, { cancelAnimation, Easing as ReanimatedEasing, Keyframe, ReduceMotion, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import { watchConversationTyping } from "../../../shared/conversationTyping";
+import { isReceivingShop, loadChatConversationIdentities, resolveChatPartnerIdentity, showsShopIdentity, type ChatConversationIdentities } from "../../../shared/chatPartnerIdentity";
 import ContentSkeleton, { SkeletonBlock, contentFade } from "@/components/ContentSkeleton";
 import ShopQuickReplyButtons from '@/components/ShopQuickReplyButtons';
 import { useShopQuickReplyVisibility } from '@/hooks/useShopQuickReplyVisibility';
@@ -87,6 +88,7 @@ type ChatMessage = {
   id: string;
   conversationId: string;
   senderId: string;
+  sentAsShop?: boolean | null;
   text: string;
   mediaUrl?: string | null;
   mediaType?: ChatMediaType | null;
@@ -134,7 +136,7 @@ const APP_LOGO = require("../../../assets/Icon/IconTraparent.png");
 const MESSAGE_LIMIT = 200;
 const MESSAGE_LIST_TOP_PADDING = 10;
 const ADMIN_ROLES = new Set(["admin", "super_admin"]);
-const MESSAGE_COLUMNS = "id, conversationId, senderId, text, timestamp, readBy";
+const MESSAGE_COLUMNS = "id, conversationId, senderId, sentAsShop, text, timestamp, readBy";
 const MESSAGE_COLUMNS_WITH_DELIVERY = `${MESSAGE_COLUMNS}, deliveredTo`;
 const MESSAGE_COLUMNS_WITH_ACTIONS = `${MESSAGE_COLUMNS_WITH_DELIVERY}, reactions, replyToId, editedAt`;
 const MESSAGE_COLUMNS_WITH_MEDIA = `${MESSAGE_COLUMNS_WITH_ACTIONS}, mediaUrl, mediaType, mediaDuration, mediaName`;
@@ -177,14 +179,6 @@ function getMessagePreviewLabel(message?: ChatMessage | null): string {
   if (message.mediaType === "audio") return "🎤 Voice message";
   if (message.mediaType === "file") return `📎 ${message.mediaName || "File"}`;
   return "";
-}
-
-function isLegacyChatProfileSchemaError(error: { code?: string; message?: string } | null) {
-  if (!error) return false;
-  return (
-    error.code === "42703" &&
-    /column p\.photoURL does not exist/i.test(error.message || "")
-  );
 }
 
 function isMissingDeliveryColumn(error: { code?: string; message?: string } | null) {
@@ -579,6 +573,7 @@ export default function ChatScreen({ route, navigation }: any) {
     otherUserId,
     otherUserName,
     shopId: initialShopId,
+    sendAsShop = false,
     requestId,
   } = route.params || {};
   const { role, user } = useAuth();
@@ -650,15 +645,25 @@ export default function ChatScreen({ route, navigation }: any) {
   const [safetyVisible, setSafetyVisible] = useState(false);
   const [blockState, setBlockState] = useState({ blockedByMe: false, blockedMe: false, blockedEitherWay: false });
   const [blockStateError, setBlockStateError] = useState<string | null>(null);
-  const [profile, setProfile] = useState<ChatProfile>({
-    name: String(otherUserName || "User"),
-    shopName: null,
-    photoUrl: null,
-    gender: "other",
+  const [partnerInfo, setPartnerInfo] = useState<ChatConversationIdentities[string]>();
+  const [shopContact, setShopContact] = useState<{ id: string; phone: string | null }>();
+  const partnerIdentity = partnerInfo?.conversationId === conversationId ? partnerInfo : undefined;
+  const latestIncomingMessage = useMemo(() =>
+    [...messages].reverse().find(message => message.conversationId === conversationId && message.senderId === otherUserId),
+  [conversationId, messages, otherUserId]);
+  const showShop = latestIncomingMessage
+    ? showsShopIdentity(latestIncomingMessage.sentAsShop, otherUserId, conversationShopId)
+    : partnerIdentity?.showShop ?? isReceivingShop(otherUserId, conversationShopId);
+  const partnerGender = partnerIdentity?.gender === "female" || partnerIdentity?.gender === "male" ? partnerIdentity.gender : "other";
+  const shopPhone = shopContact && shopContact.id === otherUserId ? shopContact.phone : null;
+  const profile = useMemo<ChatProfile>(() => ({
+    ...resolveChatPartnerIdentity(partnerIdentity, showShop, otherUserName),
+    shopName: showShop ? partnerIdentity?.shopName || null : null,
+    gender: partnerGender,
     role: "user",
-    phone: null,
-    isShop: false,
-  });
+    phone: showShop ? shopPhone : null,
+    isShop: showShop,
+  }), [otherUserName, partnerGender, partnerIdentity, shopPhone, showShop]);
 
   const currentUserIsAdmin = ADMIN_ROLES.has(String(role || "").toLowerCase());
   const chatIsActive = isFocused && appState === "active";
@@ -878,52 +883,26 @@ export default function ChatScreen({ route, navigation }: any) {
   }, [refreshBlockState]);
 
   useEffect(() => {
+    if (!userId || !conversationId || !otherUserId || !conversationReady || readyForUserId !== otherUserId) return;
     let active = true;
-    setProfile({
-      name: String(otherUserName || "User"),
-      shopName: null,
-      photoUrl: null,
-      gender: "other",
-      role: "user",
-      phone: null,
-      isShop: false,
+    void loadChatConversationIdentities(supabase, [{
+      id: conversationId,
+      participants: [userId, otherUserId],
+      shopId: conversationShopId,
+    }], userId).then(identities => {
+      if (active) setPartnerInfo(identities[conversationId]);
+    }).catch(error => console.warn("Unable to load chat profile:", error));
+    return () => { active = false; };
+  }, [conversationId, conversationReady, conversationShopId, latestIncomingMessage?.sentAsShop, otherUserId, readyForUserId, userId]);
+
+  useEffect(() => {
+    if (!showShop || !otherUserId) return;
+    let active = true;
+    void supabase.from("funeral_shops").select("shopPhoneNumber").eq("id", otherUserId).maybeSingle().then(({ data }) => {
+      if (active) setShopContact({ id: otherUserId, phone: data?.shopPhoneNumber || null });
     });
-    const loadProfile = async () => {
-      if (!otherUserId) return;
-      const [{ data: userData, error: userError }, { data: shopData, error: shopError }] = await Promise.all([
-        supabase.rpc("get_chat_partner_profiles", { target_ids: [otherUserId] }).maybeSingle<{
-          fullName?: string | null;
-          email?: string | null;
-          photoURL?: string | null;
-          gender?: string | null;
-        }>(),
-        supabase.from("funeral_shops").select("id, shopName, shopImageUrl, shopPhoneNumber").eq("id", otherUserId).maybeSingle(),
-      ]);
-      if (userError && !isLegacyChatProfileSchemaError(userError)) {
-        console.warn("Unable to load chat profile:", userError.message);
-      }
-      if (shopError) console.warn("Unable to load chat shop:", shopError.message);
-      if (!active) return;
-      const partnerIsReceivingShop = conversationShopId === otherUserId || Boolean(shopData?.shopName);
-      setProfile({
-        name: String(partnerIsReceivingShop
-          ? shopData?.shopName || userData?.fullName || userData?.email || otherUserName || "Funeral Shop"
-          : userData?.fullName || userData?.email || otherUserName || "Customer"),
-        shopName: partnerIsReceivingShop ? shopData?.shopName || null : null,
-        photoUrl: partnerIsReceivingShop
-          ? shopData?.shopImageUrl || userData?.photoURL || null
-          : userData?.photoURL || null,
-        gender: (userData?.gender as "female" | "male" | "other") || "other",
-        role: "user",
-        phone: shopData?.shopPhoneNumber || null,
-        isShop: partnerIsReceivingShop,
-      });
-    };
-    void loadProfile();
-    return () => {
-      active = false;
-    };
-  }, [conversationShopId, otherUserId, otherUserName]);
+    return () => { active = false; };
+  }, [otherUserId, showShop]);
 
   const openProfile = useCallback(() => {
     const isAdmin = ADMIN_ROLES.has(profile.role.toLowerCase());
@@ -1638,6 +1617,7 @@ export default function ChatScreen({ route, navigation }: any) {
       const baseMessage = {
         conversationId,
         senderId: userId,
+        sentAsShop: sendAsShop === true,
         text,
         readBy: [userId],
         ...(replyTarget ? { replyToId: replyTarget.id } : {}),
@@ -1749,7 +1729,7 @@ export default function ChatScreen({ route, navigation }: any) {
       sendingRef.current = false;
       setSending(false);
     }
-  }, [blockState, consumeMessageEntrance, conversationId, conversationReady, loadMessages, markMessageEntrance, otherUserId, playSentSound, queueScrollToBottom, readyForUserId, replyingTo, userId]);
+  }, [blockState, consumeMessageEntrance, conversationId, conversationReady, loadMessages, markMessageEntrance, otherUserId, playSentSound, queueScrollToBottom, readyForUserId, replyingTo, sendAsShop, userId]);
 
   const sendMessage = useCallback(async () => {
     if (editingMessage) {
@@ -1927,17 +1907,21 @@ export default function ChatScreen({ route, navigation }: any) {
   const renderMessage = useCallback(({ item }: { item: ChatMessage }) => {
     const mine = item.senderId === userId;
     const replyPreview = item.replyToId ? messageById.get(item.replyToId) || null : null;
+    const incomingIdentity = (message: ChatMessage) =>
+      resolveChatPartnerIdentity(partnerIdentity, showsShopIdentity(message.sentAsShop, message.senderId, conversationShopId));
+    const sender = mine ? null : incomingIdentity(item);
+    const peerName = sender?.name ?? profile.name;
     const replyContextLabel = mine
       ? replyPreview?.senderId === userId
         ? "You replied to your message"
         : replyPreview
-          ? `You replied to ${profile.name}`
+          ? `You replied to ${incomingIdentity(replyPreview).name}`
           : "You replied"
       : replyPreview?.senderId === userId
-        ? `${profile.name} replied to you`
+        ? `${peerName} replied to you`
         : replyPreview
-          ? `${profile.name} replied to their message`
-          : `${profile.name} replied`;
+          ? `${peerName} replied to their message`
+          : `${peerName} replied`;
     const showSeenAvatar = mine && item.id === latestSeenOutgoingMessageId;
     let deliveryLabel: ChatMessageRowProps["deliveryLabel"] = null;
     if (mine && item.id === latestOutgoingMessageId && !showSeenAvatar) {
@@ -1956,12 +1940,12 @@ export default function ChatScreen({ route, navigation }: any) {
         replyContextLabel={replyContextLabel}
         deliveryLabel={deliveryLabel}
         showSeenAvatar={showSeenAvatar}
-        avatarSource={messageAvatarSource}
+        avatarSource={sender ? (sender.photoUrl ? { uri: sender.photoUrl } : getDefaultProfileImage(profile.gender)) : messageAvatarSource}
         onLongPress={openMessageActions}
         onOpenImage={setViewerImageUrl}
       />
     );
-  }, [consumeMessageEntrance, latestOutgoingMessageId, latestSeenOutgoingMessageId, messageAvatarSource, messageById, openMessageActions, otherUserId, profile.name, userId]);
+  }, [consumeMessageEntrance, conversationShopId, latestOutgoingMessageId, latestSeenOutgoingMessageId, messageAvatarSource, messageById, openMessageActions, otherUserId, partnerIdentity, profile.gender, profile.name, userId]);
 
   const inputDisabled = blockState.blockedEitherWay || !conversationReady || readyForUserId !== otherUserId;
   const peerIsTyping = Boolean(!inputDisabled && chatIsActive && conversationId && typingConversationId === conversationId);

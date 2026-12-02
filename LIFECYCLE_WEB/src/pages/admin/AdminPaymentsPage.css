@@ -6,6 +6,21 @@
 .payments-file-input {
   @apply hidden;
 }
+.payout-page-container .payout-ready-filter input[type="checkbox"] {
+  appearance: auto;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.payout-page-container .payout-ready-filter input[type="checkbox"]:focus {
+  box-shadow: none;
+}
 
 /* ── Header ─────────────────────────────────────────── */
 .payments-header {

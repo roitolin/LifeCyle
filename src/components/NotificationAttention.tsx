@@ -2,18 +2,14 @@ import { useState } from "react";
 import { Alert, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { useNotificationAttention } from "@/providers/NotificationAttentionProvider";
 import { colors } from "@/theme";
+import AnimatedCountBadge from "@/components/AnimatedCountBadge";
 import { attentionLabel, attentionReasons, requestTarget, type AttentionNotification } from "@/utils/notificationAttention";
 
 export const attentionColor = "#b42332";
 export const attentionHighlight = { backgroundColor: "#fdf7f7" };
 
 export function AttentionCount({ count = 0, style }: { count?: number; style?: StyleProp<ViewStyle> }) {
-  if (count <= 0) return null;
-  return (
-    <View style={[styles.count, style]} accessibilityLabel={`${count} unread`}>
-      <Text style={styles.countText}>{count}</Text>
-    </View>
-  );
+  return <AnimatedCountBadge count={count} label={`${count} unread`} style={[styles.count, style]} textStyle={styles.countText} />;
 }
 
 export function AttentionReason({ items }: { items: AttentionNotification[] }) {

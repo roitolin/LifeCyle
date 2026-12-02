@@ -675,7 +675,7 @@ export default function MyServiceRequestsPage({ detailRequestId = '', showPaymen
 
     return (
       <div className="requests-shop-page requests-shop-page-detail requests-shop-page-payment">
-        <AccountTaskHeader title={balanceCheckout ? 'Balance Payment' : 'Payment'} profile={profile} showAccountNavigation />
+        <AccountTaskHeader title={balanceCheckout ? 'Balance Payment' : 'Payment'} showAccountNavigation />
         <main className="request-payment-page">
           <Link className="request-payment-back" to={backTo} replace>
             <span aria-hidden="true">←</span> {returnToRequest ? 'Back to request' : 'Back to requests'}
@@ -711,7 +711,7 @@ export default function MyServiceRequestsPage({ detailRequestId = '', showPaymen
 
   return (
     <div className={`requests-shop-page${detailRequestId ? ' requests-shop-page-detail' : ''}`}>
-      <AccountTaskHeader title={detailRequestId ? 'Request Details' : 'My Service Requests'} profile={profile} showAccountNavigation />
+      <AccountTaskHeader title={detailRequestId ? 'Request Details' : 'My Service Requests'} showAccountNavigation />
 
       {!detailRequestId ? <main className="requests-main">
         <div className="page-back-row"><PageBackButton fallbackTo="/user/profile" /></div>
@@ -1179,15 +1179,6 @@ export default function MyServiceRequestsPage({ detailRequestId = '', showPaymen
                       <div className="requests-detail-wide"><span>Shop address</span><strong>{detail.shopAddress || 'Not available'}</strong></div>
                     </div>
                     <div className="requests-contact-actions" aria-label="Shop contact actions">
-                      <a
-                        className={`requests-contact-action${detail.shopContactNumber ? '' : ' is-disabled'}`}
-                        href={detail.shopContactNumber ? `tel:${detail.shopContactNumber.replace(/[^\d+]/g, '')}` : undefined}
-                        aria-disabled={!detail.shopContactNumber}
-                        onClick={event => { if (!detail.shopContactNumber) event.preventDefault() }}
-                      >
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7A2 2 0 0 1 22 16.9Z" /></svg>
-                        <span>Call shop</span>
-                      </a>
                       <button
                         type="button"
                         className={`requests-contact-action${detail.shopId ? '' : ' is-disabled'}`}

@@ -91,7 +91,8 @@ async function getGrantedNotificationPermissions() {
   if (!Notifications) return false;
 
   let permissions = await Notifications.getPermissionsAsync();
-  if (permissions.granted) return true;
+  if (permissions.granted || permissions.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL) return true;
+  if (!permissions.canAskAgain) return false;
 
   permissions = await Notifications.requestPermissionsAsync({
     ios: {
@@ -100,7 +101,7 @@ async function getGrantedNotificationPermissions() {
       allowSound: true,
     },
   });
-  return permissions.granted;
+  return permissions.granted || permissions.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
 }
 
 function getProjectId() {

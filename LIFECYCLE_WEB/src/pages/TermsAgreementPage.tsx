@@ -5,15 +5,12 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { ensureOwnUserProfile } from '@/lib/userProfile'
 import { getTermsReturnPath, needsTermsAgreement } from '@/lib/termsAgreement'
+import { getPostSignInPath } from '@/utils/authRedirect'
 import { termsSections } from '@/data/termsSections'
 import LoadingStatus from '@/components/LoadingStatus'
 import './TermsAgreementPage.css'
 
 const EFFECTIVE_DATE = 'April 2, 2026'
-
-function defaultDestination(role: string | null | undefined) {
-  return role === 'super_admin' || role === 'admin' ? '/admin/dashboard' : '/funeral'
-}
 
 export default function TermsAgreementPage() {
   const navigate = useNavigate()
@@ -52,7 +49,7 @@ export default function TermsAgreementPage() {
 
         const profile = await ensureOwnUserProfile(currentUser)
         if (!active) return
-        const nextPath = getTermsReturnPath(requestedDestination, defaultDestination(profile.role))
+        const nextPath = getPostSignInPath(profile.role, getTermsReturnPath(requestedDestination, ''), '/funeral')
         if (!needsTermsAgreement(profile)) {
           navigate(nextPath, { replace: true })
           return

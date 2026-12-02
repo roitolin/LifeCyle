@@ -1,24 +1,34 @@
 import { useCallback, useEffect, useRef, useState, type PropsWithChildren } from "react";
-import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
+import { AppState, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { addNetworkStateListener, getNetworkStateAsync, type NetworkState } from "expo-network";
 import * as SplashScreen from "expo-splash-screen";
 import { colors } from "@/theme";
 
-type StartupConnection = "checking" | "offline" | "ready";
+type Connection = "checking" | "offline" | "online";
 
 function isOffline(state: NetworkState) {
   return state.isConnected === false || state.isInternetReachable === false;
 }
 
 export default function StartupConnectionGate({ children }: PropsWithChildren) {
-  const [connection, setConnection] = useState<StartupConnection>("checking");
+  const [{ connection, started }, setNetwork] = useState<{ connection: Connection; started: boolean }>({
+    connection: "checking",
+    started: false,
+  });
+  const [dismissed, setDismissed] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const checkSequence = useRef(0);
-  const ready = connection === "ready";
 
   const reportNetwork = useCallback((state: NetworkState) => {
-    setConnection(current => current === "ready" || !isOffline(state) ? "ready" : "offline");
+    const offline = isOffline(state);
+    setNetwork(current => ({
+      connection: offline ? "offline" : "online",
+      started: current.started || !offline,
+    }));
+    if (!offline) {
+      setDismissed(false);
+    }
     setRetrying(false);
   }, []);
 
@@ -30,13 +40,12 @@ export default function StartupConnectionGate({ children }: PropsWithChildren) {
       if (request === checkSequence.current) reportNetwork(state);
     } catch {
       if (request !== checkSequence.current) return;
-      setConnection(current => current === "checking" ? "ready" : current);
+      setNetwork(current => current.connection === "checking" ? { connection: "online", started: true } : current);
       setRetrying(false);
     }
   }, [reportNetwork]);
 
   useEffect(() => {
-    if (ready) return;
     const network = addNetworkStateListener(state => {
       checkSequence.current += 1;
       reportNetwork(state);
@@ -50,9 +59,45 @@ export default function StartupConnectionGate({ children }: PropsWithChildren) {
       network.remove();
       foreground.remove();
     };
-  }, [check, ready, reportNetwork]);
+  }, [check, reportNetwork]);
 
-  if (ready) return <>{children}</>;
+  if (started) {
+    return (
+      <View style={styles.app}>
+        {children}
+        <Modal
+          visible={connection === "offline" && !dismissed}
+          transparent
+          onRequestClose={() => setDismissed(true)}
+        >
+          <View style={styles.overlay}>
+            <View style={styles.dialog} accessibilityViewIsModal>
+              <Text style={styles.dialogTitle} accessibilityRole="header">No internet connection</Text>
+              <Text style={styles.dialogBody}>Connect to Wi-Fi or mobile data to continue.</Text>
+              <View style={styles.actions}>
+                <Pressable
+                  accessibilityRole="button"
+                  style={styles.close}
+                  onPress={() => setDismissed(true)}
+                >
+                  <Text style={styles.closeText}>Close</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ busy: retrying, disabled: retrying }}
+                  disabled={retrying}
+                  style={({ pressed }) => [styles.button, styles.retryButton, pressed && styles.buttonPressed]}
+                  onPress={() => void check()}
+                >
+                  <Text style={styles.buttonText}>{retrying ? "Checking…" : "Try again"}</Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        </Modal>
+      </View>
+    );
+  }
   if (connection === "checking") return <View style={styles.screen} />;
 
   return (
@@ -78,6 +123,15 @@ export default function StartupConnectionGate({ children }: PropsWithChildren) {
 }
 
 const styles = StyleSheet.create({
+  app: { flex: 1 },
+  overlay: { flex: 1, justifyContent: "center", alignItems: "center", padding: 24, backgroundColor: "rgba(26,40,35,0.45)" },
+  dialog: { width: "100%", maxWidth: 370, padding: 20, borderRadius: 10, backgroundColor: colors.surface },
+  dialogTitle: { color: colors.text, fontSize: 19, fontWeight: "700" },
+  dialogBody: { color: colors.textMuted, marginTop: 8, fontSize: 15, lineHeight: 21 },
+  actions: { flexDirection: "row", justifyContent: "flex-end", flexWrap: "wrap", gap: 8, marginTop: 18 },
+  close: { minHeight: 44, paddingHorizontal: 14, alignItems: "center", justifyContent: "center" },
+  closeText: { color: colors.primary, fontWeight: "700", fontSize: 14 },
+  retryButton: { marginTop: 0 },
   screen: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 24, backgroundColor: colors.surfaceWarm },
   content: { width: "100%", maxWidth: 360, alignItems: "center", gap: 12 },
   icon: { width: 68, height: 68, borderRadius: 34, backgroundColor: colors.surfaceMuted, alignItems: "center", justifyContent: "center" },

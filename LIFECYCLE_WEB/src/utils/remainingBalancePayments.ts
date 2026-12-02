@@ -128,6 +128,7 @@ export async function submitOnlineBalancePayment(input: {
       requestId: input.requestId,
       paymentMethod: 'ANY',
       platform: 'web',
+      returnUrl: window.location.href,
     },
   })
   if (error) throw new Error(await getFunctionErrorMessage(error))

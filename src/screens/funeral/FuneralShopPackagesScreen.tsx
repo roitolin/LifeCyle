@@ -159,16 +159,15 @@ export default function FuneralShopPackagesScreen({ navigation }: any) {
 
     setSaving(true);
     try {
-      const { error } = await supabase.from("funeral_shop_packages").upsert({
-        id: packageRow.id,
+      const { data, error } = await supabase.from("funeral_shop_packages").upsert({
         shopId: user.uid,
         items,
         active: true,
         updatedAt: new Date().toISOString(),
-      }, { onConflict: "shopId" });
+      }, { onConflict: "shopId" }).select("id, shopId, items, active").single();
       if (error) throw error;
+      setPackageRow(data as ShopPackage);
       Alert.alert("Saved", "Your shop package is ready for your products.");
-      await loadPackage();
     } catch (error: any) {
       Alert.alert("Save failed", error?.message || "Unable to save your package setup.");
     } finally {

@@ -13,6 +13,7 @@ import { colors, radii, spacing } from '@/theme';
 import ProductSearchFilterButton from '@/components/ProductSearchFilterButton';
 import { formatPhilippinePeso } from '@/utils/funeralCatalog';
 import { summarizeProductRatings } from '@/utils/productRatings';
+import { filterProductsByStars, ratingFilterModes, type RatingFilterMode } from "../../../shared/productRatingFilter";
 import { loadFavoriteProductIds, subscribeFavoriteProducts, toggleFavoriteProduct } from '@/utils/favoriteProducts';
 
 type ProductVariation = { name: string; imageUrl?: string | null };
@@ -80,7 +81,8 @@ export default function FuneralSearchScreen({ navigation, route }: any) {
   const [sortBy, setSortBy] = useState<ProductSort>('name');
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
-  const [minimumRating, setMinimumRating] = useState(0);
+  const [ratingStars, setRatingStars] = useState(0);
+  const [ratingMode, setRatingMode] = useState<RatingFilterMode>("exact");
   const [filtersVisible, setFiltersVisible] = useState(false);
   const [favoriteProductIds, setFavoriteProductIds] = useState<Set<string>>(() => new Set());
   const filterBackdropOpacity = useRef(new Animated.Value(0)).current;
@@ -135,26 +137,27 @@ export default function FuneralSearchScreen({ navigation, route }: any) {
         .join(' ').toLowerCase().includes(normalizedQuery);
       const matchesShop = selectedShopId === 'all' || product.shopId === selectedShopId;
       const price = Number(product.price) || 0;
-      const matchesRating = minimumRating === 0 || product.rating >= minimumRating;
-      return matchesQuery && matchesShop && matchesRating && price >= effectiveMin && price <= effectiveMax;
+      return matchesQuery && matchesShop && price >= effectiveMin && price <= effectiveMax;
     });
-    return [...filtered].sort((a, b) => {
+    filtered.sort((a, b) => {
       if (sortBy === 'price_low') return Number(a.price) - Number(b.price);
       if (sortBy === 'price_high') return Number(b.price) - Number(a.price);
       return a.name.localeCompare(b.name);
     });
-  }, [maxPrice, minPrice, minimumRating, normalizedQuery, products, selectedShopId, showAllProducts, sortBy]);
+    return filterProductsByStars(filtered, ratingStars, ratingMode);
+  }, [maxPrice, minPrice, normalizedQuery, products, ratingMode, ratingStars, selectedShopId, showAllProducts, sortBy]);
 
   const activeFilterCount = (selectedShopId === 'all' ? 0 : 1)
     + (sortBy === 'name' ? 0 : 1)
     + (minPrice.trim() || maxPrice.trim() ? 1 : 0)
-    + (minimumRating > 0 ? 1 : 0);
+    + (ratingStars > 0 ? 1 : 0);
   const clearFilters = () => {
     setSelectedShopId('all');
     setSortBy('name');
     setMinPrice('');
     setMaxPrice('');
-    setMinimumRating(0);
+    setRatingStars(0);
+    setRatingMode("exact");
   };
   const openProductFilters = () => {
     filterBackdropOpacity.stopAnimation();
@@ -389,25 +392,41 @@ export default function FuneralSearchScreen({ navigation, route }: any) {
 
                 <View style={styles.filterSection}>
                   <Text style={styles.filterLabel}>RATING</Text>
+                  <View style={styles.filterChips}>
+                    {ratingFilterModes.map(mode => {
+                      const selected = ratingMode === mode.value;
+                      return (
+                        <TouchableOpacity
+                          key={mode.value}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected }}
+                          style={[styles.filterChip, selected && styles.filterChipActive]}
+                          onPress={() => setRatingMode(mode.value)}
+                        >
+                          <Text style={[styles.filterChipText, selected && styles.filterChipTextActive]}>{mode.label}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
                   <View style={styles.ratingFilterList}>
                     {[5, 4, 3, 2, 1].map((value) => {
-                      const selected = minimumRating === value;
+                      const selected = ratingStars === value;
                       return (
                         <TouchableOpacity
                           key={value}
-                          accessibilityLabel={`${value} stars and up`}
+                          accessibilityLabel={`${value} ${value === 1 ? "star" : "stars"}${ratingMode === "minimum" ? " and up" : ""}`}
                           accessibilityRole='button'
                           accessibilityState={{ selected }}
                           activeOpacity={0.75}
                           style={[styles.ratingFilterRow, selected && styles.ratingFilterRowActive]}
-                          onPress={() => setMinimumRating((current) => current === value ? 0 : value)}
+                          onPress={() => setRatingStars((current) => current === value ? 0 : value)}
                         >
                           <View style={styles.ratingStars}>
                             {Array.from({ length: 5 }, (_, index) => (
                               <Ionicons key={index} name={index < value ? 'star' : 'star-outline'} size={17} color={index < value ? '#f3ad24' : colors.textMuted} />
                             ))}
                           </View>
-                          <Text style={styles.ratingFilterText}>&amp; up</Text>
+                          <Text style={styles.ratingFilterText}>{ratingMode === "minimum" ? "& Up" : value}</Text>
                         </TouchableOpacity>
                       );
                     })}

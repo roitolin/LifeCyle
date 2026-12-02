@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { Session } from '@supabase/supabase-js';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import * as WebBrowser from 'expo-web-browser';
@@ -13,6 +14,7 @@ type SocialProvider = 'google' | 'facebook';
 type SocialAuthButtonsProps = {
   disabled?: boolean;
   onError: (title: string, message: string) => void;
+  onSignedIn?: (session: Session) => Promise<void>;
 };
 
 const providerLabel: Record<SocialProvider, string> = {
@@ -83,9 +85,9 @@ async function createSessionFromRedirect(url: string) {
 
   const code = query.get('code');
   if (code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
     if (error) throw error;
-    return;
+    return data.session;
   }
 
   const accessToken = hash.get('access_token') || query.get('access_token');
@@ -94,14 +96,15 @@ async function createSessionFromRedirect(url: string) {
     throw new Error('The sign-in provider did not return a valid session.');
   }
 
-  const { error } = await supabase.auth.setSession({
+  const { data, error } = await supabase.auth.setSession({
     access_token: accessToken,
     refresh_token: refreshToken,
   });
   if (error) throw error;
+  return data.session;
 }
 
-export default function SocialAuthButtons({ disabled = false, onError }: SocialAuthButtonsProps) {
+export default function SocialAuthButtons({ disabled = false, onError, onSignedIn }: SocialAuthButtonsProps) {
   const [activeProvider, setActiveProvider] = useState<SocialProvider | null>(null);
 
   const signIn = async (provider: SocialProvider) => {
@@ -124,7 +127,8 @@ export default function SocialAuthButtons({ disabled = false, onError }: SocialA
 
       const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
       if (result.type === 'success') {
-        await createSessionFromRedirect(result.url);
+        const session = await createSessionFromRedirect(result.url);
+        if (session) await onSignedIn?.(session);
       }
     } catch (error) {
       onError(

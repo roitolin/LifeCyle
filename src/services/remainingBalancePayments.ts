@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient';
+import { canReturnToApp } from './appCheckoutBrowser';
 
 export type BalancePaymentMethod = 'cash' | 'wallet' | 'bank';
 export type BalanceRequest = {
@@ -167,6 +168,7 @@ export async function submitOnlineBalancePayment(input: {
       requestId: input.requestId,
       paymentMethod: 'ANY',
       platform: 'mobile',
+      returnToApp: canReturnToApp,
     },
   });
   if (error) throw new Error(await getFunctionErrorMessage(error));

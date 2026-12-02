@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState } from "react-native";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/services/supabaseClient";
-import { markNotificationsRead } from "@/utils/supabaseNotifications";
+import { fetchUnreadNotificationTypesForUser, markNotificationsRead } from "@/utils/supabaseNotifications";
 import { DEFAULT_NOTIFICATION_PREFERENCES, filterNotificationsByPreferences, getNotificationPreferences, subscribeNotificationPreferences, type NotificationPreferences } from "@/utils/notificationPreferences";
 import {
   attentionArea, attentionRecordColumns, attentionRecordRef, attentionTarget, attentionTypes, latestAttentionEvents, needsAttention,
@@ -14,6 +14,7 @@ const PAGE_SIZE = 500;
 const RECORD_BATCH_SIZE = 100;
 const AttentionContext = createContext({
   items: EMPTY,
+  unreadCount: 0,
   markRead: async (_ids: string[]) => {},
   refresh: async () => {},
 });
@@ -53,12 +54,13 @@ export function NotificationAttentionProvider({ children }: PropsWithChildren) {
   const admin = role === "admin" || role === "super_admin";
   const scope = userId ? `${userId}:${admin}` : undefined;
   const [snapshot, setSnapshot] = useState<{ userId: string; admin: boolean; items: AttentionNotification[] }>();
+  const [unreadNotifications, setUnreadNotifications] = useState<{ userId: string; items: { type: string }[] }>();
   const [preferences, setPreferences] = useState<{ userId: string; settings: NotificationPreferences }>();
   const revision = useRef(0);
   const activeScope = useRef<string | undefined>(undefined);
 
   useEffect(() => {
-    if (!userId || admin) return;
+    if (!userId) return;
     let active = true;
     let changed = false;
     const unsubscribe = subscribeNotificationPreferences(userId, settings => {
@@ -69,11 +71,16 @@ export function NotificationAttentionProvider({ children }: PropsWithChildren) {
       if (active && !changed) setPreferences({ userId, settings });
     });
     return () => { active = false; unsubscribe(); };
-  }, [admin, userId]);
+  }, [userId]);
 
   const refresh = useCallback(async () => {
     if (!userId || activeScope.current !== scope) return;
     const version = ++revision.current;
+    void fetchUnreadNotificationTypesForUser(userId).then(items => {
+      if (version === revision.current) setUnreadNotifications({ userId, items });
+    }).catch(error => {
+      if (__DEV__) console.warn("Unable to refresh the unread notification count:", error);
+    });
     const types = attentionTypes(admin);
     const loadEvents = async (read: boolean, since?: string) => {
       const events: AttentionEvent[] = [];
@@ -175,12 +182,17 @@ export function NotificationAttentionProvider({ children }: PropsWithChildren) {
       : current);
     await refresh();
   }, [refresh, scope, userId]);
+  const settings = preferences?.userId === userId && preferences ? preferences.settings : DEFAULT_NOTIFICATION_PREFERENCES;
   const items = useMemo(() => {
     if (!userId || snapshot?.userId !== userId || snapshot.admin !== admin) return EMPTY;
     if (admin) return snapshot.items;
-    const settings = preferences?.userId === userId ? preferences.settings : DEFAULT_NOTIFICATION_PREFERENCES;
     return filterNotificationsByPreferences(snapshot.items, settings);
-  }, [admin, preferences, snapshot, userId]);
-  const value = useMemo(() => ({ items, markRead, refresh }), [items, markRead, refresh]);
+  }, [admin, settings, snapshot, userId]);
+  const unreadCount = useMemo(() =>
+    userId && unreadNotifications?.userId === userId
+      ? filterNotificationsByPreferences(unreadNotifications.items, settings).length
+      : 0,
+  [settings, unreadNotifications, userId]);
+  const value = useMemo(() => ({ items, unreadCount, markRead, refresh }), [items, unreadCount, markRead, refresh]);
   return <AttentionContext.Provider value={value}>{children}</AttentionContext.Provider>;
 }

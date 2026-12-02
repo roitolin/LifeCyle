@@ -18,6 +18,135 @@
 .user-filter-reset {
   @apply min-w-[104px];
 }
+.admin-user-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.admin-user-dialog {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: min(440px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--admin-border);
+  border-radius: 6px;
+  background: var(--admin-surface);
+  color: var(--admin-ink);
+}
+
+.admin-user-dialog::backdrop {
+  background: rgb(28 41 36 / 42%);
+}
+
+.admin-user-dialog header {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--admin-border);
+}
+
+.admin-user-dialog header h2 {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.35;
+}
+
+.admin-user-dialog header p {
+  margin: 5px 0 0;
+  color: var(--admin-muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.admin-user-dialog form {
+  display: grid;
+  gap: 16px;
+  padding: 18px 20px;
+}
+
+.admin-user-dialog-field {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.admin-user-dialog-field :is(input, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid #bfcac5;
+  border-radius: 4px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+}
+
+.admin-user-dialog-field textarea {
+  resize: vertical;
+}
+
+.admin-user-dialog :is(input, textarea, button):focus-visible {
+  outline: 2px solid var(--admin-accent);
+  outline-offset: 2px;
+}
+
+.admin-user-dialog footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.admin-user-dialog footer button {
+  min-height: 40px;
+  padding: 7px 12px;
+  border: 1px solid #bfcac5;
+  border-radius: 4px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.admin-user-dialog footer button:not(:disabled):hover {
+  background: #f3f5f4;
+}
+
+.admin-user-dialog footer .admin-user-dialog-submit {
+  border-color: #a62430;
+  background: #a62430;
+  color: #fff;
+}
+
+.admin-user-dialog footer .admin-user-dialog-submit:not(:disabled):hover {
+  background: #8b1e28;
+}
+
+.admin-user-dialog footer button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.admin-delete-explanation,
+.admin-delete-error {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.admin-delete-error {
+  color: #a62430;
+}
+
 .user-account-status-cell {
   @apply min-w-[190px] flex flex-col items-start gap-[5px];
 }

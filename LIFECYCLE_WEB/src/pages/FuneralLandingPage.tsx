@@ -3,7 +3,7 @@ import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import BrandLogo from '@/components/BrandLogo'
-import AnnouncementDropdown from '@/components/AnnouncementDropdown'
+import AnnouncementLink from '@/components/AnnouncementLink'
 import NotificationDropdown from '@/components/NotificationDropdown'
 import HeaderAccountMenu from '@/components/HeaderAccountMenu'
 import MarketplaceFooter from '@/components/MarketplaceFooter'
@@ -12,9 +12,11 @@ import ProductRating from '@/components/ProductRating'
 import { ProductGridSkeleton } from '@/components/ContentSkeleton'
 import ImageWithSkeleton from '@/components/ImageWithSkeleton'
 import { createMarketplaceResource, earliestShopExpiry, useMarketplaceResource } from '@/hooks/useMarketplaceResource'
+import { shopDirectoryResource } from '@/lib/marketplaceShops'
 import { useProductScrollReveal } from '@/hooks/useProductScrollReveal'
 import { loadFuneralCart } from '@/utils/funeralCart'
 import { summarizeProductRatings } from '@/utils/productRatings'
+import { filterProductsByStars, ratingFilterModes, type RatingFilterMode } from '../../../shared/productRatingFilter'
 import './FuneralLandingPage.css'
 
 /* â”€â”€ Types â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
@@ -34,9 +36,7 @@ type Product = {
   ratingCount: number
 }
 
-type Shop = { id: string; shopName: string; generalLocation: string }
 const EMPTY_PRODUCTS: Product[] = []
-const EMPTY_SHOPS: Shop[] = []
 const MOBILE_HEADER = '(max-width: 768px)'
 const SORT_REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
 
@@ -87,7 +87,7 @@ const catalogResource = createMarketplaceResource(async () => {
       id, name, description, price, stock, "imageUrl", "shopId", "downpaymentEnabled", "downpaymentAmount", "downpaymentPercentage",
       funeral_product_images ( "imageUrl", "displayOrder" ),
       funeral_product_ratings ( rating ),
-      funeral_shops!inner ( "shopName", "shopAddress", "generalLocation", "paidUntil" )
+      funeral_shops!inner ( "shopName", "paidUntil" )
     `)
     .eq('active', true)
     .gt('stock', 0)
@@ -97,17 +97,9 @@ const catalogResource = createMarketplaceResource(async () => {
   if (error) throw error
 
   const rows = (data ?? []) as any[]
-  const shopMap = new Map<string, Shop>()
   const products: Product[] = rows.map(row => {
     const shopId = String(row.shopId ?? '')
     const shop = row.funeral_shops
-    if (!shopMap.has(shopId)) {
-      shopMap.set(shopId, {
-        id: shopId,
-        shopName: String(shop?.shopName ?? 'Shop'),
-        generalLocation: String(shop?.generalLocation ?? shop?.shopAddress ?? ''),
-      })
-    }
     const rating = summarizeProductRatings(row.funeral_product_ratings)
     return {
       id: String(row.id),
@@ -127,8 +119,7 @@ const catalogResource = createMarketplaceResource(async () => {
   })
 
   products.sort((a, b) => a.name.localeCompare(b.name))
-  const shops = Array.from(shopMap.values()).sort((a, b) => a.shopName.localeCompare(b.shopName))
-  return { data: { products, shops }, expiresAt: earliestShopExpiry(rows.map(row => row.funeral_shops?.paidUntil)) }
+  return { data: products, expiresAt: earliestShopExpiry(rows.map(row => row.funeral_shops?.paidUntil)) }
 })
 
 function preloadProductDetail() {
@@ -174,10 +165,8 @@ function SearchIcon() {
 export default function FuneralLandingPage() {
   const viewer = useOutletContext<User | null>()
   const viewerId = viewer?.id ?? null
-  const [userProfile,     setUserProfile]     = useState<any>(null)
-  const { data: catalog, loading, error } = useMarketplaceResource(catalogResource, viewerId, 'Unable to load products.')
-  const products = catalog?.products ?? EMPTY_PRODUCTS
-  const shops = catalog?.shops ?? EMPTY_SHOPS
+  const { data: products = EMPTY_PRODUCTS, loading, error } = useMarketplaceResource(catalogResource, viewerId, 'Unable to load products.')
+  const { data: shops = [] } = useMarketplaceResource(shopDirectoryResource, viewerId, 'Unable to load shops.')
   const [cartCount, setCartCount] = useState(0)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const mobileMenuCloseRef = useRef<HTMLButtonElement>(null)
@@ -188,21 +177,12 @@ export default function FuneralLandingPage() {
   const [selectedShopId,   setSelectedShopId]   = useState('all')
   const [minPrice,         setMinPrice]          = useState('')
   const [maxPrice,         setMaxPrice]          = useState('')
-  const [minimumRating, setMinimumRating] = useState(0)
+  const [ratingStars, setRatingStars] = useState(0)
+  const [ratingMode, setRatingMode] = useState<RatingFilterMode>('exact')
   const [sortBy,           setSortBy]            = useState('Relevance')
   const [page,             setPage]              = useState(1)
   const [filtersOpen,      setFiltersOpen]       = useState(false)
   const PAGE_SIZE = 20
-
-  useEffect(() => {
-    if (!viewerId) return
-    const controller = new AbortController()
-    void supabase.from('users').select('fullName, photoURL, gender').eq('id', viewerId)
-      .abortSignal(controller.signal).maybeSingle().then(({ data }) => {
-        if (!controller.signal.aborted) setUserProfile(data)
-      })
-    return () => controller.abort()
-  }, [viewerId])
 
   /* Derived filtered + sorted list */
   const filtered = useMemo(() => {
@@ -214,22 +194,22 @@ export default function FuneralLandingPage() {
       const shopOk = selectedShopId === 'all' || p.shopId === selectedShopId
       const priceOk = p.price >= min && p.price <= max
       const qOk    = !q || normalize(`${p.name} ${p.description} ${p.shopName}`).includes(q)
-      return shopOk && priceOk && qOk && p.rating >= minimumRating
+      return shopOk && priceOk && qOk
     })
 
     if (sortBy === 'Price')      list = [...list].sort((a, b) => a.price - b.price)
     else if (sortBy === 'Latest') list = [...list].reverse()
     else if (sortBy === 'Top Sales') list = [...list].sort((a, b) => b.stock - a.stock)
 
-    return list
-  }, [products, queryText, selectedShopId, minPrice, maxPrice, sortBy, minimumRating])
+    return filterProductsByStars(list, ratingStars, ratingMode)
+  }, [products, queryText, selectedShopId, minPrice, maxPrice, sortBy, ratingStars, ratingMode])
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const paginated  = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
   const visibleProductKey = paginated.map(product => product.id).join('|')
   const productGridRef = useProductScrollReveal<HTMLDivElement>(visibleProductKey)
   const sortPositions = useRef<Map<string, { x: number; y: number }> | null>(null)
-  const activeFilterCount = Number(selectedShopId !== 'all') + Number(Boolean(minPrice)) + Number(Boolean(maxPrice)) + Number(minimumRating > 0)
+  const activeFilterCount = Number(selectedShopId !== 'all') + Number(Boolean(minPrice)) + Number(Boolean(maxPrice)) + Number(ratingStars > 0)
 
   function changeSort(option: string) {
     const grid = productGridRef.current
@@ -278,7 +258,8 @@ export default function FuneralLandingPage() {
     setSelectedShopId('all')
     setMinPrice('')
     setMaxPrice('')
-    setMinimumRating(0)
+    setRatingStars(0)
+    setRatingMode('exact')
     setQueryText('')
     setSortBy('Relevance')
     setPage(1)
@@ -382,10 +363,6 @@ export default function FuneralLandingPage() {
         onClose={() => setMobileMenuOpen(false)}
         closeButtonRef={mobileMenuCloseRef}
         isLoggedIn={isLoggedIn}
-        userName={userProfile?.fullName}
-        userEmail={viewer?.email}
-        photoUrl={userProfile?.photoURL}
-        gender={userProfile?.gender}
         accountPath={accountPath}
         serviceRequestsPath={serviceRequestsPath}
         helpPath={helpPath}
@@ -399,13 +376,13 @@ export default function FuneralLandingPage() {
             <Link to="/seller">Shop Center</Link>
           </div>
           <div className="sp-topbar-right">
-            <AnnouncementDropdown />
+            <AnnouncementLink />
             {isLoggedIn && !mobileHeader && <NotificationDropdown variant="seller-centre" />}
             <Link to={helpPath}>Help Centre</Link>
             {isLoggedIn && <span className="sp-divider" aria-hidden="true">|</span>}
             {isLoggedIn
               ? (
-                <HeaderAccountMenu profile={userProfile} fallbackName={viewer?.email} showNotifications={false} />
+                <HeaderAccountMenu showNotifications={false} />
               )
               : <><Link to="/register" className="sp-signup">Sign Up</Link><Link to="/login">Login</Link></>}
           </div>
@@ -461,6 +438,12 @@ export default function FuneralLandingPage() {
         </div>
       </header>
 
+      {mobileHeader && (
+        <Link to="/#install-app" className="sp-mobile-app-link">
+          Download Mobile App
+        </Link>
+      )}
+
       {/* â”€â”€ Body â”€â”€ */}
       <div className="sp-body">
         <div className="sp-body-inner">
@@ -496,24 +479,22 @@ export default function FuneralLandingPage() {
             </div>
 
             {/* Shop Filter */}
-            {shops.length > 0 && (
-              <div className="sp-filter-block">
-                <button type="button" className="sp-filter-shops-link" onClick={() => navigate('/funeral/shops')}>
-                  Funeral Shops
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
-                </button>
-                <label className="sp-checkbox-row">
-                  <input type="radio" name="shop" checked={selectedShopId === 'all'} onChange={() => { setSelectedShopId('all'); setPage(1) }} />
-                  <span>All Verified Shops</span>
+            <div className="sp-filter-block">
+              <button type="button" className="sp-filter-shops-link" onClick={() => navigate('/funeral/shops')}>
+                Funeral Shops
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+              </button>
+              <label className="sp-checkbox-row">
+                <input type="radio" name="shop" checked={selectedShopId === 'all'} onChange={() => { setSelectedShopId('all'); setPage(1) }} />
+                <span>All Verified Shops</span>
+              </label>
+              {shops.map(s => (
+                <label key={s.id} className="sp-checkbox-row">
+                  <input type="radio" name="shop" checked={selectedShopId === s.id} onChange={() => { setSelectedShopId(s.id); setPage(1) }} />
+                  <span>{s.shopName}</span>
                 </label>
-                {shops.map(s => (
-                  <label key={s.id} className="sp-checkbox-row">
-                    <input type="radio" name="shop" checked={selectedShopId === s.id} onChange={() => { setSelectedShopId(s.id); setPage(1) }} />
-                    <span>{s.shopName}</span>
-                  </label>
-                ))}
-              </div>
-            )}
+              ))}
+            </div>
 
             {/* Price Range */}
             <div className="sp-filter-block">
@@ -547,19 +528,27 @@ export default function FuneralLandingPage() {
             {/* Rating */}
             <div className="sp-filter-block">
               <div className="sp-filter-title">Rating</div>
+              <div className="sp-rating-modes" role="group" aria-label="Rating match">
+                {ratingFilterModes.map(mode => (
+                  <button key={mode.value} type="button" aria-pressed={ratingMode === mode.value}
+                    onClick={() => { setRatingMode(mode.value); setPage(1) }}>
+                    {mode.label}
+                  </button>
+                ))}
+              </div>
               {[5, 4, 3, 2, 1].map(r => (
                 <button
                   key={r}
                   type="button"
-                  className={`sp-rating-row${minimumRating === r ? ' is-selected' : ''}`}
-                  aria-label={`${r} stars and up`}
-                  aria-pressed={minimumRating === r}
-                  onClick={() => { setMinimumRating(current => current === r ? 0 : r); setPage(1) }}
+                  className={`sp-rating-row${ratingStars === r ? ' is-selected' : ''}`}
+                  aria-label={`${r} ${r === 1 ? 'star' : 'stars'}${ratingMode === 'minimum' ? ' and up' : ''}`}
+                  aria-pressed={ratingStars === r}
+                  onClick={() => { setRatingStars(current => current === r ? 0 : r); setPage(1) }}
                 >
                   {Array.from({ length: 5 }, (_, i) => (
                     <span key={i} className={i < r ? 'sp-star full' : 'sp-star'}>{'\u2605'}</span>
                   ))}
-                  <span className="sp-rating-up">&amp; Up</span>
+                  <span className="sp-rating-up">{ratingMode === 'minimum' ? '& Up' : r}</span>
                 </button>
               ))}
             </div>

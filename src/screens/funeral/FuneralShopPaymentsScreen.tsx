@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useMemo, useState, type ComponentProps } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import {
+  calculateShopWithdrawalBalance, createWithdrawalReceiptRecord, getShopWithdrawalStatusLabel,
+  isSameShopWithdrawal, mergeShopWithdrawalRecords, shopHasWithdrawalToday, withdrawalUsesBalance,
+  SHOP_DAILY_WITHDRAWAL_LIMIT, SHOP_WITHDRAWAL_ALREADY_REQUESTED, SHOP_WITHDRAWAL_LIMIT_TEXT,
+  type ShopWithdrawalRecord,
+} from "../../../shared/shopWithdrawalBalance";
 import { ActivityIndicator, Alert, AppState, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useIsFocused } from "@react-navigation/native";
@@ -41,20 +47,7 @@ type ShopPayoutAccount = {
   active: boolean;
   verifiedByAdmin: boolean;
 };
-type ShopWithdrawalRecord = {
-  id: string;
-  shopId: string;
-  amount: number | string;
-  channelCode: string;
-  accountName: string;
-  accountNumber: string;
-  referenceNo: string;
-  payoutId?: string | null;
-  status: string;
-  failureCode?: string | null;
-  createdAt?: string | null;
-  completedAt?: string | null;
-};
+type WithdrawalLedger = { shopId: string; rows: ShopWithdrawalRecord[] | null; failed: boolean };
 type PaymentRequest = {
   id: string;
   requesterId: string;
@@ -247,9 +240,13 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
   const [filter, setFilter] = useState<PaymentFilter>("all");
   const [requests, setRequests] = useState<PaymentRequest[]>([]);
   const [withdrawalSales, setWithdrawalSales] = useState<PaymentRequest[]>([]);
-  const [shopWithdrawals, setShopWithdrawals] = useState<ShopWithdrawalRecord[]>([]);
+  const [withdrawalLedger, setWithdrawalLedger] = useState<WithdrawalLedger | null>(null);
+  const [withdrawalReceipts, setWithdrawalReceipts] = useState<ShopWithdrawalRecord[]>([]);
+  const [withdrawalDeduction, setWithdrawalDeduction] = useState<ShopWithdrawalRecord | null>(null);
+  const withdrawalLoadVersion = useRef(0);
   const [cashDeductionHistory, setCashDeductionHistory] = useState<CashDeductionHistory | null>(null);
   const [withdrawalAmountDraft, setWithdrawalAmountDraft] = useState("");
+  const [withdrawalClock, setWithdrawalClock] = useState(() => new Date());
   const [shopId, setShopId] = useState<string | null>(null);
   const [bankPayoutAccounts, setBankPayoutAccounts] = useState<ShopPayoutAccount[]>([]);
   const [selectedBankAccountId, setSelectedBankAccountId] = useState<string | null>(null);
@@ -265,6 +262,7 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
   }, [navigation, shopId]);
 
   const loadPayments = useCallback(async (refresh = false, background = false) => {
+    const withdrawalVersion = ++withdrawalLoadVersion.current;
     if (!background) {
       if (refresh) setRefreshing(true);
       else setLoading(true);
@@ -281,7 +279,7 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
         setShopId(null);
         setRequests([]);
         setWithdrawalSales([]);
-        setShopWithdrawals([]);
+        setWithdrawalLedger(null);
         setCashDeductionHistory(null);
         setBankPayoutAccounts([]);
         return;
@@ -302,7 +300,7 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
           .order("createdAt", { ascending: false }),
         supabase
           .from("shop_withdrawals")
-          .select('id, "shopId", amount, "channelCode", "accountName", "accountNumber", "referenceNo", "payoutId", status, "failureCode", "createdAt", "completedAt"')
+          .select('id, "shopId", amount, "channelCode", "accountName", "accountNumber", "referenceNo", "payoutId", status, "failureCode", "createdAt", "completedAt", "withdrawalDay", "providerStatus", "confirmedAt"')
           .eq("shopId", userId)
           .order("createdAt", { ascending: false }),
         withdrawalsOnly ? listCashCommissionDeductions(userId).catch(() => null) : Promise.resolve([]),
@@ -338,8 +336,17 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
         }
       }
 
-      setWithdrawalSales(allRequests.filter(isPaidXenditSale));
-      setShopWithdrawals(withdrawalsResult.error ? [] : ((withdrawalsResult.data || []) as ShopWithdrawalRecord[]));
+      if (withdrawalVersion === withdrawalLoadVersion.current) {
+        const ledgerShopId = userId;
+        setWithdrawalSales(allRequests.filter(isPaidXenditSale));
+        setWithdrawalLedger(previous => ({
+          shopId: ledgerShopId,
+          rows: withdrawalsResult.error
+            ? previous?.shopId === ledgerShopId ? previous.rows : null
+            : (withdrawalsResult.data ?? []) as ShopWithdrawalRecord[],
+          failed: Boolean(withdrawalsResult.error),
+        }));
+      }
       if (withdrawalsOnly) setCashDeductionHistory(current => ({
         shopId: userId,
         rows: deductionsResult ?? (current?.shopId === userId ? current.rows : []),
@@ -384,23 +391,26 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
       }).length,
     [requests]
   );
-  const withdrawalTotals = useMemo(() => {
-    const received = Math.round(withdrawalSales.reduce((total, item) => total + getShopShare(item), 0) * 100) / 100;
-    const activeWithdrawals = shopWithdrawals.filter(
-      (w) => !["failed", "cancelled", "reversed"].includes(String(w.status || "").toLowerCase())
-    );
-    const recordedPayoutIds = new Set(activeWithdrawals.map((w) => String(w.payoutId || "")).filter(Boolean));
-    const legacyWithdrawn = withdrawalSales
-      .filter((s) => {
-        const pId = String(s.payoutId || "");
-        const pStatus = String(s.payoutStatus || "").toLowerCase();
-        return Boolean(pId) && !recordedPayoutIds.has(pId) && !["failed", "cancelled", "reversed"].includes(pStatus);
-      })
-      .reduce((total, item) => total + getShopShare(item), 0);
-    const withdrawnFromTable = activeWithdrawals.reduce((total, w) => total + (Number(w.amount) || 0), 0);
-    const available = Math.max(0, Math.round((received - (withdrawnFromTable + legacyWithdrawn)) * 100) / 100);
-    return { received, available };
-  }, [withdrawalSales, shopWithdrawals]);
+  const currentWithdrawalLedger = withdrawalLedger?.shopId === shopId ? withdrawalLedger : null;
+  const withdrawalBalanceReady = currentWithdrawalLedger?.rows != null;
+  const shopWithdrawals = useMemo(() => mergeShopWithdrawalRecords(
+    currentWithdrawalLedger?.rows ?? [],
+    withdrawalReceipts.filter(receipt => receipt.shopId === shopId),
+  ), [currentWithdrawalLedger, shopId, withdrawalReceipts]);
+  const withdrawalTotals = useMemo(
+    () => calculateShopWithdrawalBalance(withdrawalSales, shopWithdrawals, getShopShare),
+    [withdrawalSales, shopWithdrawals],
+  );
+  useEffect(() => {
+    if (!withdrawalsOnly) return;
+    const timer = setInterval(() => setWithdrawalClock(new Date()), 30_000);
+    return () => clearInterval(timer);
+  }, [withdrawalsOnly]);
+  const dailyWithdrawalUsed = shopHasWithdrawalToday(shopWithdrawals, withdrawalClock);
+  const maximumWithdrawal = Math.min(withdrawalTotals.available, SHOP_DAILY_WITHDRAWAL_LIMIT);
+  const visibleWithdrawalDeduction = withdrawalDeduction && shopWithdrawals.some(row =>
+    isSameShopWithdrawal(row, withdrawalDeduction) && withdrawalUsesBalance(row.status),
+  ) ? withdrawalDeduction : null;
   const verifiedBankAccounts = useMemo(
     () => bankPayoutAccounts.filter((account) => account.active && account.verifiedByAdmin),
     [bankPayoutAccounts]
@@ -449,7 +459,8 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
       dateText: formatSettlementDate(w.completedAt || w.createdAt),
       fullTimeText: formatTimestamp(w.completedAt || w.createdAt),
       amount: Number(w.amount) || 0,
-      status: String(w.status || "transferred").toLowerCase(),
+      status: String(w.status || "in_progress").toLowerCase(),
+      providerStatus: w.providerStatus,
       referenceNo: String(w.referenceNo || "—"),
       title: BANK_PAYOUT_LABELS[w.channelCode] || w.channelCode || "Bank withdrawal",
       subtitle: `${w.accountName || "Bank account"} · ${maskBankAccount(w.accountNumber)}`,
@@ -499,7 +510,7 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
       kind: "withdrawal" as const,
       timestamp: w.completedAt || w.createdAt || null,
       amount: Number(w.amount) || 0,
-      status: String(w.status || "transferred").toLowerCase(),
+      status: String(w.status || "in_progress").toLowerCase(),
       referenceNo: String(w.referenceNo || "—"),
       title: BANK_PAYOUT_LABELS[w.channelCode] || "Bank withdrawal",
       subtitle: `${maskBankAccount(w.accountNumber)} · Tap to view details`,
@@ -582,7 +593,15 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
   }, [showConfirmation, bankPayoutAccounts.length, openBankPayoutScreen, selectedBankAccount]);
 
   const confirmCustomWithdrawal = useCallback(() => {
-    if (withdrawing) return;
+    if (!shopId || !withdrawalBalanceReady || withdrawing) return;
+    if (shopHasWithdrawalToday(shopWithdrawals)) {
+      Alert.alert("Daily withdrawal limit reached", SHOP_WITHDRAWAL_ALREADY_REQUESTED);
+      return;
+    }
+    if (typedWithdrawalAmount > SHOP_DAILY_WITHDRAWAL_LIMIT) {
+      Alert.alert("Amount exceeds the daily limit", SHOP_WITHDRAWAL_LIMIT_TEXT);
+      return;
+    }
     if (!selectedBankAccount) {
       openBankPayoutScreen();
       return;
@@ -614,15 +633,20 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
             setWithdrawing(true);
             try {
               const result = await requestCustomShopWithdrawal(typedWithdrawalAmount, selectedBankAccount.channelCode);
+              const receipt = createWithdrawalReceiptRecord(result, shopId, typedWithdrawalAmount, selectedBankAccount);
+              const released = !withdrawalUsesBalance(result.payoutStatus);
+              if (receipt) setWithdrawalReceipts(previous => mergeShopWithdrawalRecords([receipt], previous));
               setWithdrawalAmountDraft("");
               setWithdrawalScreenMode("overview");
-              await loadPayments(true);
+              void loadPayments(false, true);
               Alert.alert(
-                "Withdrawal transferred",
-                `₱${formatBalanceNumber(typedWithdrawalAmount)} was submitted to your bank account.${result.referenceNo ? ` Reference No. ${result.referenceNo}` : ""}`
+                released ? "Withdrawal did not go through" : "Withdrawal requested",
+                `${released ? "The amount is available in your balance." : "Track the transfer and admin confirmation in your withdrawal history."}${result.referenceNo ? ` Reference No. ${result.referenceNo}` : ""}`,
+                [{ text: "Done", onPress: receipt && !released && !result.alreadyInitiated ? () => setWithdrawalDeduction(receipt) : undefined }],
               );
             } catch (error: any) {
               Alert.alert("Withdrawal not completed", error?.message || "Please refresh and try again.");
+              void loadPayments(false, true);
             } finally {
               setWithdrawing(false);
             }
@@ -635,7 +659,10 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
     loadPayments,
     openBankPayoutScreen,
     selectedBankAccount,
+    shopId,
+    shopWithdrawals,
     typedWithdrawalAmount,
+    withdrawalBalanceReady,
     withdrawalTotals.available,
     withdrawing,
   ]);
@@ -726,8 +753,17 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
                     <View style={styles.primaryBalance}>
                       <Text style={styles.primaryBalanceLine}>
                         <Text style={styles.primaryBalanceCurrency}>₱</Text>
-                        <Text style={styles.primaryBalanceAmount}>{formatBalanceNumber(withdrawalTotals.available)}</Text>
+                        <Text style={styles.primaryBalanceAmount}>{withdrawalBalanceReady ? formatBalanceNumber(withdrawalTotals.available) : "—"}</Text>
                       </Text>
+                      {visibleWithdrawalDeduction ? (
+                        <Animated.View key={visibleWithdrawalDeduction.id} entering={FadeInDown.duration(320).reduceMotion(ReduceMotion.System)}>
+                          <Text style={styles.withdrawalDeduction} accessibilityLiveRegion="polite">
+                            −₱{formatBalanceNumber(Number(visibleWithdrawalDeduction.amount))} reserved for withdrawal
+                          </Text>
+                        </Animated.View>
+                      ) : null}
+                      {currentWithdrawalLedger?.failed ? <Text style={styles.withdrawalHistoryError}>Withdrawal history couldn’t be refreshed. Pull down to retry.</Text> : null}
+                      <Text style={styles.withdrawalEmptyText}>{dailyWithdrawalUsed ? SHOP_WITHDRAWAL_ALREADY_REQUESTED : SHOP_WITHDRAWAL_LIMIT_TEXT}</Text>
                     </View>
 
                     <View style={styles.actionPillsRow}>
@@ -742,8 +778,9 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
                       </TouchableOpacity>
 
                       <TouchableOpacity
-                        style={styles.secondaryActionPill}
+                        style={[styles.secondaryActionPill, dailyWithdrawalUsed && styles.secondaryActionPillDisabled]}
                         onPress={openWithdrawAmountScreen}
+                        disabled={dailyWithdrawalUsed}
                         accessibilityRole="button"
                         accessibilityLabel="Open withdraw screen"
                       >
@@ -878,9 +915,10 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
 
                   <View style={styles.withdrawAvailableBox}>
                     <Text style={styles.withdrawAvailableLabel}>Available balance</Text>
-                    <Text style={styles.withdrawAvailableValue}>₱{formatBalanceNumber(withdrawalTotals.available)}</Text>
+                    <Text style={styles.withdrawAvailableValue}>{withdrawalBalanceReady ? `₱${formatBalanceNumber(withdrawalTotals.available)}` : "—"}</Text>
                   </View>
 
+                  <Text style={styles.withdrawalEmptyText}>{dailyWithdrawalUsed ? SHOP_WITHDRAWAL_ALREADY_REQUESTED : SHOP_WITHDRAWAL_LIMIT_TEXT}</Text>
                   <View style={styles.withdrawAmountField}>
                     <Text style={styles.withdrawAmountLabel}>Withdrawal amount</Text>
                     <View style={styles.withdrawAmountInputRow}>
@@ -897,10 +935,10 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
                         editable={!withdrawing}
                         autoFocus
                       />
-                      {withdrawalTotals.available > 0 ? (
+                      {maximumWithdrawal > 0 && !dailyWithdrawalUsed ? (
                         <TouchableOpacity
                           style={styles.withdrawAmountMaxBtn}
-                          onPress={() => setWithdrawalAmountDraft(formatBalanceNumber(withdrawalTotals.available))}
+                          onPress={() => setWithdrawalAmountDraft(formatBalanceNumber(maximumWithdrawal))}
                           disabled={withdrawing}
                         >
                           <Text style={styles.withdrawAmountMaxText}>Max</Text>
@@ -920,12 +958,12 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
                     <TouchableOpacity
                       style={[
                         styles.withdrawSubmitBtn,
-                        (withdrawalTotals.available <= 0 || typedWithdrawalAmount <= 0 || withdrawing)
+                        (!withdrawalBalanceReady || maximumWithdrawal <= 0 || typedWithdrawalAmount <= 0 || withdrawing || dailyWithdrawalUsed)
                           ? styles.secondaryActionPillDisabled
                           : null,
                       ]}
                       onPress={confirmCustomWithdrawal}
-                      disabled={withdrawalTotals.available <= 0 || typedWithdrawalAmount <= 0 || withdrawing}
+                      disabled={!withdrawalBalanceReady || maximumWithdrawal <= 0 || typedWithdrawalAmount <= 0 || withdrawing || dailyWithdrawalUsed}
                     >
                       {withdrawing ? (
                         <ActivityIndicator size="small" color="#ffffff" />
@@ -961,22 +999,10 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
                       );
                     }
                     const isWithdrawal = selectedDetailItem.kind === "withdrawal";
-                    const isFailed =
-                      selectedDetailItem.status === "failed" ||
-                      selectedDetailItem.status === "cancelled" ||
-                      selectedDetailItem.status === "reversed";
-                    const isPending =
-                      selectedDetailItem.status === "in_progress" ||
-                      selectedDetailItem.status === "pending" ||
-                      selectedDetailItem.status === "requested";
-                    const isTransferred = !isFailed && !isPending;
-                    const finalStatusLabel = isWithdrawal
-                      ? isFailed
-                        ? "Failed"
-                        : isTransferred
-                        ? "Transferred"
-                        : "Pending"
-                      : "Credited";
+                    const label = getShopWithdrawalStatusLabel(selectedDetailItem.status);
+                    const isFailed = isWithdrawal && !withdrawalUsesBalance(selectedDetailItem.status);
+                    const isPending = isWithdrawal && label === "In progress";
+                    const finalStatusLabel = isWithdrawal ? (isPending ? "Pending confirmation" : label) : "Credited";
 
                     return (
                       <View style={styles.fullDetailCard}>
@@ -989,6 +1015,11 @@ export default function FuneralShopPaymentsScreen({ navigation, route }: any) {
                             : `+₱${formatBalanceNumber(selectedDetailItem.amount)}`}
                         </Text>
                         <Text style={styles.fullDetailTitle}>{selectedDetailItem.title}</Text>
+                        {selectedDetailItem.kind === "withdrawal" && isPending && (
+                          <Text style={styles.withdrawalEmptyText}>{selectedDetailItem.providerStatus === "succeeded"
+                            ? "Waiting for an admin to confirm the successful payout."
+                            : "Waiting for the payout provider to confirm the transfer."}</Text>
+                        )}
 
                         <View style={styles.fullDetailStepperBox}>
                           <Text style={styles.fullDetailSectionLabel}>Status</Text>
@@ -1220,6 +1251,8 @@ const styles = StyleSheet.create({
   primaryBalanceLine: { fontSize: 36, lineHeight: 43 },
   primaryBalanceCurrency: { color: "#6e7773", fontSize: 33, fontWeight: "600" },
   primaryBalanceAmount: { color: "#111815", fontSize: 36, fontWeight: "800" },
+  withdrawalDeduction: { alignSelf: "flex-start", marginTop: 6, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: "#fff3ec", color: "#8d3425", fontSize: 12, fontWeight: "700" },
+  withdrawalHistoryError: { marginTop: 6, color: "#8d3425", fontSize: 12 },
   withdrawAmountField: { marginTop: 16 },
   withdrawAmountLabel: { color: "#5e6873", fontSize: 12, fontWeight: "700", marginBottom: 6 },
   withdrawAmountInputRow: { minHeight: 44, borderRadius: 10, borderWidth: 1, borderColor: "#dfe4e2", backgroundColor: "#ffffff", flexDirection: "row", alignItems: "center", paddingHorizontal: 12, gap: 6 },

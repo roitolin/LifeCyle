@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient';
+import { canReturnToApp } from './appCheckoutBrowser';
 
 export type XenditShopCheckoutResult = {
   checkoutUrl?: string;
@@ -39,7 +40,7 @@ const readFunctionError = async (error: unknown) => {
 
 export async function createXenditShopCheckout(paymentMethod: XenditShopPaymentMethod = 'all'): Promise<XenditShopCheckoutResult> {
   const { data, error } = await supabase.functions.invoke('create-xendit-shop-checkout', {
-    body: { platform: 'mobile', paymentMethod },
+    body: { platform: 'mobile', paymentMethod, returnToApp: canReturnToApp },
   });
 
   if (error) throw new Error(await readFunctionError(error));

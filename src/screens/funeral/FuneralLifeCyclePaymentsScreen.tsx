@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { ActivityIndicator, Alert, AppState, FlatList, Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, AppState, FlatList, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -9,6 +9,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { supabase } from "@/services/supabaseClient";
 import { createXenditShopCheckout, syncXenditShopPayment } from "@/services/xenditShop";
+import { openAppCheckout } from "@/services/appCheckoutBrowser";
 import { colors } from "@/theme";
 import { formatPhilippinePeso } from "@/utils/funeralCatalog";
 
@@ -195,10 +196,12 @@ export default function FuneralLifeCyclePaymentsScreen({ navigation }: any) {
         await load();
         Alert.alert("Payment confirmed", "Your shop subscription payment was confirmed.");
       } else {
-        if (!result.checkoutUrl || !(await Linking.canOpenURL(result.checkoutUrl))) {
+        if (!result.checkoutUrl) {
           throw new Error("Checkout link is unavailable.");
         }
-        await Linking.openURL(result.checkoutUrl);
+        await openAppCheckout(result.checkoutUrl);
+        await syncXenditShopPayment().catch(() => null);
+        await load();
       }
     } catch (err) {
       Alert.alert("Unable to start payment", err instanceof Error ? err.message : "Please try again.");

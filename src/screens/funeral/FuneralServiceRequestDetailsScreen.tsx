@@ -33,6 +33,7 @@ import RemainingBalancePaymentCard from "@/components/RemainingBalancePaymentCar
 import ShopCashServiceBooking from "@/components/ShopCashServiceBooking";
 import { syncServiceXenditCheckout } from "@/services/serviceXendit";
 import { requestShopSaleWithdrawal } from "@/services/shopPayout";
+import { getShopWithdrawalStatusLabel, SHOP_DAILY_WITHDRAWAL_LIMIT, withdrawalUsesBalance } from "../../../shared/shopWithdrawalBalance";
 import { supabase } from "@/services/supabaseClient";
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh';
 import { auth, uploadCertificate } from "@/services";
@@ -704,6 +705,10 @@ export default function FuneralServiceRequestDetailsScreen({ navigation, route }
         0
     );
     const amount = explicitAmount > 0 ? explicitAmount : Math.round(grossPaid * 0.7 * 100) / 100;
+    if (amount > SHOP_DAILY_WITHDRAWAL_LIMIT) {
+      Alert.alert("Amount exceeds the daily limit", "Open Shop Center Withdrawals to request an amount up to ₱100,000.");
+      return;
+    }
     showConfirmation(
       "Withdraw this sale?",
       `Request an Xendit test withdrawal of ${formatCurrency(amount)} (your 70% share) to your verified payout account.`,
@@ -721,12 +726,13 @@ export default function FuneralServiceRequestDetailsScreen({ navigation, route }
                 .eq("id", request.id)
                 .maybeSingle();
               if (latest) setRequest(latest as FuneralServiceRequest);
-              hapticSuccess();
+              const released = !withdrawalUsesBalance(result.payoutStatus);
+              if (!released) hapticSuccess();
               Alert.alert(
-                result.alreadyInitiated ? "Withdrawal already recorded" : "Withdrawal requested",
-                result.alreadyInitiated
-                  ? `This sale's withdrawal is ${result.payoutStatus || "already processing"}.`
-                  : "Xendit accepted the test withdrawal request. The payout status will update when Xendit confirms it."
+                released ? "Withdrawal did not go through" : result.alreadyInitiated ? "Withdrawal already recorded" : "Withdrawal requested",
+                result.alreadyInitiated || released
+                  ? `Withdrawal status: ${getShopWithdrawalStatusLabel(result.payoutStatus)}.`
+                  : "Track the transfer and admin confirmation in Shop Center Withdrawals."
               );
             } catch (error: any) {
               Alert.alert("Withdrawal not completed", error?.message || "Please refresh and try again.");

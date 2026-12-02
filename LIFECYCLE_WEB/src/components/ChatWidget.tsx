@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { watchConversationTyping } from '../../../shared/conversationTyping'
+import { isReceivingShop, loadChatConversationIdentities, resolveChatPartnerIdentity, showsShopIdentity, type ChatConversationIdentities } from '../../../shared/chatPartnerIdentity'
 import { useShopQuickReplyVisibility } from '@/hooks/useShopQuickReplyVisibility'
 import { supabase } from '@/lib/supabase'
-import { uploadChatMediaWeb, type ChatMediaType } from '@/lib/supabaseStorage'
+import { detectChatMediaType, uploadChatMediaWeb, type ChatMediaType } from '@/lib/supabaseStorage'
 import { getDefaultProfileAvatar } from '@/utils/profileAvatar'
 import { SkeletonBlock, SkeletonRegion } from './ContentSkeleton'
 import ShopQuickReplyButtons from './ShopQuickReplyButtons'
 import { ChatMessageActionPopup, ChatMessageToolbar, type ChatMessageAction } from './ChatMessageActions'
+import ConversationReportDialog from './ConversationReportDialog'
+import ChatAttachment from './ChatAttachment'
+import { formatDuration, getMessagePreviewLabel, QUICK_EMOJIS, QUICK_STICKERS, VOICE_WAVE_BARS } from '@/utils/chatContent'
 import './ChatWidget.css'
 
 const chatMessageReactions = [
@@ -48,6 +52,7 @@ type ChatMessage = {
   mediaDuration?: number | null
   mediaName?: string | null
   senderId?: string
+  sentAsShop?: boolean | null
   replyToId?: string | null
   reactions?: Record<string, MessageReaction> | null
   editedAt?: string | null
@@ -70,54 +75,6 @@ type PendingMediaAttachment = {
   durationSeconds?: number | null
 }
 
-type UserInfo = {
-  fullName?: string
-  email?: string
-  photoURL?: string
-  gender?: string
-  shopName?: string
-  shopImageUrl?: string
-}
-
-type ChatPartnerProfile = UserInfo & {
-  id: string
-}
-
-const QUICK_EMOJIS = [
-  '😊', '🙏', '❤️', '🕊️', '🌹', '👍', '😢', '🤍',
-  '😔', '✨', '🌸', '💐', '🕯️', '🤝', '🙌', '😌',
-]
-
-const QUICK_STICKERS = [
-  { emoji: '🙏', label: 'Thank you' },
-  { emoji: '🕊️', label: 'Peace' },
-  { emoji: '🤍', label: 'Condolences' },
-  { emoji: '💐', label: 'Sympathy' },
-  { emoji: '🕯️', label: 'In memory' },
-  { emoji: '👍', label: 'Okay' },
-  { emoji: '🤝', label: 'Confirmed' },
-  { emoji: '🌸', label: 'Blessings' },
-]
-
-const VOICE_WAVE_BARS = [0.35, 0.62, 0.45, 0.88, 0.55, 0.95, 0.4, 0.75, 0.9, 0.5, 0.82, 0.6, 0.92, 0.48, 0.7, 0.52, 0.65, 0.4]
-
-function getDefaultAvatar(gender?: string) {
-  return getDefaultProfileAvatar(gender)
-}
-
-function getChatDisplayName(info?: UserInfo | null) {
-  return info?.shopName?.trim()
-    || info?.fullName?.trim()
-    || info?.email?.trim()
-    || 'User'
-}
-
-function getChatAvatar(info?: UserInfo | null) {
-  return info?.shopImageUrl
-    || info?.photoURL
-    || getDefaultAvatar(info?.gender)
-}
-
 function formatTime(value: string | undefined) {
   if (!value) return ''
   const d = new Date(value)
@@ -137,24 +94,6 @@ function formatMsgTime(value: string | undefined) {
   return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })
 }
 
-function formatDuration(seconds: number | null | undefined) {
-  const total = Math.max(0, Math.round(Number(seconds) || 0))
-  const mins = Math.floor(total / 60)
-  const secs = total % 60
-  return `${mins}:${secs < 10 ? '0' : ''}${secs}`
-}
-
-function getMessagePreviewLabel(msg?: Partial<ChatMessage> | null) {
-  if (!msg) return ''
-  if (msg.text && msg.text.trim()) return msg.text.trim()
-  const type = msg.mediaType || (msg.imageUrl ? 'image' : null)
-  if (type === 'image') return 'Photo'
-  if (type === 'video') return 'Video'
-  if (type === 'audio') return 'Voice message'
-  if (type === 'file') return msg.mediaName || 'File'
-  return ''
-}
-
 function isMissingDeliveryReceipts(error: { code?: string; message?: string } | null) {
   if (!error) return false
   return error.code === 'PGRST202'
@@ -171,13 +110,14 @@ function isMissingShopInboxColumn(error: { code?: string; message?: string } | n
     || /shopId.*(column|schema cache|does not exist)/i.test(error.message || '')
 }
 
-async function findOrCreateConversation(userId: string, otherId: string) {
+async function findOrCreateConversation(userId: string, otherId: string, shopId: string) {
   const participants = [userId, otherId].sort()
   let existingResult = await supabase
     .from('conversations')
     .select('id')
     .contains('participants', participants)
-    .eq('shopId', otherId)
+    .containedBy('participants', participants)
+    .eq('shopId', shopId)
     .limit(1)
 
   if (existingResult.error && isMissingShopInboxColumn(existingResult.error)) {
@@ -185,6 +125,7 @@ async function findOrCreateConversation(userId: string, otherId: string) {
       .from('conversations')
       .select('id')
       .contains('participants', participants)
+      .containedBy('participants', participants)
       .limit(1)
   }
   if (existingResult.error) throw existingResult.error
@@ -192,7 +133,7 @@ async function findOrCreateConversation(userId: string, otherId: string) {
 
   const conversation = {
     participants,
-    shopId: otherId,
+    shopId,
     updatedAt: new Date().toISOString(),
   }
   let createResult = await supabase
@@ -267,120 +208,6 @@ async function markChatMessagesSeen(
   }
 }
 
-function VoiceMessagePlayer({
-  src,
-  durationSeconds,
-  mine,
-}: {
-  src: string
-  durationSeconds?: number | null
-  mine: boolean
-}) {
-  const audioRef = useRef<HTMLAudioElement | null>(null)
-  const [playing, setPlaying] = useState(false)
-  const [currentTime, setCurrentTime] = useState(0)
-  const [duration, setDuration] = useState<number>(durationSeconds && durationSeconds > 0 ? durationSeconds : 0)
-
-  useEffect(() => {
-    const audio = new Audio(src)
-    audio.preload = 'metadata'
-    audioRef.current = audio
-
-    const onLoadedMetadata = () => {
-      if (Number.isFinite(audio.duration) && audio.duration > 0) {
-        setDuration(audio.duration)
-      }
-    }
-    const onTimeUpdate = () => {
-      setCurrentTime(audio.currentTime || 0)
-      if (Number.isFinite(audio.duration) && audio.duration > 0) {
-        setDuration(audio.duration)
-      }
-    }
-    const onEnded = () => {
-      setPlaying(false)
-      setCurrentTime(0)
-    }
-    const onPause = () => setPlaying(false)
-    const onPlay = () => setPlaying(true)
-
-    audio.addEventListener('loadedmetadata', onLoadedMetadata)
-    audio.addEventListener('timeupdate', onTimeUpdate)
-    audio.addEventListener('ended', onEnded)
-    audio.addEventListener('pause', onPause)
-    audio.addEventListener('play', onPlay)
-
-    return () => {
-      audio.pause()
-      audio.removeEventListener('loadedmetadata', onLoadedMetadata)
-      audio.removeEventListener('timeupdate', onTimeUpdate)
-      audio.removeEventListener('ended', onEnded)
-      audio.removeEventListener('pause', onPause)
-      audio.removeEventListener('play', onPlay)
-      audioRef.current = null
-    }
-  }, [src])
-
-  const togglePlay = () => {
-    const audio = audioRef.current
-    if (!audio) return
-    if (playing) {
-      audio.pause()
-    } else {
-      void audio.play().catch(() => setPlaying(false))
-    }
-  }
-
-  const totalDuration = duration > 0 ? duration : (durationSeconds || 0)
-  const progress = totalDuration > 0 ? Math.min(1, currentTime / totalDuration) : 0
-  const displayedTime = playing || currentTime > 0 ? currentTime : totalDuration
-
-  return (
-    <div className={`cw-voice-player ${mine ? 'cw-voice-mine' : 'cw-voice-other'}`}>
-      <button
-        type="button"
-        className="cw-voice-play-btn"
-        onClick={togglePlay}
-        aria-label={playing ? 'Pause voice message' : 'Play voice message'}
-      >
-        {playing ? (
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="6" y="5" width="4" height="14" rx="1.2" fill="currentColor" />
-            <rect x="14" y="5" width="4" height="14" rx="1.2" fill="currentColor" />
-          </svg>
-        ) : (
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M8 5.5v13l10.5-6.5L8 5.5z" fill="currentColor" />
-          </svg>
-        )}
-      </button>
-      <div
-        className="cw-voice-waveform"
-        onClick={(event) => {
-          const audio = audioRef.current
-          if (!audio || !totalDuration) return
-          const rect = event.currentTarget.getBoundingClientRect()
-          const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width))
-          audio.currentTime = ratio * totalDuration
-          setCurrentTime(audio.currentTime)
-        }}
-      >
-        {VOICE_WAVE_BARS.map((height, index) => {
-          const filled = index / VOICE_WAVE_BARS.length <= progress
-          return (
-            <span
-              key={index}
-              className={`cw-voice-bar ${filled ? 'filled' : ''}`}
-              style={{ height: `${Math.round(height * 22)}px` }}
-            />
-          )
-        })}
-      </div>
-      <span className="cw-voice-duration">{formatDuration(displayedTime)}</span>
-    </div>
-  )
-}
-
 type ChatWidgetProps = {
   embedded?: boolean
   onClose?: () => void
@@ -392,7 +219,7 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
   const [isShopAccount, setIsShopAccount] = useState(false)
   const [inboxMode, setInboxMode] = useState<'personal' | 'shop'>(embedded ? 'shop' : 'personal')
   const [conversations, setConversations] = useState<Conversation[]>([])
-  const [userInfoMap, setUserInfoMap] = useState<Record<string, UserInfo>>({})
+  const [conversationIdentities, setConversationIdentities] = useState<ChatConversationIdentities>({})
   const [activeConvId, setActiveConvId] = useState<string | null>(null)
   const [typingConversationId, setTypingConversationId] = useState<string | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -418,6 +245,7 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
   const [isCollapsed, setIsCollapsed] = useState(false)
   const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({})
   const [headerDropdownOpen, setHeaderDropdownOpen] = useState(false)
+  const [reportTarget, setReportTarget] = useState<{ reporterId: string; targetUserId: string; targetName: string; conversationId: string } | null>(null)
 
   const messagesContainerRef = useRef<HTMLDivElement>(null)
   const dropdownRef = useRef<HTMLDivElement>(null)
@@ -434,7 +262,6 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
   const discardRecordingRef = useRef(false)
   const loadConversationsRef = useRef<((showLoader?: boolean) => Promise<void>) | null>(null)
   const conversationsRef = useRef<Conversation[]>([])
-  const userInfoMapRef = useRef<Record<string, UserInfo>>({})
   const pinToLatestRef = useRef(true)
   const previousQuickRepliesAvailableRef = useRef(false)
   const initialConversationScrollRef = useRef(true)
@@ -462,6 +289,13 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
       scrollFrameRef.current = null
     })
   }, [])
+
+  useEffect(() => {
+    conversationLoadGenerationRef.current += 1
+    setConversationIdentities({})
+    setConversations([])
+    setActiveConvId(null)
+  }, [userId])
 
   const clearPendingMedia = useCallback(() => {
     setPendingMedia(prev => {
@@ -602,51 +436,30 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
 
   // Global event listener to open chat
   useEffect(() => {
+    let active = true
     const handleOpenChat = async (e: Event) => {
-      const customEvent = e as CustomEvent<{ userId?: string; inbox?: 'personal' | 'shop' }>
+      const customEvent = e as CustomEvent<{ userId?: string; shopId?: string; inbox?: 'personal' | 'shop' }>
       const otherId = customEvent.detail?.userId
       if (customEvent.detail?.inbox) setInboxMode(customEvent.detail.inbox)
       if (otherId && userId) {
+        const shopId = customEvent.detail.shopId || otherId
         setOpen(true)
-        setInboxMode('personal')
+        setInboxMode(shopId === userId ? 'shop' : 'personal')
         setChatError('')
 
         try {
-          const convId = await findOrCreateConversation(userId, otherId)
+          const convId = await findOrCreateConversation(userId, otherId, shopId)
+          if (!active) return
           setActiveConvId(convId)
           await loadConversationsRef.current?.()
         } catch (error) {
+          if (!active) return
           console.error('Unable to open chat:', error)
           setActiveConvId(null)
           setChatError('Chat could not be opened. Check your connection and try again.')
           return
         }
 
-        if (!userInfoMapRef.current[otherId]) {
-          Promise.all([
-            supabase.rpc('get_chat_partner_profiles', { target_ids: [otherId] }).maybeSingle(),
-            supabase.from('funeral_shops').select('id, shopName, shopImageUrl').eq('id', otherId).maybeSingle()
-          ]).then(([{ data: profileData }, { data: shopData }]) => {
-            const profile = profileData as ChatPartnerProfile | null
-            if (profile) {
-              setUserInfoMap(prev => {
-                const next = {
-                  ...prev,
-                  [otherId]: {
-                    fullName: profile.fullName,
-                    email: profile.email,
-                    photoURL: profile.photoURL,
-                    gender: profile.gender,
-                    shopName: shopData?.shopName,
-                    shopImageUrl: shopData?.shopImageUrl
-                  }
-                }
-                userInfoMapRef.current = next
-                return next
-              })
-            }
-          })
-        }
       } else if (!otherId) {
         setOpen(true)
         setActiveConvId(null)
@@ -655,7 +468,10 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
     }
 
     window.addEventListener('open-chat', handleOpenChat)
-    return () => window.removeEventListener('open-chat', handleOpenChat)
+    return () => {
+      active = false
+      window.removeEventListener('open-chat', handleOpenChat)
+    }
   }, [userId])
 
   useEffect(() => () => {
@@ -684,34 +500,9 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
       setConversations(convs)
       setChatError('')
 
-      const otherIds = Array.from(
-        new Set(convs.flatMap(c => c.participants.filter(p => p !== userId)))
-      )
-      const missing = otherIds.filter(id => !userInfoMapRef.current[id])
-      if (missing.length > 0) {
-        const [{ data: users }, { data: shops }] = await Promise.all([
-          supabase.rpc('get_chat_partner_profiles', { target_ids: missing }),
-          supabase.from('funeral_shops').select('id, shopName, shopImageUrl').in('id', missing)
-        ])
-        if (users) {
-          setUserInfoMap(previous => {
-            const map: Record<string, UserInfo> = { ...previous }
-            users.forEach((u: any) => {
-              const shop = shops?.find((s: any) => s.id === u.id)
-              map[u.id] = {
-                fullName: u.fullName,
-                email: u.email,
-                photoURL: u.photoURL,
-                gender: u.gender,
-                shopName: shop?.shopName,
-                shopImageUrl: shop?.shopImageUrl
-              }
-            })
-            userInfoMapRef.current = map
-            return map
-          })
-        }
-      }
+      const identities = await loadChatConversationIdentities(supabase, convs, userId)
+      if (generation !== conversationLoadGenerationRef.current) return
+      setConversationIdentities(identities)
 
       const counts: Record<string, number> = {}
       convs.forEach(c => {
@@ -727,7 +518,7 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
         setChatError('Conversations could not be loaded. Please try again.')
       }
     } finally {
-      if (showLoader) setLoading(false)
+      if (generation === conversationLoadGenerationRef.current) setLoading(false)
     }
   }, [userId])
 
@@ -738,10 +529,6 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
   useEffect(() => {
     conversationsRef.current = conversations
   }, [conversations])
-
-  useEffect(() => {
-    userInfoMapRef.current = userInfoMap
-  }, [userInfoMap])
 
   useEffect(() => {
     if (userId && open) void loadConversations(true)
@@ -889,6 +676,7 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
             setMessages(current => current.filter(message => message.id !== deletedId))
             setReplyingTo(current => current?.id === deletedId ? null : current)
           }
+          void loadConversations(false)
           return
         }
 
@@ -897,13 +685,14 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
         if (eventType === 'INSERT' && (changedMessage.senderId === userId || pinToLatestRef.current)) {
           pinToLatestRef.current = true
         }
+        if (eventType === 'INSERT' && changedMessage.senderId !== userId) void loadConversations(false)
         void loadMessages(false)
       })
       .subscribe(status => {
         if (status === 'SUBSCRIBED') void loadMessages(false)
       })
     return () => { void supabase.removeChannel(channel) }
-  }, [activeConvId, loadMessages, open, userId])
+  }, [activeConvId, loadConversations, loadMessages, open, userId])
 
   // Auto-scroll to bottom
   useLayoutEffect(() => {
@@ -972,6 +761,7 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
       const insertRow: Record<string, unknown> = {
         conversationId: activeConvId,
         senderId: userId,
+        sentAsShop: embedded,
         text: cleanText,
         readBy: [userId],
         replyToId: replyingTo?.id ?? null,
@@ -1030,7 +820,7 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
       setSending(false)
       inputRef.current?.focus()
     }
-  }, [activeConvId, loadConversations, loadMessages, replyingTo, sending, userId])
+  }, [activeConvId, embedded, loadConversations, loadMessages, replyingTo, sending, userId])
 
   const sendMessage = async () => {
     if (!userId || !activeConvId || sending) return
@@ -1074,18 +864,7 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
     event.target.value = ''
     if (!file) return
 
-    const mime = file.type.toLowerCase()
-    const ext = file.name.split('.').pop()?.toLowerCase() || ''
-    let mediaType: ChatMediaType = forceType || 'file'
-    if (!forceType) {
-      if (mime.startsWith('image/') || ['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'heif'].includes(ext)) {
-        mediaType = 'image'
-      } else if (mime.startsWith('video/') || ['mp4', 'mov', 'webm', 'm4v', '3gp'].includes(ext)) {
-        mediaType = 'video'
-      } else if (mime.startsWith('audio/') || ['m4a', 'mp3', 'wav', 'ogg', 'aac'].includes(ext)) {
-        mediaType = 'audio'
-      }
-    }
+    const mediaType = forceType || detectChatMediaType(file.type, file.name)
 
     clearPendingMedia()
     const previewUrl = URL.createObjectURL(file)
@@ -1247,9 +1026,13 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
   const quickReplyShopId = otherUserId && activeConv?.shopId === otherUserId ? otherUserId : null
   const { hidden: quickRepliesHidden, setHidden: setQuickRepliesHidden } = useShopQuickReplyVisibility(userId, quickReplyShopId)
   const quickRepliesVisible = Boolean(quickReplyShopId && quickRepliesAvailable && !quickRepliesHidden)
-  const otherUser = otherUserId ? userInfoMap[otherUserId] : null
-  const otherName = getChatDisplayName(otherUser)
-  const otherAvatar = getChatAvatar(otherUser)
+  const otherUser = activeConvId ? conversationIdentities[activeConvId] : null
+  const showOtherAsShop = otherUser?.showShop ?? isReceivingShop(otherUserId, activeConv?.shopId)
+  const identity = resolveChatPartnerIdentity(otherUser, showOtherAsShop)
+  const otherName = identity.name
+  const otherAvatar = identity.photoUrl || getDefaultProfileAvatar(otherUser?.gender)
+  const getIncomingIdentity = (message: ChatMessage) =>
+    resolveChatPartnerIdentity(otherUser, showsShopIdentity(message.sentAsShop, message.senderId, activeConv?.shopId))
   const messageById = useMemo(
     () => new Map(messages.map(message => [message.id, message])),
     [messages]
@@ -1351,11 +1134,9 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
   const filteredConvs = searchText
     ? visibleConversations.filter(c => {
       const otherId = c.participants.find(p => p !== userId)
-      const info = otherId ? userInfoMap[otherId] : null
-      const searchableIdentity = [info?.fullName, info?.shopName, info?.email]
-        .filter(Boolean)
-        .join(' ')
-      return searchableIdentity.toLowerCase().includes(searchText.toLowerCase())
+      const info = conversationIdentities[c.id]
+      const identity = resolveChatPartnerIdentity(info, info?.showShop ?? isReceivingShop(otherId, c.shopId))
+      return identity.name.toLowerCase().includes(searchText.toLowerCase())
     })
     : visibleConversations
 
@@ -1576,9 +1357,9 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
               )}
               {filteredConvs.map(conv => {
                 const otherId = conv.participants.find(p => p !== userId)
-                const info = otherId ? userInfoMap[otherId] : null
-                const name = getChatDisplayName(info)
-                const avatar = getChatAvatar(info)
+                const info = conversationIdentities[conv.id]
+                const { name, photoUrl } = resolveChatPartnerIdentity(info, info?.showShop ?? isReceivingShop(otherId, conv.shopId))
+                const avatar = photoUrl || getDefaultProfileAvatar(info?.gender)
                 const lastText = conv.lastMessage?.text || ''
                 const time = formatTime(conv.lastMessage?.timestamp ?? conv.updatedAt)
                 const unread = unreadCounts[conv.id] || 0
@@ -1650,7 +1431,7 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
                       >
                         {otherName} <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
                       </button>
-                      <small>{activeConv?.shopId === userId ? 'Customer' : activeConv?.shopId === otherUserId ? 'Funeral shop' : 'Conversation'}</small>
+                      <small>{showOtherAsShop ? 'Funeral shop' : 'Conversation'}</small>
                     </div>
                   </div>
                   {headerDropdownOpen && (
@@ -1681,6 +1462,12 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
                         <span>Block user</span>
                         <div className="cw-toggle off"><div className="cw-toggle-knob" /></div>
                       </div>
+                      {userId && otherUserId && activeConvId && (
+                        <button type="button" className="cw-dropdown-item cw-dropdown-clickable cw-dropdown-action" onClick={() => {
+                          setHeaderDropdownOpen(false)
+                          setReportTarget({ reporterId: userId, targetUserId: otherUserId, targetName: otherName, conversationId: activeConvId })
+                        }}>Report account</button>
+                      )}
                       <div className="cw-dropdown-divider" />
                       <div className="cw-dropdown-item cw-dropdown-clickable" onClick={() => setHeaderDropdownOpen(false)}>
                         <span>View Profile</span>
@@ -1747,6 +1534,7 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
 
                   <div className="cw-message-history">{messages.map((msg, idx) => {
                     const mine = msg.senderId === userId
+                    const senderIdentity = mine ? null : getIncomingIdentity(msg)
                     const openAction = messageAction?.messageId === msg.id ? messageAction.action : undefined
                     const actionsActive = Boolean(openAction || touchMessageId === msg.id)
                     const messageReactions = Object.values(msg.reactions ?? {})
@@ -1758,9 +1546,9 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
                     const replyTargetName = repliedMessage
                       ? repliedMessage.senderId === userId
                         ? mine ? 'yourself' : 'you'
-                        : mine ? otherName : 'themselves'
+                        : mine ? getIncomingIdentity(repliedMessage).name : 'themselves'
                       : ''
-                    const replyContextLabel = `${mine ? 'You' : otherName} replied${replyTargetName ? ` to ${replyTargetName}` : ''}`
+                    const replyContextLabel = `${senderIdentity?.name ?? 'You'} replied${replyTargetName ? ` to ${replyTargetName}` : ''}`
                     const showSeenAvatar = mine && msg.id === latestSeenOutgoingMessageId
                     const showDeliveryLabel = mine && msg.id === latestOutgoingMessageId && !showSeenAvatar
                     const deliveryLabel = otherUserId && msg.deliveredTo?.includes(otherUserId)
@@ -1769,10 +1557,6 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
                     const dateLabel = getDateLabel(msg.timestamp)
                     const prevDateLabel = idx > 0 ? getDateLabel(messages[idx - 1].timestamp) : ''
                     const showDateSep = dateLabel && dateLabel !== prevDateLabel
-
-                    const resolvedMediaUrl = msg.mediaUrl || msg.imageUrl || null
-                    const resolvedMediaType: ChatMediaType | null = msg.mediaType
-                      || (msg.imageUrl ? 'image' : null)
 
                     return (
                       <div key={msg.id} className={`cw-msg-row lc-content-reveal ${mine ? 'cw-msg-row-mine' : 'cw-msg-row-other'}`}>
@@ -1789,7 +1573,7 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
                             setTouchMessageId(current => current === msg.id ? null : msg.id)
                           }}
                         >
-                          {!mine && <img src={otherAvatar} alt="" className="cw-msg-avatar" />}
+                          {senderIdentity && <img src={senderIdentity.photoUrl || getDefaultProfileAvatar(otherUser?.gender)} alt={senderIdentity.name} className="cw-msg-avatar" />}
                           <div className={`cw-msg-cluster ${mine ? 'cw-msg-cluster-mine' : 'cw-msg-cluster-other'}`}>
                             {msg.replyToId ? (
                               <div className="cw-reply-context">
@@ -1803,56 +1587,14 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
                               </div>
                             ) : null}
                             <div className={`cw-msg-bubble ${mine ? 'cw-bubble-mine' : 'cw-bubble-other'}`}>
-                              {resolvedMediaUrl && resolvedMediaType === 'image' && (
-                                <button
-                                  type="button"
-                                  className="cw-msg-image-btn"
-                                  onClick={() => setLightboxImageUrl(resolvedMediaUrl)}
-                                  aria-label="View full photo"
-                                >
-                                  <img
-                                    src={resolvedMediaUrl}
-                                    alt={msg.mediaName || 'Shared photo'}
-                                    className="cw-msg-image"
-                                    onLoad={() => {
-                                      if (pinToLatestRef.current) scrollToLatest('auto')
-                                    }}
-                                  />
-                                </button>
-                              )}
-                              {resolvedMediaUrl && resolvedMediaType === 'video' && (
-                                <video
-                                  src={resolvedMediaUrl}
-                                  controls
-                                  playsInline
-                                  preload="metadata"
-                                  className="cw-msg-video"
-                                  onLoadedMetadata={() => {
-                                    if (pinToLatestRef.current) scrollToLatest('auto')
-                                  }}
-                                />
-                              )}
-                              {resolvedMediaUrl && resolvedMediaType === 'audio' && (
-                                <VoiceMessagePlayer
-                                  src={resolvedMediaUrl}
-                                  durationSeconds={msg.mediaDuration}
-                                  mine={mine}
-                                />
-                              )}
-                              {resolvedMediaUrl && resolvedMediaType === 'file' && (
-                                <a
-                                  href={resolvedMediaUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="cw-msg-file"
-                                >
-                                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                                    <polyline points="14 2 14 8 20 8" />
-                                  </svg>
-                                  <span>{msg.mediaName || 'Attachment'}</span>
-                                </a>
-                              )}
+                              <ChatAttachment
+                                message={msg}
+                                mine={mine}
+                                onOpenPhoto={setLightboxImageUrl}
+                                onMediaReady={() => {
+                                  if (pinToLatestRef.current) scrollToLatest('auto')
+                                }}
+                              />
                               {msg.text && <p className="cw-msg-text">{msg.text}</p>}
                               <span className="cw-msg-time">{msg.editedAt ? 'Edited · ' : ''}{formatMsgTime(msg.timestamp)}</span>
                             </div>
@@ -1916,7 +1658,7 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
                   {replyingTo ? (
                     <div className="cw-reply-composer">
                       <div className="cw-reply-composer-copy" aria-live="polite" aria-atomic="true">
-                        <strong>Replying to {replyingTo.senderId === userId ? 'yourself' : otherName}</strong>
+                        <strong>Replying to {replyingTo.senderId === userId ? 'yourself' : getIncomingIdentity(replyingTo).name}</strong>
                         <span>{getMessagePreviewLabel(replyingTo) || 'Message'}</span>
                       </div>
                       <button type="button" className="cw-reply-cancel" onClick={() => {
@@ -2182,6 +1924,13 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
             )}
           </div>
         </div>
+      )}
+
+      {reportTarget && reportTarget.reporterId === userId && (
+        <ConversationReportDialog {...reportTarget} onClose={() => {
+          setReportTarget(null)
+          chatOptionsRef.current?.focus({ preventScroll: true })
+        }} />
       )}
 
       {/* Fullscreen Image Lightbox */}

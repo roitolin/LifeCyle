@@ -1,5 +1,10 @@
 import { Alert, Linking, Platform } from "react-native";
 import * as ExpoImagePicker from "expo-image-picker";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+const GALLERY_PROMPT_KEY = "@lifecycle/gallery-access-explained";
+let galleryAccessExplained = false;
+let galleryPrompt: Promise<boolean> | undefined;
 
 function canceledResult(): ExpoImagePicker.ImagePickerResult {
   return { canceled: true, assets: null };
@@ -9,7 +14,7 @@ function showDeniedPermission(kind: "camera" | "photos", canAskAgain: boolean) {
   const label = kind === "camera" ? "Camera" : "Photo library";
   const message = kind === "camera"
     ? "LifeCycle needs camera access when you choose to take a photo."
-    : "LifeCycle needs photo access when you choose an image to upload.";
+    : "LifeCycle needs photo library access when you choose photos or videos to upload.";
 
   if (canAskAgain) {
     Alert.alert(label + " permission needed", message);
@@ -54,6 +59,37 @@ async function ensurePhotoPermission() {
   return false;
 }
 
+function confirmAndroidGalleryAccess() {
+  if (galleryAccessExplained) return Promise.resolve(true);
+  galleryPrompt ??= (async () => {
+    const saved = await AsyncStorage.getItem(GALLERY_PROMPT_KEY).catch(() => null);
+    if (saved === "yes") {
+      galleryAccessExplained = true;
+      return true;
+    }
+
+    const confirmed = await new Promise<boolean>(resolve => {
+      Alert.alert(
+        "Choose photos or videos",
+        "LifeCycle can access the photos and videos you select in your phone’s gallery.",
+        [
+          { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
+          { text: "Open gallery", onPress: () => resolve(true) },
+        ],
+        { cancelable: true, onDismiss: () => resolve(false) },
+      );
+    });
+    if (confirmed) {
+      galleryAccessExplained = true;
+      await AsyncStorage.setItem(GALLERY_PROMPT_KEY, "yes").catch(() => undefined);
+    }
+    return confirmed;
+  })().finally(() => {
+    galleryPrompt = undefined;
+  });
+  return galleryPrompt;
+}
+
 export async function launchCameraAsync(
   options: ExpoImagePicker.ImagePickerOptions = {},
 ): Promise<ExpoImagePicker.ImagePickerResult> {
@@ -67,19 +103,9 @@ export async function launchCameraAsync(
 export async function launchImageLibraryAsync(
   options: ExpoImagePicker.ImagePickerOptions = {},
 ): Promise<ExpoImagePicker.ImagePickerResult> {
-  // Android and web grant access to the selected files through the system picker.
-  // iOS may need library access to retrieve the original video asset.
-  const mediaTypes = options.mediaTypes;
-  const includesVideos = Array.isArray(mediaTypes)
-    ? mediaTypes.includes("videos")
-    : mediaTypes === "videos" ||
-      mediaTypes === ExpoImagePicker.MediaTypeOptions.Videos ||
-      mediaTypes === ExpoImagePicker.MediaTypeOptions.All;
-  const needsOriginalVideoAccess = Platform.OS === "ios" &&
-    includesVideos &&
-    !options.allowsEditing &&
-    (options.videoExportPreset ?? ExpoImagePicker.VideoExportPreset.Passthrough) === ExpoImagePicker.VideoExportPreset.Passthrough;
-
-  if (needsOriginalVideoAccess && !(await ensurePhotoPermission())) return canceledResult();
+  // The Android system picker grants access only to the selected files.
+  if (Platform.OS === "android" && !(await confirmAndroidGalleryAccess())) return canceledResult();
+  if (Platform.OS === "ios" && !(await ensurePhotoPermission())) return canceledResult();
+  // Keep the web picker inside the original browser gesture.
   return ExpoImagePicker.launchImageLibraryAsync(options);
 }

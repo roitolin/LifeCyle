@@ -4,7 +4,7 @@ export {
   uploadCertificate,
   uploadProfilePicture,
   uploadShopImage,
-  uploadReportEvidence,
+  prepareReportPhoto,
   uploadHomeHeroImage,
   uploadChatMedia,
   type ChatMediaType,

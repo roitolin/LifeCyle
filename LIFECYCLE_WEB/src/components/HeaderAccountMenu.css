@@ -19,6 +19,16 @@
   z-index: 30;
 }
 
+.header-account-menu .sp-user-dropdown > a {
+  color: #172033;
+}
+
+.header-account-menu .sp-user-dropdown > a:is(:hover, :focus-visible) {
+  background-color: #eef4f1;
+  color: #172033;
+  opacity: 1;
+}
+
 .header-account-menu > [hidden] {
   display: none !important;
 }

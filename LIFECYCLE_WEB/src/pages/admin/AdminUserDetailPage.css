@@ -12,14 +12,8 @@
 .admin-user-profile-hero {
   @apply grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-[18px] border [background:#fff] p-[22px] rounded-[6px] border-solid border-[#dfe5ec];
 }
-.admin-user-avatar-large {
-  @apply w-[92px] h-[92px] grid place-items-center overflow-hidden border [background:#eef2f6] text-[#243247] text-[28px] font-extrabold rounded-[6px] border-solid border-[#dce3eb];
-}
-.admin-user-avatar-large img {
-  @apply w-full h-full object-cover;
-}
 .admin-user-profile-copy {
-  @apply min-w-0;
+  @apply min-w-0 [overflow-wrap:anywhere];
 }
 .admin-user-profile-copy h2 {
   @apply text-[#071b36] text-[28px] leading-[1.15] mt-[5px] mb-[4px] mx-0;
@@ -36,6 +30,9 @@
 }
 .admin-user-profile-actions {
   @apply justify-end;
+}
+.admin-user-profile-actions .solid-btn {
+  box-shadow: none;
 }
 .admin-user-status {
   @apply inline-flex items-center gap-[7px] min-h-[28px] border text-[12px] font-extrabold leading-none whitespace-nowrap px-[10px] py-[5px] rounded-[999px] border-solid border-transparent;
@@ -104,6 +101,9 @@
 .admin-user-side-body {
   @apply grid gap-[14px] px-[18px] py-[16px];
 }
+.admin-user-side-body > .admin-user-status {
+  justify-self: start;
+}
 .admin-user-compact-row {
   @apply grid gap-[5px];
 }
@@ -120,20 +120,19 @@
   @apply text-[#69788d] text-[14px] leading-[1.45] m-0;
 }
 @media (max-width: 1100px) {
-  .admin-user-profile-hero,
   .admin-user-detail-layout {
     @apply grid-cols-[1fr];
   }
+  .admin-user-profile-hero {
+    @apply grid-cols-[auto_minmax(0,1fr)];
+  }
   .admin-user-profile-actions {
-    @apply justify-start;
+    @apply col-span-full justify-start;
   }
 }
 @media (max-width: 640px) {
   .admin-user-profile-hero {
     @apply p-[18px];
-  }
-  .admin-user-avatar-large {
-    @apply w-[78px] h-[78px] text-[23px];
   }
   .admin-user-profile-copy h2 {
     @apply text-[24px];

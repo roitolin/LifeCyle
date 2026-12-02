@@ -1,5 +1,6 @@
 // eslint-disable-next-line import/no-unresolved
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { checkoutReturnUrls, matchesCheckoutReturnUrls } from '../_shared/checkoutReturn.ts';
 import { consumeUserRateLimit } from '../_shared/security.ts';
 import {
   availableShopCheckoutChannels,
@@ -11,6 +12,7 @@ import {
 const CREATE_SESSION_URL = 'https://api.xendit.co/sessions';
 const MAX_BODY_BYTES = 16 * 1024;
 const CHECKOUT_TTL_MS = 60 * 60 * 1000;
+const VERIFIED_SERVICE_STATUSES = ['payment_verified', 'awaiting_customer_confirmation', 'completed'];
 
 function corsHeaders(request: Request) {
   return {
@@ -161,88 +163,62 @@ async function syncAndReconcileSession(
   requestId: string,
   serviceRequest: any,
   claim?: any
-): Promise<{ paid: boolean; status: string; paymentId?: string; paymentMethod?: string; reset?: boolean; allowedChannels?: unknown }> {
+): Promise<{ paid: boolean; status: string; paymentId?: string; paymentMethod?: string; reset?: boolean; allowedChannels?: unknown; returnUrls?: unknown }> {
   const sessionResponse = await getXenditSession(xenditSecretKey, checkoutId).catch(() => null);
-  const session = sessionResponse ? await sessionResponse.json().catch(() => null) : null;
+  const session = sessionResponse?.ok ? await sessionResponse.json().catch(() => null) : null;
   const sessionStatus = String(session?.status || '').toUpperCase();
 
   if (sessionStatus === 'COMPLETED') {
     const paymentId = String(
       session?.payment_id ||
-      session?.payment_request_id ||
-      session?.id ||
-      checkoutId
+      session?.payment_request_id || ''
     ).trim();
-    const sessionAmount = Number(session?.amount);
+    const referenceId = String(claim?.referenceId || serviceRequest.providerReferenceId || requestId).trim();
+    const expectedAmount = amountDetails(
+      claim?.amount || serviceRequest.paymentAmount ||
+      (serviceRequest.paymentOption === 'downpayment'
+        ? serviceRequest.downpaymentAmountSnapshot
+        : (serviceRequest.productFullPrice || serviceRequest.productPrice)),
+    );
+    const providerAmount = amountDetails(session.amount);
+    const providerSessionId = String(session.payment_session_id || session.id || checkoutId);
+    if (!validProviderId(paymentId) || providerSessionId !== checkoutId ||
+      String(session.reference_id || '').toLowerCase() !== referenceId.toLowerCase() ||
+      String(session.currency || '').toUpperCase() !== 'PHP' ||
+      !expectedAmount || providerAmount?.cents !== expectedAmount.cents) {
+      console.error('Completed Xendit service session did not match the checkout record.');
+      return { paid: false, status: 'pending' };
+    }
     const sessionChannels = session?.allowed_payment_channels;
     const singleChannel = Array.isArray(sessionChannels) && sessionChannels.length === 1 ? sessionChannels[0] : null;
     const paymentMethod = [session?.channel_code, session?.payment_channel, session?.payment_method, singleChannel]
       .find((value): value is string => typeof value === 'string' && value.trim().length > 0)
       ?.trim().toLowerCase();
 
-    const referenceId = String(
-      claim?.referenceId ||
-      serviceRequest.providerReferenceId ||
-      session?.reference_id ||
-      requestId
-    ).trim();
-    const fallbackGross = Number(
-      claim?.amount ||
-      (serviceRequest.paymentOption === 'downpayment' ? serviceRequest.downpaymentAmountSnapshot : null) ||
-      serviceRequest.paymentAmount ||
-      serviceRequest.productFullPrice ||
-      serviceRequest.productPrice ||
-      0
-    );
-    const grossAmount = Number.isFinite(sessionAmount) && sessionAmount > 0 ? sessionAmount : fallbackGross;
-    const computedCommission = Math.round(grossAmount * 30) / 100;
-    const computedShopNet = Math.max(0, Math.round((grossAmount - computedCommission) * 100) / 100);
-
-    const { error: syncError } = await admin.rpc('reconcile_xendit_service_event', {
+    const { data, error: syncError } = await admin.rpc('reconcile_xendit_service_event', {
       p_event_id: `xendit:sync:${checkoutId}:${paymentId || 'completed'}`,
       p_event_type: 'payment_session.status_sync',
       p_event_kind: 'payment_completed',
       p_checkout_id: checkoutId,
       p_reference_id: referenceId,
-      p_provider_payment_id: paymentId || checkoutId,
+      p_provider_payment_id: paymentId,
       p_provider_split_payment_id: null,
       p_split_rule_id: null,
       p_shop_account_id: String(serviceRequest.shopId || ''),
       p_destination_account_id: null,
       p_currency: 'PHP',
-      p_gross_amount: grossAmount,
+      p_gross_amount: providerAmount.amount,
       p_split_amount: null,
       p_livemode: false,
       p_payload: session || {},
       p_payment_method: paymentMethod ?? null,
     });
 
-    if (syncError) {
-      console.error('Unable to reconcile completed Xendit session via RPC, applying service-role fallback:', syncError);
-      const nowIso = new Date().toISOString();
-      const nextStatus = ['awaiting_customer_confirmation', 'completed'].includes(String(serviceRequest.status || '').toLowerCase())
-        ? serviceRequest.status
-        : 'payment_verified';
-      await admin
-        .from('funeral_service_requests')
-        .update({
-          status: nextStatus,
-          paymentProvider: 'xendit',
-          paymentAmount: grossAmount > 0 ? grossAmount : serviceRequest.paymentAmount,
-          commissionRate: 0.3,
-          commissionAmount: computedCommission > 0 ? computedCommission : serviceRequest.commissionAmount,
-          shopNetAmount: computedShopNet > 0 ? computedShopNet : serviceRequest.shopNetAmount,
-          payoutAmount: computedShopNet > 0 ? computedShopNet : serviceRequest.shopNetAmount,
-          providerPaymentId: paymentId || checkoutId,
-          ...(paymentMethod ? { providerPaymentMethod: paymentMethod } : {}),
-          providerStatus: 'payment_verified',
-          providerPaymentCompletedAt: nowIso,
-          paymentSubmittedAt: nowIso,
-          paymentVerifiedAt: nowIso,
-          commissionStatus: 'completed',
-          updatedAt: nowIso,
-        })
-        .eq('id', requestId);
+    const reconciled = firstRpcRow<{ requestId?: string; status?: string }>(data);
+    if (syncError || reconciled?.requestId !== requestId ||
+      !VERIFIED_SERVICE_STATUSES.includes(reconciled?.status || '')) {
+      console.error('Unable to confirm the Xendit service payment in LifeCycle:', syncError?.code || 'unconfirmed');
+      return { paid: false, status: 'pending' };
     }
 
     return {
@@ -289,6 +265,7 @@ async function syncAndReconcileSession(
     status: sessionStatus || 'pending',
     reset: false,
     allowedChannels: sessionResponse?.ok ? session?.allowed_payment_channels : undefined,
+    returnUrls: sessionResponse?.ok ? { success_return_url: session?.success_return_url, cancel_return_url: session?.cancel_return_url } : undefined,
   };
 }
 
@@ -317,7 +294,7 @@ Deno.serve(async (request) => {
     return jsonResponse(request, { error: 'Your session is invalid or expired.' }, 401);
   }
 
-  let input: { requestId?: unknown; action?: unknown; paymentMethod?: unknown; paymentOption?: unknown };
+  let input: { requestId?: unknown; action?: unknown; paymentMethod?: unknown; paymentOption?: unknown; platform?: unknown; returnUrl?: unknown; returnToApp?: unknown };
   try {
     input = await readJson(request);
   } catch (error) {
@@ -376,6 +353,21 @@ Deno.serve(async (request) => {
     return jsonResponse(request, { error: 'Down payment is not available for this request.' }, 409);
   }
 
+  const existingProviderCheckoutId = String(serviceRequest.providerCheckoutId || '').trim();
+  const paymentVerified = VERIFIED_SERVICE_STATUSES.includes(String(serviceRequest.status || '').toLowerCase()) ||
+    Boolean(serviceRequest.paymentVerifiedAt);
+  if (isSyncAction) {
+    let status = serviceRequest.status;
+    let paid = paymentVerified;
+    if (!paid && ['awaiting_payment', 'payment_submitted', 'paid_waiting_for_split'].includes(status) &&
+      validProviderId(existingProviderCheckoutId) && existingProviderCheckoutId.startsWith('ps-')) {
+      const synced = await syncAndReconcileSession(admin, xenditSecretKey, existingProviderCheckoutId, requestId, serviceRequest);
+      paid = synced.paid;
+      status = synced.status === 'expired' && !synced.reset ? 'pending' : synced.status;
+    }
+    return jsonResponse(request, { paid, status, requestId, testMode: true, livemode: false });
+  }
+
   const [{ data: receiverAccounts, error: receiverError }, { data: shopRow }] = await Promise.all([
     admin
       .from('funeral_shop_payout_accounts')
@@ -415,11 +407,7 @@ Deno.serve(async (request) => {
     });
   }
 
-  if (
-    ['payment_verified', 'awaiting_customer_confirmation', 'completed'].includes(String(serviceRequest.status || '').toLowerCase()) ||
-    Boolean(serviceRequest.paymentVerifiedAt) ||
-    Boolean(serviceRequest.providerPaymentCompletedAt)
-  ) {
+  if (paymentVerified) {
     return jsonResponse(request, { paid: true, status: serviceRequest.status || 'payment_verified', requestId, testMode: true, livemode: false });
   }
   if (isPrepareAction && (serviceRequest.status !== 'awaiting_payment' || availableMethods.length === 0)) {
@@ -429,7 +417,6 @@ Deno.serve(async (request) => {
   }
 
   // Active sync on any existing checkout session ID
-  const existingProviderCheckoutId = String(serviceRequest.providerCheckoutId || '').trim();
   const savedPaymentMethod = String(serviceRequest.payoutChannelCode || '').trim().toUpperCase();
   let checkoutCleared = false;
   if (validProviderId(existingProviderCheckoutId) && existingProviderCheckoutId.startsWith('ps-')) {
@@ -474,23 +461,6 @@ Deno.serve(async (request) => {
       }
       return jsonResponse(request, { ready: true, paymentOption: serviceRequest.paymentOption, checkoutActive: false, requestId });
     }
-    if (isSyncAction) {
-      return jsonResponse(request, {
-        paid: false,
-        status: syncRes.status,
-        requestId,
-        testMode: true,
-        livemode: false,
-      });
-    }
-  } else if (isSyncAction) {
-    return jsonResponse(request, {
-      paid: false,
-      status: serviceRequest.status,
-      requestId,
-      testMode: true,
-      livemode: false,
-    });
   }
 
   if (isPrepareAction) {
@@ -548,6 +518,7 @@ Deno.serve(async (request) => {
 
   const existingCheckoutId = String(claim.checkoutId || '').trim();
   const existingCheckoutUrl = String(claim.checkoutUrl || '').trim();
+  const returnUrls = await checkoutReturnUrls(request, input, supabaseUrl, serviceRoleKey, requestId);
   if (!claim.shouldCreate && validProviderId(existingCheckoutId) && isTestCheckoutUrl(existingCheckoutUrl)) {
     // Check if user completed the payment before giving back the URL
     const syncResult = await syncAndReconcileSession(
@@ -593,7 +564,7 @@ Deno.serve(async (request) => {
       syncResult.allowedChannels,
       savedEligibleChannels,
       isAnyMethod && savedAmount > PHP_WALLET_LIMIT,
-    )) {
+    ) || !matchesCheckoutReturnUrls(syncResult.returnUrls, returnUrls)) {
       if (syncResult.status !== 'ACTIVE') {
         return jsonResponse(request, { error: 'Unable to verify the saved checkout methods. Please try again.' }, 502);
       }
@@ -684,6 +655,7 @@ Deno.serve(async (request) => {
     expires_at: new Date(Date.now() + CHECKOUT_TTL_MS).toISOString(),
     locale: 'en',
     description: `LifeCycle casket payment - ${productName}`.slice(0, 200),
+    ...returnUrls,
     metadata: {
       purpose: 'lifecycle_casket_payment',
       request_id: requestId,

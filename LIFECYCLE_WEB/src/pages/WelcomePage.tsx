@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, type MouseEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useCallback, useEffect, useLayoutEffect, useState, type MouseEvent } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { ENV_APP_DOWNLOAD_URL, fetchPublicAppDownloadUrl, normalizeAppDownloadUrl } from '@/utils/appDownloadLink'
 import { APP_ICON_TRANSPARENT_URL } from '@/assets/appIconAssets'
@@ -94,8 +94,16 @@ function CheckBadgeIcon() {
 
 export default function WelcomePage() {
   const navigate = useNavigate()
+  const { hash, key } = useLocation()
   const [installNoticeVisible, setInstallNoticeVisible] = useState(false)
   const [appDownloadUrl, setAppDownloadUrl] = useState(() => normalizeAppDownloadUrl(ENV_APP_DOWNLOAD_URL))
+
+  useLayoutEffect(() => {
+    if (hash !== '#install-app') return
+    const installSection = document.getElementById('install-app')
+    installSection?.focus({ preventScroll: true })
+    installSection?.scrollIntoView({ block: 'start' })
+  }, [hash, key])
 
   const loadAppDownloadUrl = useCallback(async () => {
     const resolvedUrl = await fetchPublicAppDownloadUrl()
@@ -184,6 +192,11 @@ export default function WelcomePage() {
                 <BrowseArrowIcon />
               </Link>
 
+              <Link to="/#install-app" className="welcome-secondary-link welcome-mobile-download">
+                <DownloadAppIcon />
+                Download Mobile App
+              </Link>
+
               <Link to="/funeral/shops" className="welcome-secondary-link" onPointerEnter={preloadShopDirectory} onFocus={preloadShopDirectory}>
                 Explore verified funeral shops
               </Link>
@@ -193,14 +206,17 @@ export default function WelcomePage() {
       </section>
 
       {/* ── Section 2: Install Our App ── */}
-      <section id="install-app" className="welcome-install-section" aria-labelledby="install-app-heading">
+      <section id="install-app" className="welcome-install-section" aria-labelledby="install-app-heading" tabIndex={-1}>
         <div className="welcome-install-inner">
           <div className="welcome-install-copy">
-            <div className="welcome-install-intro">
+            <div className="welcome-install-heading">
               <span className="welcome-install-kicker">LifeCycle Mobile App</span>
               <h2 id="install-app-heading" className="welcome-install-title">
                 Install Our App
               </h2>
+            </div>
+
+            <div className="welcome-install-details">
               <p className="welcome-install-desc">
                 Keep every service update, shop conversation, and payment receipt within easy reach on
                 your phone—crafted for calm, reliable coordination wherever your family is.
@@ -284,6 +300,8 @@ export default function WelcomePage() {
           <Link to="/policies">Policies</Link>
           <span className="welcome-footnote-dot" aria-hidden="true">&middot;</span>
           <Link to="/privacy-policy">Privacy Policy</Link>
+          <span className="welcome-footnote-dot" aria-hidden="true">&middot;</span>
+          <Link to="/#install-app">Download App</Link>
         </footer>
       </section>
     </div>

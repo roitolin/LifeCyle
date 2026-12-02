@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { collection, deleteDoc, doc, getDoc, getDocs, Timestamp, updateDoc, setDoc, serverTimestamp } from '@/lib/supabaseDbCompat'
+import { collection, doc, getDoc, getDocs, Timestamp, updateDoc, setDoc, serverTimestamp } from '@/lib/supabaseDbCompat'
 import { auth, db } from '@/lib/supabaseAuth'
 import { useConfirmDialog } from '@/hooks/useConfirmDialog'
 import { getConversationId, normalize } from './adminHelpers'
+import AdminUserAvatar from './AdminUserAvatar'
+import AdminDeleteUserDialog from './AdminDeleteUserDialog'
 import './AdminUsersPage.css'
 
 type UserItem = {
@@ -12,6 +14,8 @@ type UserItem = {
   email?: string
   role?: string
   contactNumber?: string
+  photoURL?: string | null
+  gender?: string | null
   disabled?: boolean
   banReason?: string | null
   bannedUntil?: { toDate?: () => Date } | string | null
@@ -76,6 +80,8 @@ function AdminUsersPage() {
   const [banTarget, setBanTarget] = useState<UserItem | null>(null)
   const [banReasonInput, setBanReasonInput] = useState('')
   const [banDaysInput, setBanDaysInput] = useState('7')
+  const [deleteTarget, setDeleteTarget] = useState<UserItem | null>(null)
+  const banDialog = useRef<HTMLDialogElement>(null)
   const { openConfirm, confirmDialog } = useConfirmDialog()
 
   const load = async () => {
@@ -102,6 +108,11 @@ function AdminUsersPage() {
   useEffect(() => {
     void load()
   }, [])
+
+  useEffect(() => {
+    const dialog = banDialog.current
+    if (banTarget && dialog && !dialog.open) dialog.showModal()
+  }, [banTarget])
 
   const statusCounts = useMemo(() => items.reduce(
     (counts, item) => {
@@ -130,16 +141,22 @@ function AdminUsersPage() {
   }
 
   const closeBanModal = () => {
+    banDialog.current?.close()
     setBanTarget(null)
     setBanReasonInput('')
     setBanDaysInput('7')
   }
 
-  const applyBan = async () => {
+  const banDays = Number(banDaysInput)
+  const canReviewBan = Boolean(
+    banReasonInput.trim() && Number.isFinite(banDays) && banDays > 0 && savingId !== banTarget?.id,
+  )
+
+  const applyBan = () => {
     if (!banTarget) return
-    const days = Number(banDaysInput)
+    const days = banDays
     const reason = banReasonInput.trim()
-    if (!reason || !Number.isFinite(days) || days <= 0) return
+    if (!canReviewBan) return
 
     const target = banTarget
     const bannedUntilDate = new Date(Date.now() + days * 24 * 60 * 60 * 1000)
@@ -188,25 +205,6 @@ function AdminUsersPage() {
             bannedAt: null,
             bannedUntil: null,
           })
-          await load()
-        } finally {
-          setSavingId('')
-        }
-      },
-    })
-  }
-
-  const deleteUser = async (item: UserItem) => {
-    openConfirm({
-      title: 'Delete this account record?',
-      message: `This will remove the Supabase profile for ${item.email || item.fullName || 'this user'}.`,
-      details: ['Authentication credentials are not removed by this action.'],
-      tone: 'danger',
-      confirmLabel: 'Delete User',
-      onConfirm: async () => {
-        setSavingId(item.id)
-        try {
-          await deleteDoc(doc(db, 'users', item.id))
           await load()
         } finally {
           setSavingId('')
@@ -316,10 +314,18 @@ function AdminUsersPage() {
             {filtered.map((item) => {
               const busy = savingId === item.id
               const banned = isBanned(item)
+              const targetRole = normalize(item.role)
+              const canDelete = item.id !== auth.currentUser?.uid && targetRole !== 'super_admin'
+                && (viewerRole === 'super_admin' || (viewerRole === 'admin' && !targetRole.includes('admin')))
               const accountStatus = getAccountStatus(item)
               return (
                 <tr key={item.id}>
-                  <td data-label="Name">{item.fullName || '-'}</td>
+                  <td data-label="Name">
+                    <div className="admin-user-name">
+                      <AdminUserAvatar photoURL={item.photoURL} gender={item.gender} />
+                      <span>{item.fullName || '-'}</span>
+                    </div>
+                  </td>
                   <td data-label="Email">{item.email || '-'}</td>
                   <td data-label="Role">{normalize(item.role) === 'super_admin' ? 'System Admin' : item.role || 'user'}</td>
                   <td data-label="Status">
@@ -349,9 +355,11 @@ function AdminUsersPage() {
                           Ban
                         </button>
                       )}
-                      <button type="button" className="ghost-btn table-action" disabled={busy} onClick={() => void deleteUser(item)}>
-                        Delete
-                      </button>
+                      {canDelete ? (
+                        <button type="button" className="ghost-btn table-action" disabled={busy} onClick={() => setDeleteTarget(item)}>
+                          Delete
+                        </button>
+                      ) : null}
                     </div>
                   </td>
                 </tr>
@@ -362,26 +370,66 @@ function AdminUsersPage() {
       </div>
 
       {banTarget ? (
-        <div className="ban-overlay" role="dialog" aria-modal="true" aria-label="Ban user">
-          <div className="ban-card">
-            <h2>Ban User</h2>
-            <p>{banTarget.email || banTarget.fullName || 'Selected user'}</p>
-            <label htmlFor="ban-reason">Reason</label>
-            <textarea
-              id="ban-reason"
-              className="app-textarea"
-              value={banReasonInput}
-              onChange={(event) => setBanReasonInput(event.target.value)}
-              placeholder="Explain why this user is being banned."
-            />
-            <label htmlFor="ban-days">Duration (days)</label>
-            <input id="ban-days" value={banDaysInput} onChange={(event) => setBanDaysInput(event.target.value)} />
-            <div className="ban-actions">
-              <button type="button" className="ghost-btn" onClick={closeBanModal}>Cancel</button>
-              <button type="button" className="solid-btn" onClick={() => void applyBan()} disabled={savingId === banTarget.id}>Apply Ban</button>
+        <dialog
+          ref={banDialog}
+          className="admin-user-dialog"
+          aria-labelledby="admin-ban-title"
+          aria-describedby="admin-ban-account"
+          onCancel={event => {
+            event.preventDefault()
+            closeBanModal()
+          }}
+        >
+          <header>
+            <h2 id="admin-ban-title">Ban user</h2>
+            <p id="admin-ban-account">{banTarget.email || banTarget.fullName || 'Selected user'}</p>
+          </header>
+          <form onSubmit={event => {
+            event.preventDefault()
+            applyBan()
+          }}>
+            <div className="admin-user-dialog-field">
+              <label htmlFor="ban-reason">Reason</label>
+              <textarea
+                id="ban-reason"
+                rows={4}
+                required
+                autoFocus
+                value={banReasonInput}
+                onChange={event => setBanReasonInput(event.target.value)}
+              />
             </div>
-          </div>
-        </div>
+            <div className="admin-user-dialog-field">
+              <label htmlFor="ban-days">Duration (days)</label>
+              <input
+                id="ban-days"
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="any"
+                required
+                value={banDaysInput}
+                onChange={event => setBanDaysInput(event.target.value)}
+              />
+            </div>
+            <footer>
+              <button type="button" onClick={closeBanModal}>Cancel</button>
+              <button type="submit" className="admin-user-dialog-submit" disabled={!canReviewBan}>Review ban</button>
+            </footer>
+          </form>
+        </dialog>
+      ) : null}
+      {deleteTarget ? (
+        <AdminDeleteUserDialog
+          key={deleteTarget.id}
+          userId={deleteTarget.id}
+          accountLabel={deleteTarget.email || deleteTarget.fullName || 'Selected user'}
+          onClose={() => setDeleteTarget(null)}
+          onDeleted={() => {
+            setItems(current => current.filter(item => item.id !== deleteTarget.id))
+            setDeleteTarget(null)
+          }}
+        />
       ) : null}
       {confirmDialog}
     </section>

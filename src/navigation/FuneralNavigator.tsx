@@ -3,9 +3,10 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import { getFocusedRouteNameFromRoute, CommonActions } from "@react-navigation/native";
 import { useRef } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { emitTabRefresh } from "@/utils/tabRefresh";
 import { AppHeaderBackButton } from "@/components";
+import AnimatedCountBadge from "@/components/AnimatedCountBadge";
 import { attentionColor } from "@/components/NotificationAttention";
 import { useAttentionArea } from "@/providers/NotificationAttentionProvider";
 import { unreadLabel } from "@/utils/notificationAttention";
@@ -42,13 +43,29 @@ const funeralHeaderOptions = {
   },
 };
 
-function TabBarIcon({ name, color, size }: any) {
+function TabBarIcon({ name, color, size, unread }: {
+  name: keyof typeof Ionicons.glyphMap;
+  color: string;
+  size: number;
+  unread?: number;
+}) {
   return (
     <View>
       <Ionicons name={name} size={size} color={color} />
+      {unread !== undefined ? (
+        <AnimatedCountBadge count={unread} max={99} style={tabStyles.badge} textStyle={tabStyles.badgeText} />
+      ) : null}
     </View>
   );
 }
+
+const tabStyles = StyleSheet.create({
+  badge: {
+    position: "absolute", top: -4, left: "72%", backgroundColor: attentionColor, borderRadius: 9,
+    minWidth: 16, minHeight: 16, paddingHorizontal: 4, alignItems: "center", justifyContent: "center",
+  },
+  badgeText: { color: "#fff", fontSize: 10, fontWeight: "700" },
+});
 
 const tabIcon = (routeName: string, focused: boolean): keyof typeof Ionicons.glyphMap => {
   switch (routeName) {
@@ -71,18 +88,16 @@ function FuneralTabs() {
   const { updates: payments } = useAttentionArea("UserPayments");
   const profileUnread = requests.length + payments.length;
   const tabs = [
-    { name: "Home", component: FuneralHomeScreen, icon: "home-outline", activeIcon: "home", options: { title: "Home" } },
-    { name: "Shops", component: FuneralShopsScreen, icon: "storefront-outline", activeIcon: "storefront", options: { title: "Shops" } },
-    { name: "Carts", component: FuneralCartScreen, icon: "cart-outline", activeIcon: "cart", options: { title: "Carts" } },
-    { name: "Profile", component: FuneralProfileStackNavigator, icon: "person-outline", activeIcon: "person", options: { title: "Profile", headerShown: false } },
+    { name: "Home", component: FuneralHomeScreen, options: { title: "Home" } },
+    { name: "Shops", component: FuneralShopsScreen, options: { title: "Shops" } },
+    { name: "Carts", component: FuneralCartScreen, options: { title: "Carts" } },
+    { name: "Profile", component: FuneralProfileStackNavigator, options: { title: "Profile", headerShown: false } },
   ];
 
   return (
     <Tab.Navigator
       backBehavior="history"
       screenOptions={({ route, navigation }) => {
-        const tab = tabs.find((item) => item.name === route.name);
-
         return {
           ...smoothTabTransition,
           tabBarPosition: "bottom",
@@ -100,9 +115,10 @@ function FuneralTabs() {
           },
           tabBarIcon: ({ focused, color, size }) => (
             <TabBarIcon
-              name={(focused ? tab?.activeIcon : tab?.icon) || tabIcon(route.name, focused)}
+              name={tabIcon(route.name, focused)}
               color={color}
               size={size}
+              unread={route.name === "Profile" ? profileUnread : undefined}
             />
           ),
           tabBarHideOnKeyboard: true,
@@ -187,11 +203,11 @@ function FuneralTabs() {
 
             return {
               ...tab.options,
-              tabBarBadge: profileUnread || undefined,
-              tabBarBadgeStyle: { backgroundColor: attentionColor, color: "#fff", fontSize: 10 },
               tabBarAccessibilityLabel: unreadLabel("Profile", profileUnread),
               tabBarStyle:
                 nestedRoute === "ShopCenter" ||
+                nestedRoute === "ShopHelp" ||
+                nestedRoute === "CustomerGuides" ||
                 nestedRoute === "ProductEditor" ||
                 nestedRoute === "ProductDetails" ||
                 nestedRoute === "ShopCatalog" ||

@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/supabase'
 
-export type ShopScheduleEventType = 'appointment' | 'delivery' | 'follow_up' | 'blocked' | 'other'
+export type ShopScheduleEventType = 'appointment' | 'delivery' | 'follow_up' | 'blocked' | 'burial_full' | 'other'
 
 export type ShopScheduleEvent = {
   id: string
@@ -28,7 +28,11 @@ export type ShopScheduleEventInput = {
 }
 
 const EVENT_COLUMNS =
-  'id, shop_id, title, event_type, event_date, start_time, end_time, location, notes, related_service_request_id, created_at, updated_at'
+  'id, shop_id, title, event_type, burial_only, event_date, start_time, end_time, location, notes, related_service_request_id, created_at, updated_at'
+
+function readScheduleEvent(event: ShopScheduleEvent & { burial_only: boolean }): ShopScheduleEvent {
+  return event.burial_only ? { ...event, event_type: 'burial_full' } : event
+}
 
 export async function listShopScheduleEvents(shopId: string, fromDate: string, toDate: string) {
   const { data, error } = await supabase
@@ -41,7 +45,7 @@ export async function listShopScheduleEvents(shopId: string, fromDate: string, t
     .order('start_time', { ascending: true })
 
   if (error) throw error
-  return (data || []) as ShopScheduleEvent[]
+  return (data || []).map(readScheduleEvent)
 }
 
 export async function createShopScheduleEvent(shopId: string, input: ShopScheduleEventInput) {
@@ -50,7 +54,8 @@ export async function createShopScheduleEvent(shopId: string, input: ShopSchedul
     .insert({
       shop_id: shopId,
       title: input.title.trim(),
-      event_type: input.eventType,
+      event_type: input.eventType === 'burial_full' ? 'blocked' : input.eventType,
+      burial_only: input.eventType === 'burial_full',
       event_date: input.eventDate,
       start_time: input.startTime || null,
       end_time: input.endTime?.trim() || null,
@@ -61,7 +66,7 @@ export async function createShopScheduleEvent(shopId: string, input: ShopSchedul
     .single()
 
   if (error) throw error
-  return data as ShopScheduleEvent
+  return readScheduleEvent(data)
 }
 
 export async function updateShopScheduleEvent(eventId: string, input: ShopScheduleEventInput) {
@@ -69,7 +74,8 @@ export async function updateShopScheduleEvent(eventId: string, input: ShopSchedu
     .from('shop_schedule_events')
     .update({
       title: input.title.trim(),
-      event_type: input.eventType,
+      event_type: input.eventType === 'burial_full' ? 'blocked' : input.eventType,
+      burial_only: input.eventType === 'burial_full',
       event_date: input.eventDate,
       start_time: input.startTime || null,
       end_time: input.endTime?.trim() || null,
@@ -81,7 +87,7 @@ export async function updateShopScheduleEvent(eventId: string, input: ShopSchedu
     .single()
 
   if (error) throw error
-  return data as ShopScheduleEvent
+  return readScheduleEvent(data)
 }
 
 export async function deleteShopScheduleEvent(eventId: string) {

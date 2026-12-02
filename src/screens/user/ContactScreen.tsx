@@ -24,6 +24,7 @@ import { colors, radii, spacing } from "@/theme";
 const SUPPORT_PHONE = "+639123456789";
 const isPermissionDeniedError = (error: any) =>
   error?.code === "permission-denied" ||
+  error?.code === "42501" ||
   /missing or insufficient permissions/i.test(String(error?.message || ""));
 
 export default function ContactScreen({ navigation }: any) {
@@ -43,7 +44,9 @@ export default function ContactScreen({ navigation }: any) {
       allowExcludedFallback: true,
     });
     if (!adminUserId) {
-      throw new Error("Support chat is unavailable because no admin support account is configured yet.");
+      throw Object.assign(new Error("Support chat is unavailable because no admin support account is configured yet."), {
+        code: "support-admin-unavailable",
+      });
     }
 
     const conversationId = await ensureConversationForUsers(null, user.uid, adminUserId);
@@ -78,7 +81,7 @@ export default function ContactScreen({ navigation }: any) {
         otherUserId: adminUserId,
       });
     } catch (error: any) {
-      if (isPermissionDeniedError(error)) {
+      if (isPermissionDeniedError(error) || error?.code === "support-admin-unavailable") {
         Alert.alert(
           "Support Chat Unavailable",
           "Live chat is temporarily unavailable because your account could not open the assigned support conversation. You can still send your concern below and our support team will receive it."
@@ -157,9 +160,9 @@ export default function ContactScreen({ navigation }: any) {
         return;
       }
 
-      if (isPermissionDeniedError(error)) {
+      if (isPermissionDeniedError(error) || error?.code === "support-admin-unavailable") {
         try {
-          await supabase.from("support_messages").insert({
+          const { error: insertError } = await supabase.from("support_messages").insert({
             userId: user.uid,
             email: user.email || null,
             subject: safeSubject,
@@ -168,6 +171,7 @@ export default function ContactScreen({ navigation }: any) {
             status: "open",
             channel: "contact_fallback",
           });
+          if (insertError) throw insertError;
           setSubject("");
           setMessage("");
           Alert.alert(

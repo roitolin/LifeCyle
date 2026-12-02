@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import type { User } from '@supabase/supabase-js'
 import BrandLogo from '@/components/BrandLogo'
-import AnnouncementDropdown from '@/components/AnnouncementDropdown'
+import AnnouncementLink from '@/components/AnnouncementLink'
 import HeaderAccountMenu from '@/components/HeaderAccountMenu'
 import MarketplaceFooter from '@/components/MarketplaceFooter'
 import MarketplaceMobileDrawer from '@/components/MarketplaceMobileDrawer'
@@ -64,7 +64,6 @@ export default function ShopPage() {
   const [followerCount, setFollowerCount] = useState(0)
   const [followLoading, setFollowLoading] = useState(false)
   const [viewer, setViewer] = useState<User | null>(null)
-  const [userProfile, setUserProfile] = useState<any>(null)
   const [cartCount, setCartCount] = useState(0)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const mobileMenuCloseRef = useRef<HTMLButtonElement>(null)
@@ -75,14 +74,6 @@ export default function ShopPage() {
     const { data: listener } = supabase.auth.onAuthStateChange((_, session) => setViewer(session?.user ?? null))
     return () => listener.subscription.unsubscribe()
   }, [])
-
-  useEffect(() => {
-    if (!viewer?.id) {
-      setUserProfile(null)
-      return
-    }
-    supabase.from('users').select('fullName, photoURL, gender').eq('id', viewer.id).maybeSingle().then(({ data }) => setUserProfile(data))
-  }, [viewer?.id])
 
   useEffect(() => {
     const refreshCart = () => setCartCount(isLoggedIn ? loadFuneralCart().reduce((sum, item) => sum + item.quantity, 0) : 0)
@@ -216,10 +207,6 @@ export default function ShopPage() {
         onClose={() => setMobileMenuOpen(false)}
         closeButtonRef={mobileMenuCloseRef}
         isLoggedIn={isLoggedIn}
-        userName={userProfile?.fullName}
-        userEmail={viewer?.email}
-        photoUrl={userProfile?.photoURL}
-        gender={userProfile?.gender}
         accountPath={accountPath}
         serviceRequestsPath={serviceRequestsPath}
         helpPath={helpPath}
@@ -230,11 +217,11 @@ export default function ShopPage() {
         <div className="sp-topbar-inner">
           <div className="sp-topbar-left"><Link to="/seller">Shop Center</Link></div>
           <div className="sp-topbar-right">
-            <AnnouncementDropdown />
+            <AnnouncementLink />
             <Link to="/user/help">Help Centre</Link>
             {isLoggedIn && <span className="sp-divider" aria-hidden="true">|</span>}
             {isLoggedIn ? (
-              <HeaderAccountMenu profile={userProfile} fallbackName={viewer?.email} />
+              <HeaderAccountMenu />
             ) : <><Link to="/register" className="sp-signup">Sign up</Link><Link to="/login">Log in</Link></>}
           </div>
         </div>
