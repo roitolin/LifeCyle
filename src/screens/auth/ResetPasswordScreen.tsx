@@ -16,18 +16,32 @@ type ResetPasswordScreenProps = {
   onComplete: () => void;
 };
 
-const getRecoveryToken = (recoveryUrl: string) => {
+const getRecoveryLink = (recoveryUrl: string) => {
   try {
     const parsed = new URL(recoveryUrl);
-    if (parsed.searchParams.get('type') !== 'recovery') return '';
-    return parsed.searchParams.get('token_hash') || '';
+    if (parsed.protocol !== 'lifecycle:' || parsed.hostname !== 'reset-password') return null;
+
+    const params = new URLSearchParams(parsed.search);
+    new URLSearchParams(parsed.hash.replace(/^#/, '')).forEach((value, key) => {
+      if (!params.has(key)) params.set(key, value);
+    });
+
+    const type = params.get('type');
+    const linkError = params.get('error_description') || params.get('error');
+    return {
+      tokenHash: type === 'recovery' ? params.get('token_hash') || '' : '',
+      code: params.get('code') || '',
+      accessToken: type === 'recovery' ? params.get('access_token') || '' : '',
+      refreshToken: type === 'recovery' ? params.get('refresh_token') || '' : '',
+      linkError,
+    };
   } catch {
-    return '';
+    return null;
   }
 };
 
 export default function ResetPasswordScreen({ recoveryUrl, onCancel, onComplete }: ResetPasswordScreenProps) {
-  const tokenHash = useMemo(() => getRecoveryToken(recoveryUrl), [recoveryUrl]);
+  const recoveryLink = useMemo(() => getRecoveryLink(recoveryUrl), [recoveryUrl]);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -41,7 +55,15 @@ export default function ResetPasswordScreen({ recoveryUrl, onCancel, onComplete 
   };
 
   const resetPassword = async () => {
-    if (!tokenHash && !recoveryVerified) {
+    if (recoveryLink?.linkError) {
+      showDialog({
+        title: 'Invalid Reset Link',
+        message: 'This password reset link is invalid or has expired. Request a new link and use only the newest email.',
+        tone: 'danger',
+      });
+      return;
+    }
+    if (!recoveryLink || (!recoveryLink.tokenHash && !recoveryLink.code && !(recoveryLink.accessToken && recoveryLink.refreshToken) && !recoveryVerified)) {
       showDialog({
         title: 'Invalid Reset Link',
         message: 'Request a new password reset email and use only the newest link.',
@@ -61,12 +83,25 @@ export default function ResetPasswordScreen({ recoveryUrl, onCancel, onComplete 
     setLoading(true);
     try {
       if (!recoveryVerified) {
-        const { data, error: verifyError } = await supabase.auth.verifyOtp({
-          token_hash: tokenHash,
-          type: 'recovery',
-        });
-        if (verifyError) throw verifyError;
-        if (!data.session) throw new Error('Recovery session was not created.');
+        if (recoveryLink.tokenHash) {
+          const { data, error } = await supabase.auth.verifyOtp({
+            token_hash: recoveryLink.tokenHash,
+            type: 'recovery',
+          });
+          if (error) throw error;
+          if (!data.session) throw new Error('Recovery session was not created.');
+        } else if (recoveryLink.code) {
+          const { data, error } = await supabase.auth.exchangeCodeForSession(recoveryLink.code);
+          if (error) throw error;
+          if (!data.session) throw new Error('Recovery session was not created.');
+        } else {
+          const { data, error } = await supabase.auth.setSession({
+            access_token: recoveryLink.accessToken,
+            refresh_token: recoveryLink.refreshToken,
+          });
+          if (error) throw error;
+          if (!data.session) throw new Error('Recovery session was not created.');
+        }
         setRecoveryVerified(true);
       }
 

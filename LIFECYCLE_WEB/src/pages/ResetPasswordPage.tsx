@@ -21,14 +21,20 @@ function ResetPasswordPage() {
     let active = true
     const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''))
     const queryParams = new URLSearchParams(window.location.search)
+    const recoveryType = hashParams.get('type') || queryParams.get('type')
     const hasRecoveryMarker =
-      hashParams.get('type') === 'recovery' ||
-      queryParams.get('type') === 'recovery' ||
+      recoveryType === 'recovery' ||
       queryParams.has('code')
-    const tokenHash = queryParams.get('token_hash') || ''
-    const linkError = hashParams.get('error_description') || queryParams.get('error_description')
+    const tokenHash = queryParams.get('token_hash') || hashParams.get('token_hash') || ''
+    const linkError =
+      hashParams.get('error_description') ||
+      queryParams.get('error_description') ||
+      hashParams.get('error_code') ||
+      queryParams.get('error_code') ||
+      hashParams.get('error') ||
+      queryParams.get('error')
 
-    if (tokenHash && queryParams.get('type') === 'recovery') {
+    if (tokenHash && recoveryType === 'recovery') {
       setRecoveryTokenHash(tokenHash)
       setError('')
       setCheckingLink(false)

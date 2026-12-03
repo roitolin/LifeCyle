@@ -111,6 +111,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
     try {
       const parsedUrl = new URL(url);
+      // Recovery links are processed by ResetPasswordScreen, which needs the
+      // original token hash/code to verify the recovery request before updateUser.
+      if (parsedUrl.protocol === "lifecycle:" && parsedUrl.hostname === "reset-password") return;
+
       const params = new URLSearchParams(parsedUrl.search);
 
       if (parsedUrl.hash) {

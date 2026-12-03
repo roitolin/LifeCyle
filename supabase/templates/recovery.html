@@ -13,6 +13,8 @@
                 <p style='margin:0 0 24px;'>
                   {{ if eq .RedirectTo "lifecycle://reset-password" }}
                   <a href='lifecycle://reset-password?token_hash={{ .TokenHash }}&amp;type=recovery' style='display:inline-block;padding:14px 22px;border-radius:10px;background:#0f172a;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;'>Open LifeCycle to Reset Password</a>
+                  <br><br>
+                  <a href='{{ .SiteURL }}/reset-password?token_hash={{ .TokenHash }}&amp;type=recovery' style='color:#334155;font-size:14px;text-decoration:underline;'>Open the reset page in your browser</a>
                   {{ else }}
                   <a href='{{ .RedirectTo }}?token_hash={{ .TokenHash }}&amp;type=recovery' style='display:inline-block;padding:14px 22px;border-radius:10px;background:#0f172a;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;'>Continue Password Reset</a>
                   {{ end }}
