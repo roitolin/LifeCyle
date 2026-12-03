@@ -328,6 +328,7 @@
   font-weight: 700;
   line-height: 16px;
 }
+.sc-shell-nav-count.is-unread { background: #c7473f; }
 
 .sc-shell-nav-item:hover { background: var(--sc-bg); }
 .sc-shell-nav-item[aria-current='page'] {

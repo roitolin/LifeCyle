@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import AttentionRecord from '@/components/AttentionRecord'
 import { supabase } from '@/lib/supabase'
 import { useConfirmDialog } from '@/hooks/useConfirmDialog'
 import { buildCsv, csvTimestamp, dateStamp, downloadCsv } from '@/utils/exportCsv'
+import { describeShopDeletionBlockers, type ShopDeletionResult } from '../../../../shared/shopDeletion'
+import './AdminFuneralShopsPage.css'
 
 type ShopItem = {
   id: string
@@ -30,6 +32,15 @@ function normalize(value: string | undefined | null) {
   return String(value || '').trim().toLowerCase()
 }
 
+function getDeletionErrorMessage(error: unknown) {
+  if (typeof error === 'string' && error.trim()) return error.trim()
+  if (error && typeof error === 'object' && 'message' in error) {
+    const message = error.message
+    if (typeof message === 'string' && message.trim()) return message.trim()
+  }
+  return 'The shop deletion status could not be checked. Try again.'
+}
+
 function AdminFuneralShopsPage() {
   const [loading, setLoading] = useState(true)
   const [savingId, setSavingId] = useState('')
@@ -37,6 +48,12 @@ function AdminFuneralShopsPage() {
   const [statusFilter, setStatusFilter] = useState('all')
   const [queryText, setQueryText] = useState('')
   const [error, setError] = useState('')
+  const [deletionTarget, setDeletionTarget] = useState<ShopItem | null>(null)
+  const [deletionConfirmation, setDeletionConfirmation] = useState('')
+  const [deletionBlockers, setDeletionBlockers] = useState<string[] | null>(null)
+  const [deletionError, setDeletionError] = useState('')
+  const [deletionBusy, setDeletionBusy] = useState(false)
+  const deletionDialog = useRef<HTMLDialogElement>(null)
   const { openConfirm, confirmDialog } = useConfirmDialog()
 
   const load = async () => {
@@ -161,39 +178,60 @@ function AdminFuneralShopsPage() {
     })
   }
 
-  const deleteShop = async (itemId: string) => {
-    const item = items.find((entry) => entry.id === itemId)
-    openConfirm({
-      title: 'Delete this funeral shop?',
-      message: `This will permanently remove the shop record for ${item?.shopName || item?.ownerEmail || 'this shop'}.`,
-      details: [
-        'The funeral shop record will be deleted.',
-        'All associated products, variations, and images will be removed (cascade).',
-        'The user account itself will remain.',
-      ],
-      tone: 'danger',
-      confirmLabel: 'Delete Shop',
-      onConfirm: async () => {
-        setSavingId(itemId)
-        try {
-          const { error: deleteError } = await supabase
-            .from('funeral_shops')
-            .delete()
-            .eq('id', itemId)
-          if (deleteError) throw deleteError
-          await load()
-        } finally {
-          setSavingId('')
-        }
-      },
-    })
+  const checkShopDeletion = async (itemId: string, confirm = false) => {
+    setDeletionBusy(true)
+    setDeletionError('')
+    setDeletionBlockers(null)
+    try {
+      const { data, error: requestError } = await supabase.rpc('admin_delete_funeral_shop', {
+        p_shop_id: itemId,
+        p_confirmation: confirm ? 'DELETE' : null,
+      })
+      if (requestError) throw requestError
+      const result = data as ShopDeletionResult | null
+      if (result?.deleted) {
+        deletionDialog.current?.close()
+        setDeletionTarget(null)
+        setDeletionConfirmation('')
+        setItems((current) => current.filter((entry) => entry.id !== itemId))
+        return
+      }
+      if (!result || !result.blockers || typeof result.blockers !== 'object') {
+        throw new Error('The shop deletion check returned an unexpected response. Refresh the page and try again.')
+      }
+      const outstanding = describeShopDeletionBlockers(result.blockers)
+      if (outstanding.length) setDeletionConfirmation('')
+      setDeletionBlockers(outstanding)
+    } catch (requestError) {
+      setDeletionError(getDeletionErrorMessage(requestError))
+    } finally {
+      setDeletionBusy(false)
+    }
+  }
+
+  const beginShopDeletion = (item: ShopItem) => {
+    setDeletionTarget(item)
+    setDeletionConfirmation('')
+    setDeletionBlockers(null)
+    setDeletionError('')
+    deletionDialog.current?.showModal()
+    void checkShopDeletion(item.id)
+  }
+
+  const dismissDeletionDialog = () => {
+    if (deletionBusy) return
+    deletionDialog.current?.close()
+    setDeletionTarget(null)
+    setDeletionConfirmation('')
+    setDeletionBlockers(null)
+    setDeletionError('')
   }
 
   return (
     <>
       <section className="panel admin-records-page admin-funeral-shops-page">
         <h2>Funeral Shop Management</h2>
-        <p className="panel-sub">Review funeral shop registrations and approve or reject submitted shop records.</p>
+        <p className="panel-sub">Review shop registrations, approve or reject them, and delete shops after outstanding activity is resolved.</p>
 
         <div className="admin-filters admin-filters-advanced">
           <div>
@@ -244,7 +282,7 @@ function AdminFuneralShopsPage() {
             <tbody>
               {filtered.map((item) => {
                 const status = normalize(item.status) || 'none'
-                const busy = savingId === item.id
+                const busy = savingId === item.id || (deletionBusy && deletionTarget?.id === item.id)
                 return (
                   <tr key={item.id}>
                     <td data-label="Shop">{item.shopName || '-'}<AttentionRecord admin markWhenVisible={false} pages={['/admin/funeral-shops']} target={item.id} keys={['shopId']} /></td>
@@ -264,7 +302,7 @@ function AdminFuneralShopsPage() {
                         <Link to={`/admin/funeral-shops/${item.id}`} className="ghost-btn btn-link table-action">
                           View Shop
                         </Link>
-                        <button type="button" className="ghost-btn table-action" disabled={busy} onClick={() => void deleteShop(item.id)}>
+                        <button type="button" className="ghost-btn table-action" disabled={busy} onClick={() => beginShopDeletion(item)}>
                           Delete Shop
                         </button>
                         {status === 'pending' ? (
@@ -286,6 +324,66 @@ function AdminFuneralShopsPage() {
           </table>
         </div>
       </section>
+      <dialog
+        ref={deletionDialog}
+        className="admin-shop-deletion-dialog"
+        aria-labelledby="admin-shop-deletion-title"
+        onCancel={(event) => { if (deletionBusy) event.preventDefault() }}
+        onClose={() => {
+          setDeletionTarget(null)
+          setDeletionConfirmation('')
+          setDeletionBlockers(null)
+          setDeletionError('')
+        }}
+      >
+        <form onSubmit={(event) => {
+          event.preventDefault()
+          if (!deletionBusy && deletionBlockers?.length === 0 && deletionConfirmation === 'DELETE' && deletionTarget) {
+            void checkShopDeletion(deletionTarget.id, true)
+          }
+        }}>
+          <header>
+            <h2 id="admin-shop-deletion-title">Delete Shop</h2>
+            <p>{deletionTarget?.shopName || deletionTarget?.ownerEmail || 'Selected funeral shop'}</p>
+          </header>
+          <div className="admin-shop-deletion-content">
+            {deletionBusy ? <p role="status">Checking this shop for open requests and balances...</p> : null}
+            {deletionError ? <p role="alert" className="admin-shop-deletion-error">{deletionError}</p> : null}
+            {!!deletionBlockers?.length ? (
+              <>
+                <p>Complete these steps before you can delete this shop.</p>
+                <ul>{deletionBlockers.map((blocker) => <li key={blocker}>{blocker}</li>)}</ul>
+              </>
+            ) : null}
+            {deletionBlockers?.length === 0 ? (
+              <>
+                <p>No open requests or outstanding balances block deletion. Shop and transaction history will be retained, and its storefront and active listings will be removed.</p>
+                <label className="admin-shop-deletion-field">
+                  Type <strong>DELETE</strong> to confirm deleting this shop.
+                  <input
+                    value={deletionConfirmation}
+                    onChange={(event) => setDeletionConfirmation(event.target.value)}
+                    autoComplete="off"
+                    spellCheck={false}
+                    disabled={deletionBusy}
+                  />
+                </label>
+              </>
+            ) : null}
+          </div>
+          <footer className="admin-shop-deletion-actions">
+            <button type="button" onClick={dismissDeletionDialog} disabled={deletionBusy}>Cancel</button>
+            {(deletionError || (deletionBlockers !== null && deletionBlockers.length > 0)) ? (
+              <button type="button" onClick={() => deletionTarget && void checkShopDeletion(deletionTarget.id)} disabled={deletionBusy}>Check again</button>
+            ) : null}
+            {deletionBlockers?.length === 0 ? (
+              <button type="submit" className="admin-shop-deletion-submit" disabled={deletionBusy || deletionConfirmation !== 'DELETE'}>
+                {deletionBusy ? 'Deleting...' : 'Delete Shop'}
+              </button>
+            ) : null}
+          </footer>
+        </form>
+      </dialog>
       {confirmDialog}
     </>
   )

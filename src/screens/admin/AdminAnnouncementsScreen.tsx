@@ -116,8 +116,14 @@ export default function AdminAnnouncementsScreen() {
           style: "destructive",
           onPress: async () => {
             try {
-              const { error } = await supabase.from("announcements").delete().eq("id", item.id);
+              const { data, error } = await supabase
+                .from("announcements")
+                .delete()
+                .eq("id", item.id)
+                .select("id")
+                .maybeSingle();
               if (error) throw error;
+              if (!data) throw new Error("This announcement was not deleted. Refresh and try again.");
               setAnnouncements((current) => current.filter((announcement) => announcement.id !== item.id));
             } catch (error: any) {
               Alert.alert("Error", error?.message || "Failed to delete announcement.");

@@ -8,7 +8,6 @@ import { getDefaultProfileAvatar } from '@/utils/profileAvatar'
 import {
   collection,
   db,
-  deleteDoc,
   doc,
   getDoc,
   onSnapshot,
@@ -301,7 +300,14 @@ function AdminSupportPage() {
 
   const deleteConversation = async (conversationId: string) => {
     if (!adminId) return
-    await deleteDoc(doc(db, 'conversations', conversationId))
+    const { data, error } = await supabase
+      .from('conversations')
+      .delete()
+      .eq('id', conversationId)
+      .select('id')
+      .maybeSingle()
+    if (error) throw error
+    if (!data) throw new Error('This conversation was not deleted. Refresh and try again.')
     setConversations(current => current.filter(item => item.id !== conversationId))
     if (conversationId === requestedConversationId) {
       setSearchParams((prev) => {
@@ -319,6 +325,9 @@ function AdminSupportPage() {
       confirmLabel: 'Delete',
       cancelLabel: 'Cancel',
       tone: 'danger',
+      getErrorMessage: error => error && typeof error === 'object' && 'message' in error
+        ? String((error as { message: unknown }).message)
+        : 'Unable to delete this conversation. Try again.',
       onConfirm: () => deleteConversation(conversationId),
     })
   }

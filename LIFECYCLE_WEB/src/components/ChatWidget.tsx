@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { watchConversationTyping } from '../../../shared/conversationTyping'
-import { isReceivingShop, loadChatConversationIdentities, resolveChatPartnerIdentity, showsShopIdentity, type ChatConversationIdentities } from '../../../shared/chatPartnerIdentity'
+import { loadChatConversationIdentities, resolveChatPartnerIdentity, showsChatPartnerAsShop, type ChatConversationIdentities } from '../../../shared/chatPartnerIdentity'
 import { useShopQuickReplyVisibility } from '@/hooks/useShopQuickReplyVisibility'
 import { supabase } from '@/lib/supabase'
 import { detectChatMediaType, uploadChatMediaWeb, type ChatMediaType } from '@/lib/supabaseStorage'
@@ -12,6 +13,47 @@ import ConversationReportDialog from './ConversationReportDialog'
 import ChatAttachment from './ChatAttachment'
 import { formatDuration, getMessagePreviewLabel, QUICK_EMOJIS, QUICK_STICKERS, VOICE_WAVE_BARS } from '@/utils/chatContent'
 import './ChatWidget.css'
+
+function ChatAvatar({ photoUrl, gender, className, alt = '', title }: {
+  photoUrl: string | null
+  gender?: string | null
+  className: string
+  alt?: string
+  title?: string
+}) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  return <img
+    src={photoUrl && photoUrl !== failedUrl ? photoUrl : getDefaultProfileAvatar(gender)}
+    className={className}
+    alt={alt}
+    title={title}
+    onError={() => setFailedUrl(photoUrl)}
+  />
+}
+
+function ChatProfileDialog({ name, photoUrl, gender, shopId, onClose }: {
+  name: string
+  photoUrl: string | null
+  gender?: string | null
+  shopId?: string
+  onClose: () => void
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+
+  useEffect(() => {
+    if (dialog.current && !dialog.current.open) dialog.current.showModal()
+  }, [])
+
+  return (
+    <dialog ref={dialog} className="cw-profile-dialog" aria-labelledby={titleId} onClose={onClose}>
+      <ChatAvatar photoUrl={photoUrl} gender={gender} className="cw-profile-avatar" />
+      <h2 id={titleId}>{name}</h2>
+      {shopId && <Link to={`/shop/${encodeURIComponent(shopId)}`} onClick={() => dialog.current?.close()}>Visit shop</Link>}
+      <button type="button" autoFocus onClick={() => dialog.current?.close()}>Close</button>
+    </dialog>
+  )
+}
 
 const chatMessageReactions = [
   { key: 'heart', emoji: '💗', label: 'Love' },
@@ -217,7 +259,7 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
   const [open, setOpen] = useState(embedded)
   const [userId, setUserId] = useState<string | null>(null)
   const [isShopAccount, setIsShopAccount] = useState(false)
-  const [inboxMode, setInboxMode] = useState<'personal' | 'shop'>(embedded ? 'shop' : 'personal')
+  const inboxMode = embedded ? 'shop' : 'personal'
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [conversationIdentities, setConversationIdentities] = useState<ChatConversationIdentities>({})
   const [activeConvId, setActiveConvId] = useState<string | null>(null)
@@ -245,6 +287,7 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
   const [isCollapsed, setIsCollapsed] = useState(false)
   const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({})
   const [headerDropdownOpen, setHeaderDropdownOpen] = useState(false)
+  const [profileConversationId, setProfileConversationId] = useState<string | null>(null)
   const [reportTarget, setReportTarget] = useState<{ reporterId: string; targetUserId: string; targetName: string; conversationId: string } | null>(null)
 
   const messagesContainerRef = useRef<HTMLDivElement>(null)
@@ -295,6 +338,7 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
     setConversationIdentities({})
     setConversations([])
     setActiveConvId(null)
+    setProfileConversationId(null)
   }, [userId])
 
   const clearPendingMedia = useCallback(() => {
@@ -438,13 +482,11 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
   useEffect(() => {
     let active = true
     const handleOpenChat = async (e: Event) => {
-      const customEvent = e as CustomEvent<{ userId?: string; shopId?: string; inbox?: 'personal' | 'shop' }>
+      const customEvent = e as CustomEvent<{ userId?: string; shopId?: string }>
       const otherId = customEvent.detail?.userId
-      if (customEvent.detail?.inbox) setInboxMode(customEvent.detail.inbox)
       if (otherId && userId) {
         const shopId = customEvent.detail.shopId || otherId
         setOpen(true)
-        setInboxMode(shopId === userId ? 'shop' : 'personal')
         setChatError('')
 
         try {
@@ -1027,12 +1069,13 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
   const { hidden: quickRepliesHidden, setHidden: setQuickRepliesHidden } = useShopQuickReplyVisibility(userId, quickReplyShopId)
   const quickRepliesVisible = Boolean(quickReplyShopId && quickRepliesAvailable && !quickRepliesHidden)
   const otherUser = activeConvId ? conversationIdentities[activeConvId] : null
-  const showOtherAsShop = otherUser?.showShop ?? isReceivingShop(otherUserId, activeConv?.shopId)
-  const identity = resolveChatPartnerIdentity(otherUser, showOtherAsShop)
+  const showOtherAsShop = showsChatPartnerAsShop(userId, otherUserId, activeConv?.shopId, otherUser?.showShop)
+  const identity = resolveChatPartnerIdentity(otherUser, showOtherAsShop, embedded && !showOtherAsShop ? 'Customer' : null)
   const otherName = identity.name
-  const otherAvatar = identity.photoUrl || getDefaultProfileAvatar(otherUser?.gender)
-  const getIncomingIdentity = (message: ChatMessage) =>
-    resolveChatPartnerIdentity(otherUser, showsShopIdentity(message.sentAsShop, message.senderId, activeConv?.shopId))
+  const getIncomingIdentity = (message: ChatMessage) => {
+    const showShop = showsChatPartnerAsShop(userId, message.senderId, activeConv?.shopId, message.sentAsShop)
+    return resolveChatPartnerIdentity(otherUser, showShop, embedded && !showShop ? 'Customer' : null)
+  }
   const messageById = useMemo(
     () => new Map(messages.map(message => [message.id, message])),
     [messages]
@@ -1135,17 +1178,11 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
     ? visibleConversations.filter(c => {
       const otherId = c.participants.find(p => p !== userId)
       const info = conversationIdentities[c.id]
-      const identity = resolveChatPartnerIdentity(info, info?.showShop ?? isReceivingShop(otherId, c.shopId))
+      const showShop = showsChatPartnerAsShop(userId, otherId, c.shopId, info?.showShop)
+      const identity = resolveChatPartnerIdentity(info, showShop, embedded && !showShop ? 'Customer' : null)
       return identity.name.toLowerCase().includes(searchText.toLowerCase())
     })
     : visibleConversations
-
-  const selectInbox = (nextMode: 'personal' | 'shop') => {
-    setInboxMode(nextMode)
-    setActiveConvId(null)
-    setSearchText('')
-    setHeaderDropdownOpen(false)
-  }
 
   const hasSendableDraft = Boolean(chatInput.trim() || pendingMedia)
 
@@ -1297,31 +1334,6 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
               </div>
             )}
 
-            {isShopAccount && (
-              <div className="cw-inbox-tabs" role="tablist" aria-label="Message inboxes">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={inboxMode === 'personal'}
-                  className={inboxMode === 'personal' ? 'active' : ''}
-                  onClick={() => selectInbox('personal')}
-                >
-                  Personal
-                  {personalConversations.some(conversation => unreadCounts[conversation.id]) && <span />}
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={inboxMode === 'shop'}
-                  className={inboxMode === 'shop' ? 'active' : ''}
-                  onClick={() => selectInbox('shop')}
-                >
-                  Shop inbox
-                  {shopConversations.some(conversation => unreadCounts[conversation.id]) && <span />}
-                </button>
-              </div>
-            )}
-
             <div className="cw-search">
               <div className="cw-search-inner">
                 <svg className="cw-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
@@ -1358,8 +1370,8 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
               {filteredConvs.map(conv => {
                 const otherId = conv.participants.find(p => p !== userId)
                 const info = conversationIdentities[conv.id]
-                const { name, photoUrl } = resolveChatPartnerIdentity(info, info?.showShop ?? isReceivingShop(otherId, conv.shopId))
-                const avatar = photoUrl || getDefaultProfileAvatar(info?.gender)
+                const showShop = showsChatPartnerAsShop(userId, otherId, conv.shopId, info?.showShop)
+                const { name, photoUrl } = resolveChatPartnerIdentity(info, showShop, embedded && !showShop ? 'Customer' : null)
                 const lastText = conv.lastMessage?.text || ''
                 const time = formatTime(conv.lastMessage?.timestamp ?? conv.updatedAt)
                 const unread = unreadCounts[conv.id] || 0
@@ -1372,7 +1384,7 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
                     onClick={() => setActiveConvId(conv.id)}
                   >
                     <div className="cw-conv-avatar-wrap">
-                      <img src={avatar} alt="" className="cw-conv-avatar" />
+                      <ChatAvatar photoUrl={photoUrl} gender={info?.gender} className="cw-conv-avatar" />
                     </div>
                     <div className="cw-conv-info">
                       <div className="cw-conv-top">
@@ -1419,7 +1431,7 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
                         <path d="m15 18-6-6 6-6" />
                       </svg>
                     </button>
-                    <img src={otherAvatar} alt="" className="cw-header-avatar" />
+                    <ChatAvatar photoUrl={identity.photoUrl} gender={otherUser?.gender} className="cw-header-avatar" />
                     <div className="cw-main-identity">
                       <button
                         ref={chatOptionsRef}
@@ -1437,7 +1449,7 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
                   {headerDropdownOpen && (
                     <div className="cw-header-dropdown">
                       <div className="cw-dropdown-profile">
-                        <img src={otherAvatar} alt="" className="cw-dropdown-avatar" />
+                        <ChatAvatar photoUrl={identity.photoUrl} gender={otherUser?.gender} className="cw-dropdown-avatar" />
                         <span className="cw-dropdown-name">{otherName}</span>
                       </div>
                       <div className="cw-dropdown-divider" />
@@ -1468,11 +1480,15 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
                           setReportTarget({ reporterId: userId, targetUserId: otherUserId, targetName: otherName, conversationId: activeConvId })
                         }}>Report account</button>
                       )}
-                      <div className="cw-dropdown-divider" />
-                      <div className="cw-dropdown-item cw-dropdown-clickable" onClick={() => setHeaderDropdownOpen(false)}>
-                        <span>View Profile</span>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#999" strokeWidth="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
-                      </div>
+                      {otherUserId && activeConvId && (
+                        <button type="button" className="cw-dropdown-item cw-dropdown-clickable cw-dropdown-action" onClick={() => {
+                          setHeaderDropdownOpen(false)
+                          setProfileConversationId(activeConvId)
+                        }}>
+                          <span>View Profile</span>
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#999" strokeWidth="2" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1518,7 +1534,7 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
                       key={activeConvId}
                       shopId={quickReplyShopId}
                       conversationId={activeConvId}
-                      avatarUrl={otherAvatar}
+                      avatarUrl={identity.photoUrl || getDefaultProfileAvatar(otherUser?.gender)}
                       onAvailabilityChange={setQuickRepliesAvailable}
                       onDontShowAgain={() => {
                         setQuickRepliesHidden(true)
@@ -1573,7 +1589,7 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
                             setTouchMessageId(current => current === msg.id ? null : msg.id)
                           }}
                         >
-                          {senderIdentity && <img src={senderIdentity.photoUrl || getDefaultProfileAvatar(otherUser?.gender)} alt={senderIdentity.name} className="cw-msg-avatar" />}
+                          {senderIdentity && <ChatAvatar photoUrl={senderIdentity.photoUrl} gender={otherUser?.gender} alt={senderIdentity.name} className="cw-msg-avatar" />}
                           <div className={`cw-msg-cluster ${mine ? 'cw-msg-cluster-mine' : 'cw-msg-cluster-other'}`}>
                             {msg.replyToId ? (
                               <div className="cw-reply-context">
@@ -1616,8 +1632,9 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
                           </div>
                         ) : null}
                         {showSeenAvatar ? (
-                          <img
-                            src={otherAvatar}
+                          <ChatAvatar
+                            photoUrl={identity.photoUrl}
+                            gender={otherUser?.gender}
                             alt="Seen"
                             title="Seen"
                             className="cw-msg-seen-avatar"
@@ -1924,6 +1941,19 @@ export default function ChatWidget({ embedded = false, onClose }: ChatWidgetProp
             )}
           </div>
         </div>
+      )}
+
+      {open && profileConversationId && profileConversationId === activeConvId && (
+        <ChatProfileDialog
+          name={otherName}
+          photoUrl={identity.photoUrl}
+          gender={otherUser?.gender}
+          shopId={showOtherAsShop ? otherUserId ?? undefined : undefined}
+          onClose={() => {
+            setProfileConversationId(null)
+            chatOptionsRef.current?.focus({ preventScroll: true })
+          }}
+        />
       )}
 
       {reportTarget && reportTarget.reporterId === userId && (

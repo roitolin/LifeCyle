@@ -121,14 +121,20 @@ function AdminFuneralItemsPage() {
       details: ['The product and its variations/images will be permanently deleted.'],
       tone: 'danger',
       confirmLabel: 'Delete Item',
+      getErrorMessage: (error) => error && typeof error === 'object' && 'message' in error
+        ? String((error as { message: unknown }).message)
+        : 'Unable to delete this funeral item. Try again.',
       onConfirm: async () => {
         setSavingKey(`${item.shopId}_${item.id}`)
         try {
-          const { error: deleteError } = await supabase
+          const { data, error: deleteError } = await supabase
             .from('funeral_products')
             .delete()
             .eq('id', item.id)
+            .select('id')
+            .maybeSingle()
           if (deleteError) throw deleteError
+          if (!data) throw new Error('This item was not deleted. Refresh the page and try again.')
           await load()
         } finally {
           setSavingKey('')

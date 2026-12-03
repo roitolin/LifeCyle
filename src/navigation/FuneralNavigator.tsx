@@ -60,6 +60,14 @@ function TabBarIcon({ name, color, size, unread }: {
 }
 
 const tabStyles = StyleSheet.create({
+  bar: {
+    backgroundColor: "#ffffff",
+    borderTopWidth: 1,
+    borderTopColor: "#d9d6cd",
+    elevation: 0,
+    shadowOpacity: 0,
+  },
+  hiddenBar: { display: "none" },
   badge: {
     position: "absolute", top: -4, left: "72%", backgroundColor: attentionColor, borderRadius: 9,
     minWidth: 16, minHeight: 16, paddingHorizontal: 4, alignItems: "center", justifyContent: "center",
@@ -90,25 +98,31 @@ function FuneralTabs() {
   const tabs = [
     { name: "Home", component: FuneralHomeScreen, options: { title: "Home" } },
     { name: "Shops", component: FuneralShopsScreen, options: { title: "Shops" } },
-    { name: "Carts", component: FuneralCartScreen, options: { title: "Carts" } },
-    { name: "Profile", component: FuneralProfileStackNavigator, options: { title: "Profile", headerShown: false } },
+    { name: "Carts", component: FuneralCartScreen, options: { title: "Carts", headerShown: false } },
+    {
+      name: "Profile",
+      component: FuneralProfileStackNavigator,
+      options: {
+        title: "Profile",
+        headerShown: false,
+        tabBarAccessibilityLabel: unreadLabel("Profile", profileUnread),
+      },
+    },
   ];
 
   return (
     <Tab.Navigator
       backBehavior="history"
       screenOptions={({ route, navigation }) => {
+        const showTabBar = route.name === "Home" || route.name === "Shops" || (
+          route.name === "Profile" &&
+          (getFocusedRouteNameFromRoute(route) ?? "ProfileMain") === "ProfileMain"
+        );
         return {
           ...smoothTabTransition,
           tabBarPosition: "bottom",
           tabBarShowLabel: true,
-          tabBarStyle: {
-            backgroundColor: "#ffffff",
-            borderTopWidth: 1,
-            borderTopColor: "#d9d6cd",
-            elevation: 0,
-            shadowOpacity: 0,
-          },
+          tabBarStyle: showTabBar ? tabStyles.bar : tabStyles.hiddenBar,
           tabBarLabelStyle: {
             fontSize: 11,
             fontWeight: "700",
@@ -186,75 +200,7 @@ function FuneralTabs() {
           key={tab.name}
           name={tab.name}
           component={tab.component}
-          options={({ route }) => {
-            if (tab.name === "Carts") {
-              return {
-                ...tab.options,
-                headerShown: false,
-                tabBarStyle: { display: "none" },
-              };
-            }
-
-            if (tab.name !== "Profile") {
-              return tab.options;
-            }
-
-            const nestedRoute = getFocusedRouteNameFromRoute(route) ?? "ProfileMain";
-
-            return {
-              ...tab.options,
-              tabBarAccessibilityLabel: unreadLabel("Profile", profileUnread),
-              tabBarStyle:
-                nestedRoute === "ShopCenter" ||
-                nestedRoute === "ShopHelp" ||
-                nestedRoute === "CustomerGuides" ||
-                nestedRoute === "ProductEditor" ||
-                nestedRoute === "ProductDetails" ||
-                nestedRoute === "ShopCatalog" ||
-                nestedRoute === "ShopPackages" ||
-                nestedRoute === "ShopCustomers" ||
-                nestedRoute === "ShopReports" ||
-                nestedRoute === "ShopSettings" ||
-                nestedRoute === "ShopQuickReplies" ||
-                nestedRoute === "ShopMessages" ||
-                nestedRoute === "MyServiceRequests" ||
-                nestedRoute === "ServiceRequestsInbox" ||
-                nestedRoute === "ServiceRequestDetails" ||
-                nestedRoute === "EditServiceRequest" ||
-                nestedRoute === "ServiceSchedule" ||
-                nestedRoute === "ShopPayments" ||
-                nestedRoute === "LifeCyclePayments" ||
-                nestedRoute === "LifeCyclePaymentDetails" ||
-                nestedRoute === "ShopBankPayouts" ||
-                nestedRoute === "ShopPaymentReceipt" ||
-                nestedRoute === "ShopInformation" ||
-                nestedRoute === "BusinessInformation" ||
-                nestedRoute === "Contact" ||
-                nestedRoute === "AboutUs" ||
-                nestedRoute === "Developers" ||
-                nestedRoute === "AppFeedback" ||
-                nestedRoute === "ManageProfile" ||
-                nestedRoute === 'Login' ||
-                nestedRoute === 'ForgotPassword' ||
-                nestedRoute === 'Register' ||
-                nestedRoute === 'VerifyEmail' ||
-                nestedRoute === 'ManageDeviceAccounts' ||
-                nestedRoute === 'AccountSecurity' ||
-                nestedRoute === 'PrivacyData' ||
-                nestedRoute === 'NotificationPreferences' ||
-                nestedRoute === 'PrivacyPolicy' ||
-                nestedRoute === 'TermsOfUse' ||
-                nestedRoute === 'PasswordSecurity' ||
-                nestedRoute === 'ActiveSessions' ||
-                nestedRoute === 'BlockedAccounts' ||
-                nestedRoute === 'AccountChangesActivity' ||
-                nestedRoute === 'AccountActivityLog' ||
-                nestedRoute === 'UserPayments' ||
-                nestedRoute === "AccountSettings"
-                  ? { display: "none" }
-                  : undefined,
-            };
-          }}
+          options={tab.options}
         />
       ))}
     </Tab.Navigator>

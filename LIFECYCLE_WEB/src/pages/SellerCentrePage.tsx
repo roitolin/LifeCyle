@@ -954,6 +954,8 @@ export default function SellerCentrePage() {
   const user = useOutletContext<User | null>()
   const userId = user?.id
   const userEmail = user?.email ?? ''
+  const [unreadConversationCount, setUnreadConversationCount] = useState(0)
+  const unreadConversationLoad = useRef(0)
   const [shop, setShop] = useState<ShopInfo | null>(null)
   const [products, setProducts] = useState<ShopProduct[]>([])
   const [savedPackage, setSavedPackage] = useState<PackageEditorState | null>(null)
@@ -1038,6 +1040,73 @@ export default function SellerCentrePage() {
     }, 1000)
     return () => window.clearInterval(timer)
   }, [payoutResendCooldown])
+
+  const loadUnreadConversationCount = useCallback(async () => {
+    const request = ++unreadConversationLoad.current
+    if (!userId) {
+      setUnreadConversationCount(0)
+      return
+    }
+    try {
+      const { data, error: loadError } = await supabase
+        .from('conversations')
+        .select('participants, hiddenFor, lastMessage')
+        .contains('participants', [userId])
+      if (loadError) throw loadError
+      if (request !== unreadConversationLoad.current) return
+
+      const conversations = (data ?? []) as Array<{
+        hiddenFor?: string[] | null
+        lastMessage?: { senderId?: string; readBy?: string[] } | null
+      }>
+      const unreadCount = conversations.filter(conversation => {
+        if (Array.isArray(conversation.hiddenFor) && conversation.hiddenFor.includes(userId)) return false
+        const lastMessage = conversation.lastMessage
+        return Boolean(
+          lastMessage?.senderId &&
+          lastMessage.senderId !== userId &&
+          !lastMessage.readBy?.includes(userId)
+        )
+      }).length
+      setUnreadConversationCount(unreadCount)
+    } catch (loadError) {
+      if (request === unreadConversationLoad.current) {
+        console.warn('Unable to load Shop Center unread messages:', loadError)
+      }
+    }
+  }, [userId])
+
+  useEffect(() => {
+    if (!userId) {
+      setUnreadConversationCount(0)
+      return
+    }
+    let active = true
+    const refresh = () => {
+      if (active) void loadUnreadConversationCount()
+    }
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') refresh()
+    }
+
+    refresh()
+    const channel = supabase
+      .channel(`seller-centre-unread-${userId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'conversations' }, refresh)
+      .subscribe(status => {
+        if (status === 'SUBSCRIBED') refresh()
+      })
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refreshWhenVisible)
+
+    return () => {
+      active = false
+      unreadConversationLoad.current += 1
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refreshWhenVisible)
+      void supabase.removeChannel(channel)
+    }
+  }, [loadUnreadConversationCount, userId])
 
   function setActiveTab(tab: SellerCentreTab, arrangement: ArrangementFilter = arrangementFilter) {
     if (!getRequestedSellerTab(tab)) {
@@ -3434,8 +3503,14 @@ export default function SellerCentrePage() {
                 {group.pages.map(page => {
                   const active = selectedPage === page.id
                   const to = pageLink(page)
-                  const badgeCount = page.id === 'orders' ? newRequestCount : 0
-                  const label = badgeCount > 0 ? `${page.label}, ${badgeCount} new` : page.label
+                  const badgeCount = page.id === 'orders'
+                    ? newRequestCount
+                    : page.id === 'messages' ? unreadConversationCount : 0
+                  const label = badgeCount > 0
+                    ? page.id === 'messages'
+                      ? `Messages, ${badgeCount} unread ${badgeCount === 1 ? 'conversation' : 'conversations'}`
+                      : `${page.label}, ${badgeCount} new`
+                    : page.label
                   const content = (
                     <>
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -3443,7 +3518,7 @@ export default function SellerCentrePage() {
                       </svg>
                       <span className="sc-shell-nav-label">{page.label}</span>
                       {badgeCount > 0 ? (
-                        <span className="sc-shell-nav-count" aria-hidden="true">{badgeCount > 99 ? '99+' : badgeCount}</span>
+                        <span className={`sc-shell-nav-count${page.id === 'messages' ? ' is-unread' : ''}`} aria-hidden="true">{badgeCount > 99 ? '99+' : badgeCount}</span>
                       ) : null}
                     </>
                   )

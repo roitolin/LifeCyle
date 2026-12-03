@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { addFuneralCartItem, loadFuneralCart } from '@/utils/funeralCart'
@@ -62,6 +62,32 @@ type RelatedProduct = {
 }
 
 type ProductResult = { id: string; product?: Product; error?: string }
+
+type ProductRatingRow = {
+  id: string
+  userId: string
+  rating: number
+}
+
+type ProductFeedback = {
+  id: string
+  userId?: string
+  displayName?: string | null
+  userEmail?: string | null
+  ratingSnapshot?: number | null
+  feedback?: string | null
+  createdAt?: string | null
+  updatedAt?: string | null
+}
+
+const REVIEW_ELIGIBLE_ORDER_STATUSES = ['payment_verified', 'awaiting_customer_confirmation', 'completed']
+
+function formatReviewDate(timestamp?: string | null) {
+  if (!timestamp) return 'Recently posted'
+  const date = new Date(timestamp)
+  if (!Number.isFinite(date.getTime())) return 'Recently posted'
+  return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+}
 
 function getPackageItems(row?: ShopPackage | null): PackageDisplayItem[] {
   if (!row || row.active === false) return []
@@ -171,7 +197,185 @@ export default function ProductDetailPage() {
   const [shareFeedback, setShareFeedback] = useState('')
   const shareDialogRef = useRef<HTMLDialogElement>(null)
   const shareLinkRef = useRef<HTMLInputElement>(null)
+  const reviewDialogRef = useRef<HTMLDialogElement>(null)
+  const reviewLoadRevision = useRef(0)
   const productShareUrl = product ? new URL(`/funeral/product/${encodeURIComponent(product.id)}`, window.location.origin).href : ''
+  const activeProductId = product?.id || ''
+  const productKey = activeProductId ? `${product?.shopId || 'shop'}:${activeProductId}` : ''
+  const [reviewRatings, setReviewRatings] = useState<ProductRatingRow[]>([])
+  const [productReviews, setProductReviews] = useState<ProductFeedback[]>([])
+  const [reviewRating, setReviewRating] = useState(0)
+  const [reviewComment, setReviewComment] = useState('')
+  const [loadingReviews, setLoadingReviews] = useState(false)
+  const [reviewsLoadedKey, setReviewsLoadedKey] = useState('')
+  const [checkingReviewEligibility, setCheckingReviewEligibility] = useState(false)
+  const [canReviewProduct, setCanReviewProduct] = useState(false)
+  const [savingRating, setSavingRating] = useState(false)
+  const [postingFeedback, setPostingFeedback] = useState(false)
+  const [reviewMessage, setReviewMessage] = useState<{ text: string; error?: boolean } | null>(null)
+
+  const loadProductReviews = useCallback(async () => {
+    const revision = ++reviewLoadRevision.current
+    if (!activeProductId || !productKey) {
+      setLoadingReviews(false)
+      setCheckingReviewEligibility(false)
+      setCanReviewProduct(false)
+      setReviewRatings([])
+      setProductReviews([])
+      setReviewRating(0)
+      setReviewsLoadedKey('')
+      return
+    }
+    setLoadingReviews(true)
+    setCheckingReviewEligibility(Boolean(viewer?.id))
+    setCanReviewProduct(false)
+    setReviewRatings([])
+    setProductReviews([])
+    setReviewRating(0)
+    setReviewsLoadedKey('')
+    setReviewMessage(null)
+
+    try {
+      const eligibilityRequest = viewer?.id
+        ? Promise.resolve().then(() => supabase
+            .from('funeral_service_requests')
+            .select('id')
+            .eq('requesterId', viewer.id)
+            .eq('productId', activeProductId)
+            .eq('requestType', 'catalog_product')
+            .in('status', REVIEW_ELIGIBLE_ORDER_STATUSES)
+            .limit(1))
+        : Promise.resolve({ data: [] as { id: string }[], error: null })
+      const [ratingsResult, feedbackResult, eligibilityResult] = await Promise.all([
+        supabase.from('funeral_product_ratings').select('id, userId, rating').eq('productKey', productKey),
+        supabase.from('funeral_product_feedback').select('*').eq('productKey', productKey),
+        eligibilityRequest.catch(() => ({ data: [] as { id: string }[], error: null })),
+      ])
+      if (revision !== reviewLoadRevision.current) return
+      if (ratingsResult.error) throw ratingsResult.error
+      if (feedbackResult.error) throw feedbackResult.error
+
+      const nextRatings = (ratingsResult.data || []) as ProductRatingRow[]
+      const nextReviews = ([...(feedbackResult.data || [])] as ProductFeedback[]).sort((a, b) => {
+        const aTime = Date.parse(a.createdAt || '') || 0
+        const bTime = Date.parse(b.createdAt || '') || 0
+        return bTime - aTime
+      })
+      const summary = summarizeProductRatings(nextRatings)
+      setReviewRatings(nextRatings)
+      setProductReviews(nextReviews)
+      setReviewRating(nextRatings.find(row => row.userId === viewer?.id)?.rating || 0)
+      setCanReviewProduct(Boolean(viewer?.id && !eligibilityResult.error && eligibilityResult.data?.length))
+      setReviewsLoadedKey(productKey)
+      setResult(previous => previous?.id === activeProductId && previous.product
+        ? { ...previous, product: { ...previous.product, rating: summary.average, ratingCount: summary.count } }
+        : previous)
+    } catch {
+      if (revision !== reviewLoadRevision.current) return
+      setReviewMessage({ text: 'Could not load product reviews. Refresh the page to try again.', error: true })
+      setCanReviewProduct(false)
+    } finally {
+      if (revision === reviewLoadRevision.current) {
+        setLoadingReviews(false)
+        setCheckingReviewEligibility(false)
+      }
+    }
+  }, [activeProductId, productKey, viewer?.id])
+
+  useEffect(() => {
+    void loadProductReviews()
+  }, [loadProductReviews])
+
+  const displayedRatingSummary = reviewsLoadedKey === productKey
+    ? summarizeProductRatings(reviewRatings)
+    : { average: product?.rating || 0, count: product?.ratingCount || 0 }
+  const visibleReviews = productReviews.slice(0, 2)
+
+  const getVerifiedReviewUser = async () => {
+    if (!product) return null
+    const { data: { user }, error: authError } = await supabase.auth.getUser()
+    if (authError) throw authError
+    if (!user) {
+      navigate(`/login?next=${encodeURIComponent(window.location.pathname)}`)
+      return null
+    }
+    if (user.id !== viewer?.id) throw new Error('Your session changed. Sign in again before reviewing.')
+
+    const { data, error: eligibilityError } = await supabase
+      .from('funeral_service_requests')
+      .select('id')
+      .eq('requesterId', user.id)
+      .eq('productId', product.id)
+      .eq('requestType', 'catalog_product')
+      .in('status', REVIEW_ELIGIBLE_ORDER_STATUSES)
+      .limit(1)
+    if (eligibilityError) throw eligibilityError
+    if (!data?.length) {
+      setCanReviewProduct(false)
+      throw new Error('A verified payment for this exact product is required to review it.')
+    }
+    return user
+  }
+
+  const saveProductRating = async () => {
+    if (!product || !reviewRating || savingRating) return
+    setSavingRating(true)
+    setReviewMessage(null)
+    try {
+      const user = await getVerifiedReviewUser()
+      if (!user) return
+      const metadata = user.user_metadata || {}
+      const displayName = [metadata.fullName, metadata.name].find(value => typeof value === 'string' && value.trim())
+      const { error: saveError } = await supabase.from('funeral_product_ratings').upsert({
+        id: `${productKey}_${user.id}`,
+        productKey,
+        productId: product.id,
+        shopId: product.shopId || null,
+        userId: user.id,
+        userEmail: user.email || null,
+        displayName: displayName || user.email || 'Customer',
+        rating: reviewRating,
+        updatedAt: new Date().toISOString(),
+      })
+      if (saveError) throw saveError
+      await loadProductReviews()
+      setReviewMessage({ text: 'Your rating has been saved.' })
+    } catch (error) {
+      setReviewMessage({ text: error instanceof Error ? error.message : 'Could not save your rating. Try again.', error: true })
+    } finally {
+      setSavingRating(false)
+    }
+  }
+
+  const postProductFeedback = async () => {
+    if (!product || !reviewComment.trim() || postingFeedback) return
+    setPostingFeedback(true)
+    setReviewMessage(null)
+    try {
+      const user = await getVerifiedReviewUser()
+      if (!user) return
+      const metadata = user.user_metadata || {}
+      const displayName = [metadata.fullName, metadata.name].find(value => typeof value === 'string' && value.trim())
+      const { error: postError } = await supabase.from('funeral_product_feedback').insert({
+        productKey,
+        productId: product.id,
+        shopId: product.shopId || null,
+        userId: user.id,
+        userEmail: user.email || null,
+        displayName: displayName || user.email || 'Customer',
+        feedback: reviewComment.trim(),
+        ratingSnapshot: reviewRating > 0 ? reviewRating : null,
+      })
+      if (postError) throw postError
+      setReviewComment('')
+      await loadProductReviews()
+      setReviewMessage({ text: 'Your feedback has been posted.' })
+    } catch (error) {
+      setReviewMessage({ text: error instanceof Error ? error.message : 'Could not post your feedback. Try again.', error: true })
+    } finally {
+      setPostingFeedback(false)
+    }
+  }
 
   const toggleFavorite = () => {
     if (!productId) return
@@ -805,6 +1009,88 @@ export default function ProductDetailPage() {
           </div>
         </article>
 
+        <section className="pd-reviews-section" aria-labelledby="pd-reviews-title">
+          <div className="pd-reviews-heading">
+            <div>
+              <span className="pd-reviews-eyebrow">Customer feedback</span>
+              <h2 className="pd-section-header" id="pd-reviews-title">Product ratings ({displayedRatingSummary.count})</h2>
+            </div>
+          </div>
+
+          <div className="pd-review-summary">
+            <strong className="pd-review-average">{displayedRatingSummary.average > 0 ? displayedRatingSummary.average.toFixed(1) : '0'}</strong>
+            <div>
+              <ReviewStars rating={displayedRatingSummary.average} className="pd-review-summary-stars" />
+              <p>{displayedRatingSummary.average > 0 ? `Rated ${displayedRatingSummary.average.toFixed(1)} out of 5 by verified customers.` : 'No ratings yet.'}</p>
+            </div>
+          </div>
+
+          {loadingReviews ? (
+            <p className="pd-reviews-loading" role="status">Loading reviews…</p>
+          ) : visibleReviews.length === 0 ? (
+            <p className="pd-reviews-empty">No customer reviews yet. Be the first to rate and comment.</p>
+          ) : (
+            <div className="pd-review-list">
+              {visibleReviews.map((review, index) => (
+                <ProductReviewCard key={review.id || `review-${index}`} review={review} index={index} variationName={product.variations[0]?.name || 'Standard'} />
+              ))}
+            </div>
+          )}
+
+          {productReviews.length > visibleReviews.length && (
+            <button type="button" className="pd-view-reviews-button" onClick={() => reviewDialogRef.current?.showModal()}>
+              View all reviews
+            </button>
+          )}
+
+          <div className="pd-review-composer">
+            <div className="pd-review-composer-heading">
+              <h3>Rate this product</h3>
+              <p>Tap a star and share your experience with other families.</p>
+            </div>
+
+            {checkingReviewEligibility ? (
+              <p className="pd-review-gate" role="status">Checking your order eligibility…</p>
+            ) : !viewer ? (
+              <div className="pd-review-gate">
+                <span className="pd-review-lock" aria-hidden="true"><LockIcon /></span>
+                <p><Link to={`/login?next=${encodeURIComponent(window.location.pathname)}`}>Log in</Link> to rate and comment on this product.</p>
+              </div>
+            ) : !canReviewProduct ? (
+              <div className="pd-review-gate">
+                <span className="pd-review-lock" aria-hidden="true"><LockIcon /></span>
+                <p>Only the customer with a verified payment for this exact product can rate and comment.</p>
+              </div>
+            ) : (
+              <>
+                <p className="pd-review-verified"><span aria-hidden="true">✓</span> Verified product order confirmed</p>
+                <div className="pd-review-rating-picker" role="radiogroup" aria-label="Your rating">
+                  {[1, 2, 3, 4, 5].map(value => (
+                    <button
+                      type="button"
+                      role="radio"
+                      key={value}
+                      className={value <= reviewRating ? 'is-selected' : ''}
+                      onClick={() => setReviewRating(current => current === value ? 0 : value)}
+                      aria-label={`${value} ${value === 1 ? 'star' : 'stars'}`}
+                      aria-checked={reviewRating === value}
+                    >{value <= reviewRating ? '★' : '☆'}</button>
+                  ))}
+                </div>
+                <button type="button" className="pd-review-submit" disabled={!reviewRating || savingRating} onClick={() => void saveProductRating()}>
+                  {savingRating ? 'Saving…' : 'Save My Rating'}
+                </button>
+                <label className="pd-review-comment-label" htmlFor="pd-review-comment">Your feedback</label>
+                <textarea id="pd-review-comment" value={reviewComment} onChange={event => setReviewComment(event.target.value)} placeholder="Write your feedback about this product" rows={4} />
+                <button type="button" className="pd-review-submit" disabled={!reviewComment.trim() || postingFeedback} onClick={() => void postProductFeedback()}>
+                  {postingFeedback ? 'Posting…' : 'Post Feedback'}
+                </button>
+              </>
+            )}
+            {reviewMessage && <p className={`pd-review-message${reviewMessage.error ? ' is-error' : ''}`} role={reviewMessage.error ? 'alert' : 'status'}>{reviewMessage.text}</p>}
+          </div>
+        </section>
+
         {/* Shop Section */}
         <div className="pd-shop-card">
           <div className="pd-shop-left">
@@ -881,6 +1167,38 @@ export default function ProductDetailPage() {
         </>}
       </main>
       <MarketplaceFooter />
+
+      {product && (
+        <dialog key={product.id} ref={reviewDialogRef} className="pd-review-dialog" aria-labelledby="pd-review-dialog-title" onClick={event => {
+          if (event.target === event.currentTarget) reviewDialogRef.current?.close()
+        }}>
+          <div className="pd-review-dialog-panel">
+            <header className="pd-review-dialog-header">
+              <div>
+                <span className="pd-reviews-eyebrow">Customer feedback</span>
+                <h2 id="pd-review-dialog-title">Reviews ({productReviews.length})</h2>
+              </div>
+              <button type="button" className="pd-review-dialog-close" onClick={() => reviewDialogRef.current?.close()} aria-label="Close reviews">×</button>
+            </header>
+            <div className="pd-review-dialog-summary">
+              <strong>{displayedRatingSummary.average > 0 ? `${displayedRatingSummary.average.toFixed(1)}/5` : '0/5'}</strong>
+              <ReviewStars rating={displayedRatingSummary.average} className="pd-review-summary-stars" />
+              <span>{displayedRatingSummary.count} {displayedRatingSummary.count === 1 ? 'rating' : 'ratings'}</span>
+            </div>
+            {loadingReviews ? (
+              <p className="pd-reviews-loading" role="status">Loading reviews…</p>
+            ) : productReviews.length === 0 ? (
+              <p className="pd-reviews-empty">No reviews yet.</p>
+            ) : (
+              <div className="pd-review-list pd-review-list-full">
+                {productReviews.map((review, index) => (
+                  <ProductReviewCard key={review.id || `all-review-${index}`} review={review} index={index} variationName={product.variations[0]?.name || 'Standard'} />
+                ))}
+              </div>
+            )}
+          </div>
+        </dialog>
+      )}
 
       {/* Image Modal */}
       {product && isImageModalOpen && (
@@ -1001,6 +1319,45 @@ function getPrimaryImage(row: any): string | null {
   }
   const vars = (row.funeral_product_variations ?? []) as any[]
   return vars.find((v: any) => v.imageUrl)?.imageUrl ?? null
+}
+
+function LockIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="4" y="10" width="16" height="11" rx="2" />
+      <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+    </svg>
+  )
+}
+
+function ReviewStars({ rating, className }: { rating: number; className: string }) {
+  const filled = Math.max(0, Math.min(5, Math.round(Number(rating) || 0)))
+  return (
+    <span className={className} role="img" aria-label={`${Number(rating).toFixed(1)} out of 5 stars`}>
+      {'★'.repeat(filled)}{'☆'.repeat(5 - filled)}
+    </span>
+  )
+}
+
+function ProductReviewCard({ review, index, variationName }: { review: ProductFeedback; index: number; variationName: string }) {
+  const name = review.displayName || review.userEmail || `Buyer ${index + 1}`
+  const rating = Number(review.ratingSnapshot) || 0
+  return (
+    <article className="pd-review-card">
+      <div className="pd-review-card-top">
+        <span className="pd-review-avatar" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4" /><path d="M4 21v-2a8 8 0 0 1 16 0v2H4Z" /></svg>
+        </span>
+        <strong>{name}</strong>
+        <time dateTime={review.updatedAt || review.createdAt || undefined}>{formatReviewDate(review.updatedAt || review.createdAt)}</time>
+      </div>
+      <div className="pd-review-card-meta">
+        <ReviewStars rating={rating} className="pd-review-card-stars" />
+        <span>{variationName ? `Variation: ${variationName}` : 'Variation: Standard'}</span>
+      </div>
+      <p className="pd-review-card-comment">{review.feedback?.trim() || 'No written feedback yet.'}</p>
+    </article>
+  )
 }
 
 function CartCheckIcon() {

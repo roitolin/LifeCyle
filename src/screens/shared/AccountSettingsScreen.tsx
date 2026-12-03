@@ -19,6 +19,7 @@ import * as ImagePicker from "@/utils/permissionImagePicker";
 import { KeyboardAwareScrollView } from "@/components";
 import { supabase } from "@/services/supabaseClient";
 import { auth } from "@/services/supabaseAuth";
+import { ensureOwnUserProfile } from "@/services/userProfile";
 import { uploadProfilePicture } from '@/services/supabaseStorage';
 
 import { recordAccountActivity } from '@/utils/accountActivity';
@@ -43,22 +44,21 @@ export default function AccountSettingsScreen({ navigation }: any) {
   };
 
   const loadAccount = useCallback(async () => {
-    const user = auth.currentUser;
-    if (!user) return;
-
     try {
-      const { data } = await supabase
-        .from("users")
-        .select("*")
-        .eq("id", user.uid)
-        .single();
-      if (!data) return;
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      if (!authData.user) return;
+      const data = await ensureOwnUserProfile(authData.user);
 
-      setFullName(String(data.fullName || ""));
-      setEmail(String(data.email || user.email || ""));
-      setGender((data.gender as "male" | "female" | "other" | null) || null);
-      setDateOfBirth(data.dateOfBirth ? new Date(data.dateOfBirth) : null);
-      setPhotoURL(data.photoURL || null);
+      const metadata = authData.user.user_metadata || {};
+      setFullName(String(data.fullName || metadata.fullName || metadata.full_name || metadata.name || ""));
+      setEmail(String(data.email || authData.user.email || ""));
+      const savedGender = String(data.gender || metadata.gender || "").trim().toLowerCase();
+      setGender(savedGender === "male" || savedGender === "female" || savedGender === "other" ? savedGender : null);
+      const savedDate = data.dateOfBirth || metadata.dateOfBirth;
+      setDateOfBirth(savedDate ? new Date(savedDate) : null);
+      const savedPhoto = data.photoURL || metadata.photoURL || metadata.avatar_url;
+      setPhotoURL(typeof savedPhoto === "string" ? savedPhoto : null);
     } catch (error) {
       console.error(error);
       Alert.alert("Error", "Failed to load account information.");
@@ -72,7 +72,12 @@ export default function AccountSettingsScreen({ navigation }: any) {
   );
 
   const handleSave = async () => {
-    const user = auth.currentUser;
+    const { data: authData, error: authError } = await supabase.auth.getUser();
+    if (authError) {
+      Alert.alert("Save Failed", authError.message);
+      return;
+    }
+    const user = authData.user;
     if (!user) return;
 
     if (!fullName.trim() || !gender || !dateOfBirth) {
@@ -82,14 +87,17 @@ export default function AccountSettingsScreen({ navigation }: any) {
 
     setSaving(true);
     try {
-      const { error } = await supabase.from("users").update({
+      const { data, error } = await supabase.from("users").update({
         fullName: fullName.trim(),
         gender,
         dateOfBirth: dateOfBirth.toISOString(),
         photoURL: photoURL || null,
         updatedAt: new Date().toISOString(),
-      }).eq("id", user.uid);
+      }).eq("id", user.id).select("id, gender").maybeSingle();
       if (error) throw error;
+      if (!data) throw new Error("Your profile was not saved. Reopen this page and try again.");
+      const savedGender = String(data.gender || "").trim().toLowerCase();
+      setGender(savedGender === "male" || savedGender === "female" || savedGender === "other" ? savedGender : null);
       await recordAccountActivity('profile_updated');
       Alert.alert("Saved", "Your account information was updated.");
     } catch (error: any) {
@@ -193,13 +201,22 @@ export default function AccountSettingsScreen({ navigation }: any) {
 
             <Text style={styles.label}>Gender *</Text>
             <View style={styles.pickerContainer}>
-              <Picker selectedValue={gender} onValueChange={(value) => setGender(value)}>
-                <Picker.Item label="Select gender..." value={null} />
-                <Picker.Item label="Male" value="male" />
-                <Picker.Item label="Female" value="female" />
-                <Picker.Item label="Other" value="other" />
+              <Picker
+                selectedValue={gender || ""}
+                onValueChange={(value) => setGender(value === "male" || value === "female" || value === "other" ? value : null)}
+                style={styles.genderPicker}
+                dropdownIconColor="#22312d"
+                itemStyle={styles.genderPickerItem}
+              >
+                <Picker.Item label="Select gender..." value="" color="#6b7280" />
+                <Picker.Item label="Male" value="male" color="#22312d" />
+                <Picker.Item label="Female" value="female" color="#22312d" />
+                <Picker.Item label="Other" value="other" color="#22312d" />
               </Picker>
             </View>
+            <Text style={styles.genderSelected} accessibilityLiveRegion="polite">
+              {gender ? `Selected: ${gender.charAt(0).toUpperCase()}${gender.slice(1)}` : "Choose an option"}
+            </Text>
 
             <Text style={styles.label}>Date of Birth *</Text>
             <TouchableOpacity onPress={() => setShowDatePicker(true)} style={styles.dateButton}>
@@ -340,6 +357,20 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     overflow: "hidden",
     backgroundColor: "#ffffff",
+  },
+  genderPicker: {
+    width: "100%",
+    height: 54,
+    color: "#22312d",
+  },
+  genderPickerItem: {
+    color: "#22312d",
+    fontSize: 15,
+  },
+  genderSelected: {
+    color: "#41514d",
+    fontSize: 13,
+    marginTop: 5,
   },
   dateButton: {
     borderWidth: 1,

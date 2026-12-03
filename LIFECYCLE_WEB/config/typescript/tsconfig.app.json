@@ -17,7 +17,9 @@
     "jsx": "react-jsx",
     "forceConsistentCasingInFileNames": true,
     "paths": {
-      "@/*": ["../../src/*"]
+      "@/*": ["../../src/*"],
+      // Shared sources outside the web directory use the web install's Supabase types.
+      "@supabase/supabase-js": ["../../node_modules/@supabase/supabase-js"]
     },
 
     /* Linting */

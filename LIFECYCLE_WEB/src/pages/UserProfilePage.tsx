@@ -6,6 +6,7 @@ import ProfileLayout from './ProfileLayout'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useAccountProfile } from '@/hooks/useAccountProfile'
 import { getProfileAvatar } from '@/utils/profileAvatar'
+import { ensureOwnUserProfile } from '@/lib/userProfile'
 
 export default function UserProfilePage() {
   const [viewer, setViewer] = useState<User | null>(null)
@@ -23,37 +24,54 @@ export default function UserProfilePage() {
   const profileSetupIncomplete = !gender || !dateOfBirth
 
   useEffect(() => {
+    let active = true
     const load = async () => {
-      const { data: { session } } = await supabase.auth.getSession()
-      if (!session) { navigate('/login'); return }
-      setViewer(session.user)
+      try {
+        const { data: { session } } = await supabase.auth.getSession()
+        if (!session) {
+          navigate('/login')
+          return
+        }
+        if (!active) return
+        setViewer(session.user)
 
-      const { data } = await supabase.from('users').select('*').eq('id', session.user.id).maybeSingle()
-      if (data) {
-        setFullName(data.fullName || '')
-        setGender(data.gender || '')
-        // Ensure date is formatted as YYYY-MM-DD for the date input
-        setDateOfBirth(data.dateOfBirth ? data.dateOfBirth.substring(0, 10) : '')
-        setPhotoURL(data.photoURL || null)
+        const data = await ensureOwnUserProfile(session.user)
+        if (!active) return
+        const metadata = session.user.user_metadata || {}
+        setFullName(String(data.fullName || metadata.fullName || metadata.full_name || metadata.name || ''))
+        setGender(String(data.gender || metadata.gender || '').trim().toLowerCase())
+        const savedDate = data.dateOfBirth || metadata.dateOfBirth
+        setDateOfBirth(savedDate ? String(savedDate).substring(0, 10) : '')
+        const savedPhoto = data.photoURL || metadata.photoURL || metadata.avatar_url
+        setPhotoURL(typeof savedPhoto === 'string' ? savedPhoto : null)
+      } catch (error) {
+        console.error('Unable to load profile settings:', error)
+      } finally {
+        if (active) setLoading(false)
       }
-      setLoading(false)
     }
-    load()
+    void load()
+    return () => { active = false }
   }, [navigate])
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!viewer) return
     setSaving(true)
-    const { error } = await supabase.from('users').update({
-      fullName,
-      gender,
-      dateOfBirth,
-      updatedAt: new Date().toISOString(),
-    }).eq('id', viewer.id)
+    try {
+      const { data, error } = await supabase.from('users').update({
+        fullName: fullName.trim(),
+        gender: gender || null,
+        dateOfBirth: dateOfBirth || null,
+        updatedAt: new Date().toISOString(),
+      }).eq('id', viewer.id).select('id, fullName, gender, dateOfBirth, photoURL').maybeSingle()
+      if (error) throw error
+      if (!data) throw new Error('Your profile was not saved. Refresh the page and try again.')
 
-    setSaving(false)
-    if (!error) {
+      setFullName(String(data.fullName || ''))
+      setGender(String(data.gender || '').trim().toLowerCase())
+      setDateOfBirth(data.dateOfBirth ? String(data.dateOfBirth).substring(0, 10) : '')
+      setPhotoURL(typeof data.photoURL === 'string' ? data.photoURL : null)
       void refreshProfile()
       openAlert({
         title: 'Profile Updated',
@@ -61,13 +79,15 @@ export default function UserProfilePage() {
         tone: 'info',
         okLabel: 'Done',
       })
-    } else {
+    } catch (error) {
       openAlert({
         title: 'Update Failed',
-        message: 'Error updating profile.',
+        message: error instanceof Error ? error.message : 'Error updating profile.',
         tone: 'danger',
         okLabel: 'Dismiss',
       })
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -174,7 +194,7 @@ export default function UserProfilePage() {
 
             <div className="profile-input-stack">
               <label>Gender</label>
-              <div className="profile-radio-group">
+              <div className="profile-radio-group" role="radiogroup" aria-label="Gender">
                 <label>
                   <input type="radio" name="gender" value="male" checked={gender?.toLowerCase() === 'male'} onChange={e => setGender(e.target.value)} /> Male
                 </label>
@@ -185,6 +205,9 @@ export default function UserProfilePage() {
                   <input type="radio" name="gender" value="other" checked={gender?.toLowerCase() === 'other'} onChange={e => setGender(e.target.value)} /> Other
                 </label>
               </div>
+              <p className="profile-gender-selection" aria-live="polite">
+                {gender ? `Selected: ${gender.charAt(0).toUpperCase()}${gender.slice(1)}` : 'Choose an option'}
+              </p>
             </div>
 
             <div className="profile-input-stack">

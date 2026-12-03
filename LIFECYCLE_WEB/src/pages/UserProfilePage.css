@@ -197,7 +197,19 @@
   @apply flex items-center gap-[6px] cursor-pointer text-[color:var(--text-main)] text-[14px] font-medium;
 }
 .profile-radio-group input[type="radio"] {
-  @apply accent-[color:var(--sp-accent)] w-[16px] h-[16px];
+  appearance: auto;
+  -webkit-appearance: radio;
+  accent-color: #315f50;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  margin: 0;
+}
+.profile-gender-selection {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
 }
 .profile-settings-footer {
   @apply border-t-[color:var(--border)] [background:#f8fafc] flex justify-end px-[20px] py-[16px] border-t border-solid;

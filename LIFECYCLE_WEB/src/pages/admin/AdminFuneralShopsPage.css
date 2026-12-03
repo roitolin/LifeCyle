@@ -1,0 +1,128 @@
+.admin-shop-deletion-dialog {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: min(480px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--admin-border, #d1dbd6);
+  border-radius: 8px;
+  background: var(--admin-surface, #fff);
+  color: var(--admin-ink, #202e2a);
+}
+
+.admin-shop-deletion-dialog::backdrop {
+  background: rgb(24 35 31 / 52%);
+}
+
+.admin-shop-deletion-dialog form {
+  display: grid;
+}
+
+.admin-shop-deletion-dialog header {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--admin-border, #d1dbd6);
+}
+
+.admin-shop-deletion-dialog header h2 {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.35;
+}
+
+.admin-shop-deletion-dialog header p {
+  margin: 5px 0 0;
+  color: var(--admin-muted, #64736d);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.admin-shop-deletion-content {
+  display: grid;
+  gap: 14px;
+  padding: 18px 20px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.admin-shop-deletion-content :is(p, ul) {
+  margin: 0;
+}
+
+.admin-shop-deletion-content ul {
+  padding-inline-start: 22px;
+}
+
+.admin-shop-deletion-content li + li {
+  margin-top: 8px;
+}
+
+.admin-shop-deletion-field {
+  display: grid;
+  gap: 7px;
+  font-weight: 600;
+}
+
+.admin-shop-deletion-field input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid #bfcac5;
+  border-radius: 4px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+}
+
+.admin-shop-deletion-dialog :is(input, button):focus-visible {
+  outline: 2px solid var(--admin-accent, #155e50);
+  outline-offset: 2px;
+}
+
+.admin-shop-deletion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 0 20px 18px;
+}
+
+.admin-shop-deletion-actions button {
+  min-height: 40px;
+  padding: 7px 12px;
+  border: 1px solid #bfcac5;
+  border-radius: 4px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.admin-shop-deletion-actions button:not(:disabled):hover {
+  background: #f3f5f4;
+}
+
+.admin-shop-deletion-actions .admin-shop-deletion-submit {
+  border-color: #a62430;
+  background: #a62430;
+  color: #fff;
+}
+
+.admin-shop-deletion-actions .admin-shop-deletion-submit:not(:disabled):hover {
+  background: #8b1e28;
+}
+
+.admin-shop-deletion-actions button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.admin-shop-deletion-error {
+  color: #a52a33;
+}

@@ -50,6 +50,8 @@ export default function AdminUsersScreen({ navigation }: any) {
   const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [viewerId, setViewerId] = useState("");
+  const [viewerRole, setViewerRole] = useState("");
   const [banModalVisible, setBanModalVisible] = useState(false);
   const [banTargetUser, setBanTargetUser] = useState<User | null>(null);
   const [banReasonInput, setBanReasonInput] = useState("");
@@ -82,9 +84,14 @@ export default function AdminUsersScreen({ navigation }: any) {
         .order("createdAt", { ascending: false });
 
       if (error) throw error;
-      
-      setUsers(data as User[]);
-      setFilteredUsers(data as User[]);
+
+      const userRows = (data || []) as User[];
+      const currentViewerId = auth.currentUser?.uid || "";
+      const currentViewer = userRows.find((user) => user.id === currentViewerId);
+      setViewerId(currentViewerId);
+      setViewerRole(currentViewer?.role?.trim().toLowerCase() || "");
+      setUsers(userRows);
+      setFilteredUsers(userRows);
     } catch (error) {
       console.error(error);
       Alert.alert("Error", "Failed to load users.");
@@ -239,7 +246,7 @@ export default function AdminUsersScreen({ navigation }: any) {
   const deleteUser = async (user: User) => {
     showConfirmation(
       "Confirm Delete",
-      `Are you sure you want to delete user ${user.email}? This removes only their profile data.`,
+      `Permanently delete ${user.email}'s account and sign-in access? The server will block deletion while shop, service, payment, or withdrawal records must be retained.`,
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -248,19 +255,16 @@ export default function AdminUsersScreen({ navigation }: any) {
           onPress: async () => {
             setUpdatingId(user.id);
             try {
-              const { error } = await supabase.from("users").delete().eq("id", user.id);
+              const { data, error } = await supabase.rpc("admin_delete_account", {
+                p_user_id: user.id,
+                p_confirmation: "DELETE",
+              });
               if (error) throw error;
+              if (data !== true) throw new Error("The account deletion could not be verified.");
               
               setUsers((prev) => prev.filter((item: any) => item.id !== user.id));
               setFilteredUsers((prev) => prev.filter((item: any) => item.id !== user.id));
-              await logAdminAction({
-                adminId: auth.currentUser?.uid,
-                action: "user_deleted",
-                targetType: "user",
-                targetId: user.id,
-                summary: `Deleted user document for ${user.email}`,
-              });
-              Alert.alert("Success", "User profile removed.");
+              Alert.alert("Success", "The account and sign-in access were permanently removed.");
             } catch (error: any) {
               Alert.alert("Error", error.message);
             } finally {
@@ -276,6 +280,9 @@ export default function AdminUsersScreen({ navigation }: any) {
     const unread = forRecord(item.id);
     const bannedUntil = resolveDate(item.bannedUntil);
     const banned = isUserBanned(item);
+    const targetRole = item.role?.trim().toLowerCase() || "user";
+    const canDelete = item.id !== viewerId && targetRole !== "super_admin" &&
+      (viewerRole === "super_admin" || (viewerRole === "admin" && !targetRole.includes("admin")));
     const banStatusLabel = banned
       ? `Banned${bannedUntil ? ` until ${bannedUntil.toLocaleString(undefined, { hour12: true })}` : ""}`
       : "Active";
@@ -330,13 +337,16 @@ export default function AdminUsersScreen({ navigation }: any) {
                   navigation.navigate("AdminUserDetail", { userId: item.id });
                   void markRead(unread.map(update => update.id)).catch(() => {});
                 }} />
-              <IconButton
-                icon="delete"
-                size={24}
-                onPress={() => deleteUser(item)}
-                disabled={updatingId === item.id}
-                iconColor="red"
-              />
+              {canDelete ? (
+                <IconButton
+                  icon="delete"
+                  size={24}
+                  accessibilityLabel="Delete user account"
+                  onPress={() => deleteUser(item)}
+                  disabled={updatingId === item.id}
+                  iconColor="red"
+                />
+              ) : null}
             </View>
           </View>
         </Card.Content>

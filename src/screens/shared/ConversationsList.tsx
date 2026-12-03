@@ -13,21 +13,20 @@ import {
   PanResponder,
   Pressable,
 } from "react-native";
-import { Card, Text, Avatar, IconButton } from "react-native-paper";
+import { Card, Text, IconButton } from "react-native-paper";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "@/services/supabaseClient";
 import { auth } from "../../services/supabaseAuth";
 import { markChatMessagesSeen } from "../../utils/chatHelpers";
 import { useResponsive } from "../../utils/responsive";
-import { getDefaultProfileImage } from "../../utils/defaultProfileImage";
+import ChatAvatar from "@/components/ChatAvatar";
 import {
   saveConversationPreference,
   type ConversationPreference,
 } from "../../utils/conversationPreferences";
-import { useFocusEffect } from "@react-navigation/native";
 import { useConfirmation } from '@/providers/ConfirmationProvider';
-import { isReceivingShop, loadChatConversationIdentities, resolveChatPartnerIdentity, type ChatConversationIdentities } from "../../../shared/chatPartnerIdentity";
+import { loadChatConversationIdentities, resolveChatPartnerIdentity, showsChatPartnerAsShop, type ChatConversationIdentities } from "../../../shared/chatPartnerIdentity";
 
 let nextChatListChannelId = 0;
 
@@ -131,11 +130,9 @@ function ConversationActionRow({
 export default function ConversationsList({ navigation, route }: any) {
   const showConfirmation = useConfirmation();
   const isShopMessages = route?.name === 'ShopMessages';
+  const inboxMode = isShopMessages ? "shop" : "personal";
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [isShopAccount, setIsShopAccount] = useState(false);
-  const [inboxMode, setInboxMode] = useState<"personal" | "shop">(
-    route?.params?.initialInbox === "shop" ? "shop" : "personal"
-  );
   const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [dbError, setdbError] = useState<string | null>(null);
@@ -205,7 +202,7 @@ export default function ConversationsList({ navigation, route }: any) {
 
   useLayoutEffect(() => {
     navigation.setOptions({
-      title: isShopMessages ? "Shop Messages" : "Messages",
+      title: isShopMessages ? "Shop inbox" : "Messages",
       headerBackVisible: false,
       headerLeft: () => (
         <AppHeaderBackButton onPress={() => navigation.goBack()} accessibilityLabel="Back" />
@@ -228,23 +225,10 @@ export default function ConversationsList({ navigation, route }: any) {
         if (!active) return;
         const hasShop = Boolean(data?.id);
         setIsShopAccount(hasShop);
-        if (!hasShop) setInboxMode("personal");
       });
 
     return () => { active = false; };
   }, [userId]);
-
-  useFocusEffect(
-    useCallback(() => {
-      const parentNavigator = navigation.getParent?.();
-      const grandParentNavigator = parentNavigator?.getParent?.();
-      const navigators = [navigation, parentNavigator, grandParentNavigator].filter(Boolean);
-      const tabNavigator = navigators.find((nav: any) => nav?.getState?.()?.type === "tab");
-      if (!tabNavigator) return undefined;
-      tabNavigator.setOptions?.({ tabBarStyle: { display: "none" } });
-      return () => tabNavigator.setOptions?.({ tabBarStyle: undefined });
-    }, [navigation])
-  );
 
   const loadUnreadCounts = useCallback(async (items: Conversation[]) => {
     if (!userId || items.length === 0) {
@@ -549,15 +533,14 @@ export default function ConversationsList({ navigation, route }: any) {
   const renderItem = ({ item }: { item: Conversation }) => {
     const otherUserId = getOtherParticipant(item);
     const otherUser = conversationIdentities[item.id];
-    const { name: displayName, photoUrl } = resolveChatPartnerIdentity(otherUser, otherUser?.showShop ?? isReceivingShop(otherUserId, item.shopId));
+    const showShop = showsChatPartnerAsShop(userId, otherUserId, item.shopId, otherUser?.showShop);
+    const { name: displayName, photoUrl } = resolveChatPartnerIdentity(otherUser, showShop, isShopMessages && !showShop ? "Customer" : null);
 
     const subtitlePrefix = item.lastMessage?.senderId === userId ? "You: " : "";
     const unread =
       isConversationUnread(item, userId);
     const unreadCount = unreadCounts[item.id] || (unread ? 1 : 0);
     const pinned = !!userId && !!item.pinnedFor?.includes(userId);
-
-    const avatarSource = photoUrl ? { uri: photoUrl } : getDefaultProfileImage(otherUser?.gender);
 
     return (
       <ContentReveal style={[styles.card, unread && styles.unreadCard]}>
@@ -580,7 +563,7 @@ export default function ConversationsList({ navigation, route }: any) {
           activeOpacity={0.7}
           style={styles.conversationRow}
         >
-          <Avatar.Image size={50} source={avatarSource as any} style={styles.conversationAvatar} />
+          <ChatAvatar size={46} photoUrl={photoUrl} gender={otherUser?.gender} style={styles.conversationAvatar} />
           <View style={styles.conversationCopy}>
             <Text
               numberOfLines={1}
@@ -649,7 +632,7 @@ export default function ConversationsList({ navigation, route }: any) {
 
   const personalConversations = conversations.filter((conversation) => conversation.shopId !== userId);
   const shopConversations = conversations.filter((conversation) => conversation.shopId === userId);
-  const inboxConversations = isShopAccount && inboxMode === "shop"
+  const inboxConversations = isShopMessages
     ? shopConversations
     : personalConversations;
 
@@ -669,40 +652,6 @@ export default function ConversationsList({ navigation, route }: any) {
   return (
     <View style={[styles.container, isDesktop && styles.containerDesktop]}>
       {!!dbError && <Text style={styles.error}>{dbError}</Text>}
-      {isShopAccount ? (
-        <View style={styles.inboxTabs} accessibilityRole="tablist">
-          <TouchableOpacity
-            accessibilityRole="tab"
-            accessibilityState={{ selected: inboxMode === "personal" }}
-            activeOpacity={0.75}
-            onPress={() => {
-              setInboxMode("personal");
-              setFilterMode("all");
-            }}
-            style={[styles.inboxTab, inboxMode === "personal" && styles.inboxTabActive]}
-          >
-            <View style={styles.inboxTabLabelRow}>
-              <Text style={[styles.inboxTabText, inboxMode === "personal" && styles.inboxTabTextActive]}>Personal</Text>
-              {personalConversations.some((conversation) => isConversationUnread(conversation, userId)) ? <View style={styles.inboxUnreadDot} /> : null}
-            </View>
-          </TouchableOpacity>
-          <TouchableOpacity
-            accessibilityRole="tab"
-            accessibilityState={{ selected: inboxMode === "shop" }}
-            activeOpacity={0.75}
-            onPress={() => {
-              setInboxMode("shop");
-              setFilterMode("all");
-            }}
-            style={[styles.inboxTab, inboxMode === "shop" && styles.inboxTabActive]}
-          >
-            <View style={styles.inboxTabLabelRow}>
-              <Text style={[styles.inboxTabText, inboxMode === "shop" && styles.inboxTabTextActive]}>Shop inbox</Text>
-              {shopConversations.some((conversation) => isConversationUnread(conversation, userId)) ? <View style={styles.inboxUnreadDot} /> : null}
-            </View>
-          </TouchableOpacity>
-        </View>
-      ) : null}
       <View style={styles.filterRow}>
         <TouchableOpacity style={[styles.filterPill, filterMode === "all" && styles.filterPillActive]} onPress={() => setFilterMode("all")}>
           <Text style={[styles.filterText, filterMode === "all" && styles.filterTextActive]}>All chats</Text>
@@ -736,8 +685,8 @@ export default function ConversationsList({ navigation, route }: any) {
             </ContentSkeleton>
           ) : <View style={styles.emptyState}>
             <View style={styles.emptyIcon}><Ionicons name="chatbubble-outline" size={24} color="#76847e" /></View>
-            <Text style={styles.emptyTitle}>{filterMode === "archived" ? "No archived conversations" : filterMode === "unread" ? "No unread conversations" : inboxMode === "shop" && isShopAccount ? "No customer messages yet" : "No conversations yet"}</Text>
-            <Text style={styles.emptyText}>{inboxMode === "shop" && isShopAccount ? "Messages from customers will appear here." : "Messages will appear here when you start a conversation."}</Text>
+            <Text style={styles.emptyTitle}>{filterMode === "archived" ? "No archived conversations" : filterMode === "unread" ? "No unread conversations" : inboxMode === "shop" ? "No customer messages yet" : "No conversations yet"}</Text>
+            <Text style={styles.emptyText}>{inboxMode === "shop" ? "Messages from customers will appear here." : "Messages will appear here when you start a conversation."}</Text>
           </View>
         }
       />

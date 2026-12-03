@@ -2,11 +2,12 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { AppHeaderBackButton } from "@/components";
 import Reanimated, { cancelAnimation, Easing as ReanimatedEasing, Keyframe, ReduceMotion, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import { watchConversationTyping } from "../../../shared/conversationTyping";
-import { isReceivingShop, loadChatConversationIdentities, resolveChatPartnerIdentity, showsShopIdentity, type ChatConversationIdentities } from "../../../shared/chatPartnerIdentity";
+import { loadChatConversationIdentities, resolveChatPartnerIdentity, showsChatPartnerAsShop, type ChatConversationIdentities } from "../../../shared/chatPartnerIdentity";
+import ChatAvatar from "@/components/ChatAvatar";
 import ContentSkeleton, { SkeletonBlock, contentFade } from "@/components/ContentSkeleton";
 import ShopQuickReplyButtons from '@/components/ShopQuickReplyButtons';
 import { useShopQuickReplyVisibility } from '@/hooks/useShopQuickReplyVisibility';
-import { useFocusEffect, useIsFocused } from "@react-navigation/native";
+import { useIsFocused } from "@react-navigation/native";
 import { useHeaderHeight } from "@react-navigation/elements";
 import {
   ActivityIndicator,
@@ -27,11 +28,10 @@ import {
   useWindowDimensions,
   View,
   type GestureResponderEvent,
-  type ImageSourcePropType,
   type PressableInstance,
   type TextInputInstance,
 } from "react-native";
-import { Avatar, IconButton, Text } from "react-native-paper";
+import { IconButton, Text } from "react-native-paper";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { KeyboardAvoidingView, KeyboardEvents } from "react-native-keyboard-controller";
@@ -54,7 +54,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useAppDialog } from "../../hooks/useAppDialog";
 import { ensureConversationForUsers, markChatMessagesSeen } from "../../utils/chatHelpers";
 import { saveConversationPreference } from "../../utils/conversationPreferences";
-import { getDefaultProfileImage } from "../../utils/defaultProfileImage";
+import { getProfileImageSource } from "../../utils/defaultProfileImage";
 import { blockUser, getBlockStateBetweenUsers, unblockUser } from "../../utils/userModeration";
 import { consumeRateLimit, isRateLimitError } from "../../utils/rateLimiter";
 import { sanitizeMultilinePlainText } from "../../utils/inputSecurity";
@@ -127,12 +127,10 @@ type ChatProfile = {
   shopName: string | null;
   photoUrl: string | null;
   gender: "male" | "female" | "other";
-  role: string;
   phone: string | null;
   isShop: boolean;
 };
 
-const APP_LOGO = require("../../../assets/Icon/IconTraparent.png");
 const MESSAGE_LIMIT = 200;
 const MESSAGE_LIST_TOP_PADDING = 10;
 const ADMIN_ROLES = new Set(["admin", "super_admin"]);
@@ -355,7 +353,8 @@ type ChatMessageRowProps = {
   replyContextLabel: string;
   deliveryLabel: "Sending" | "Sent" | "Delivered" | null;
   showSeenAvatar: boolean;
-  avatarSource: ImageSourcePropType;
+  avatarPhotoUrl: string | null;
+  avatarGender: ChatProfile["gender"];
   onLongPress: (message: ChatMessage, anchor: MessageActionAnchor) => void;
   onOpenImage: (url: string) => void;
 };
@@ -370,7 +369,8 @@ const ChatMessageRow = memo(function ChatMessageRow({
   replyContextLabel,
   deliveryLabel,
   showSeenAvatar,
-  avatarSource,
+  avatarPhotoUrl,
+  avatarGender,
   onLongPress,
   onOpenImage,
 }: ChatMessageRowProps) {
@@ -413,10 +413,11 @@ const ChatMessageRow = memo(function ChatMessageRow({
       ) : null}
       <View style={[styles.messageRow, mine ? styles.messageRowMine : styles.messageRowOther]}>
         {!mine ? (
-          <Avatar.Image
+          <ChatAvatar
             size={28}
             style={styles.messageAvatar}
-            source={avatarSource}
+            photoUrl={avatarPhotoUrl}
+            gender={avatarGender}
           />
         ) : null}
         <View style={[styles.messageCluster, mine ? styles.messageClusterMine : styles.messageClusterOther]}>
@@ -534,10 +535,11 @@ const ChatMessageRow = memo(function ChatMessageRow({
       {mine && (deliveryLabel || showSeenAvatar) ? (
         <View style={styles.deliveryStatusRow}>
           {showSeenAvatar ? (
-            <Avatar.Image
+            <ChatAvatar
               accessibilityLabel="Seen"
               size={17}
-              source={avatarSource}
+              photoUrl={avatarPhotoUrl}
+              gender={avatarGender}
               style={styles.seenAvatar}
             />
           ) : (
@@ -643,6 +645,8 @@ export default function ChatScreen({ route, navigation }: any) {
   const [editingMessage, setEditingMessage] = useState<ChatMessage | null>(null);
   const [appState, setAppState] = useState(AppState.currentState);
   const [safetyVisible, setSafetyVisible] = useState(false);
+  const [profileConversationId, setProfileConversationId] = useState<string | null>(null);
+  const profileVisible = profileConversationId !== null && profileConversationId === conversationId;
   const [blockState, setBlockState] = useState({ blockedByMe: false, blockedMe: false, blockedEitherWay: false });
   const [blockStateError, setBlockStateError] = useState<string | null>(null);
   const [partnerInfo, setPartnerInfo] = useState<ChatConversationIdentities[string]>();
@@ -651,16 +655,16 @@ export default function ChatScreen({ route, navigation }: any) {
   const latestIncomingMessage = useMemo(() =>
     [...messages].reverse().find(message => message.conversationId === conversationId && message.senderId === otherUserId),
   [conversationId, messages, otherUserId]);
-  const showShop = latestIncomingMessage
-    ? showsShopIdentity(latestIncomingMessage.sentAsShop, otherUserId, conversationShopId)
-    : partnerIdentity?.showShop ?? isReceivingShop(otherUserId, conversationShopId);
+  const showShop = showsChatPartnerAsShop(
+    userId, otherUserId, conversationShopId,
+    latestIncomingMessage ? latestIncomingMessage.sentAsShop : partnerIdentity?.showShop,
+  );
   const partnerGender = partnerIdentity?.gender === "female" || partnerIdentity?.gender === "male" ? partnerIdentity.gender : "other";
   const shopPhone = shopContact && shopContact.id === otherUserId ? shopContact.phone : null;
   const profile = useMemo<ChatProfile>(() => ({
     ...resolveChatPartnerIdentity(partnerIdentity, showShop, otherUserName),
     shopName: showShop ? partnerIdentity?.shopName || null : null,
     gender: partnerGender,
-    role: "user",
     phone: showShop ? shopPhone : null,
     isShop: showShop,
   }), [otherUserName, partnerGender, partnerIdentity, shopPhone, showShop]);
@@ -856,16 +860,6 @@ export default function ChatScreen({ route, navigation }: any) {
     };
   }, [cancelPendingScroll, isFocused]);
 
-  useFocusEffect(
-    useCallback(() => {
-      const navigators = [navigation, navigation.getParent?.(), navigation.getParent?.()?.getParent?.()].filter(Boolean);
-      const tabNavigator = navigators.find((item: any) => item?.getState?.()?.type === "tab");
-      if (!tabNavigator) return undefined;
-      tabNavigator.setOptions?.({ tabBarStyle: { display: "none" } });
-      return () => tabNavigator.setOptions?.({ tabBarStyle: undefined });
-    }, [navigation])
-  );
-
   const refreshBlockState = useCallback(async () => {
     if (!userId || !otherUserId) return;
     try {
@@ -905,8 +899,8 @@ export default function ChatScreen({ route, navigation }: any) {
   }, [otherUserId, showShop]);
 
   const openProfile = useCallback(() => {
-    const isAdmin = ADMIN_ROLES.has(profile.role.toLowerCase());
-    if (!currentUserIsAdmin && isAdmin) return;
+    if (!otherUserId || !conversationId || !conversationReady) return;
+    setSafetyVisible(false);
     if (profile.isShop) {
       navigation.navigate("ShopProducts", {
         shopId: otherUserId,
@@ -914,10 +908,11 @@ export default function ChatScreen({ route, navigation }: any) {
       });
     } else if (currentUserIsAdmin) {
       navigation.navigate("AdminUserDetail", { userId: otherUserId, fromChatConversation: true });
-    } else if (navigation.getState?.()?.routeNames?.includes("FuneralTabs")) {
-      navigation.navigate("FuneralTabs", { screen: "Profile" });
+    } else {
+      Keyboard.dismiss();
+      setProfileConversationId(conversationId);
     }
-  }, [currentUserIsAdmin, navigation, otherUserId, profile]);
+  }, [conversationId, conversationReady, currentUserIsAdmin, navigation, otherUserId, profile]);
 
   const openPhone = useCallback(async () => {
     if (!profile.phone) {
@@ -937,7 +932,6 @@ export default function ChatScreen({ route, navigation }: any) {
   }, []);
 
   useLayoutEffect(() => {
-    const adminProfile = ADMIN_ROLES.has(profile.role.toLowerCase());
     navigation.setOptions({
       headerTitle: "",
       headerShadowVisible: false,
@@ -945,14 +939,12 @@ export default function ChatScreen({ route, navigation }: any) {
       headerLeft: () => (
         <View style={styles.headerLeft}>
           <AppHeaderBackButton onPress={() => navigation.goBack()} />
-          <TouchableOpacity style={styles.headerIdentity} onPress={openProfile} disabled={!currentUserIsAdmin && adminProfile}>
-            <Avatar.Image
-              size={38}
-              source={adminProfile ? APP_LOGO : profile.photoUrl ? { uri: profile.photoUrl } : getDefaultProfileImage(profile.gender)}
-            />
+          <TouchableOpacity style={styles.headerIdentity} onPress={openProfile} disabled={!conversationReady}
+            accessibilityRole="button" accessibilityLabel={`View profile for ${profile.name}`}>
+            <ChatAvatar size={38} photoUrl={profile.photoUrl} gender={profile.gender} />
             <View style={styles.headerCopy}>
               <Text numberOfLines={1} style={styles.headerName}>{profile.name}</Text>
-              <Text style={styles.headerStatus}>{profile.isShop ? "Funeral shop" : adminProfile ? "LifeCycle support" : "Conversation"}</Text>
+              <Text style={styles.headerStatus}>{profile.isShop ? "Funeral shop" : "Conversation"}</Text>
             </View>
           </TouchableOpacity>
         </View>
@@ -971,12 +963,13 @@ export default function ChatScreen({ route, navigation }: any) {
         </View>
       ),
     });
-  }, [currentUserIsAdmin, navigation, openPhone, openProfile, openSafety, profile, quickRepliesHidden]);
+  }, [conversationReady, currentUserIsAdmin, navigation, openPhone, openProfile, openSafety, profile, quickRepliesHidden]);
 
   useEffect(() => {
     let active = true;
     conversationSessionRef.current += 1;
     setConversationReady(false);
+    setProfileConversationId(null);
     setReadyForUserId(null);
     setConversationId(initialConversationId);
     setConversationShopId(initialShopId || null);
@@ -1878,12 +1871,8 @@ export default function ChatScreen({ route, navigation }: any) {
   }, [conversationId, navigation, otherUserId, requestId]);
 
   const messageAvatarSource = useMemo(
-    () => ADMIN_ROLES.has(profile.role.toLowerCase())
-      ? APP_LOGO
-      : profile.photoUrl
-        ? { uri: profile.photoUrl }
-        : getDefaultProfileImage(profile.gender),
-    [profile.gender, profile.photoUrl, profile.role]
+    () => getProfileImageSource(profile.photoUrl, profile.gender),
+    [profile.gender, profile.photoUrl]
   );
 
   const latestOutgoingMessageId = useMemo(
@@ -1908,7 +1897,7 @@ export default function ChatScreen({ route, navigation }: any) {
     const mine = item.senderId === userId;
     const replyPreview = item.replyToId ? messageById.get(item.replyToId) || null : null;
     const incomingIdentity = (message: ChatMessage) =>
-      resolveChatPartnerIdentity(partnerIdentity, showsShopIdentity(message.sentAsShop, message.senderId, conversationShopId));
+      resolveChatPartnerIdentity(partnerIdentity, showsChatPartnerAsShop(userId, message.senderId, conversationShopId, message.sentAsShop));
     const sender = mine ? null : incomingIdentity(item);
     const peerName = sender?.name ?? profile.name;
     const replyContextLabel = mine
@@ -1940,12 +1929,13 @@ export default function ChatScreen({ route, navigation }: any) {
         replyContextLabel={replyContextLabel}
         deliveryLabel={deliveryLabel}
         showSeenAvatar={showSeenAvatar}
-        avatarSource={sender ? (sender.photoUrl ? { uri: sender.photoUrl } : getDefaultProfileImage(profile.gender)) : messageAvatarSource}
+        avatarPhotoUrl={sender ? sender.photoUrl : profile.photoUrl}
+        avatarGender={profile.gender}
         onLongPress={openMessageActions}
         onOpenImage={setViewerImageUrl}
       />
     );
-  }, [consumeMessageEntrance, conversationShopId, latestOutgoingMessageId, latestSeenOutgoingMessageId, messageAvatarSource, messageById, openMessageActions, otherUserId, partnerIdentity, profile.gender, profile.name, userId]);
+  }, [consumeMessageEntrance, conversationShopId, latestOutgoingMessageId, latestSeenOutgoingMessageId, messageById, openMessageActions, otherUserId, partnerIdentity, profile.gender, profile.name, profile.photoUrl, userId]);
 
   const inputDisabled = blockState.blockedEitherWay || !conversationReady || readyForUserId !== otherUserId;
   const peerIsTyping = Boolean(!inputDisabled && chatIsActive && conversationId && typingConversationId === conversationId);
@@ -2524,7 +2514,7 @@ export default function ChatScreen({ route, navigation }: any) {
                 { opacity: selectedBubbleOpacity, transform: [{ scale: selectedBubbleScale }] },
               ]}
             >
-              <Avatar.Image size={28} source={messageAvatarSource} style={styles.selectedMessageAvatar} />
+              <ChatAvatar size={28} photoUrl={profile.photoUrl} gender={profile.gender} style={styles.selectedMessageAvatar} />
             </Animated.View>
           ) : null}
 
@@ -2595,40 +2585,62 @@ export default function ChatScreen({ route, navigation }: any) {
         </View>
       </Modal>
 
-      <Modal visible={safetyVisible} transparent animationType="fade" onRequestClose={() => setSafetyVisible(false)}>
-        <Pressable style={styles.modalBackdrop} onPress={() => setSafetyVisible(false)}>
-          <Pressable
-            style={[styles.actionSheet, { paddingBottom: Math.max(insets.bottom, 18) }]}
-            onPress={(event) => event.stopPropagation()}
-          >
-            <View style={styles.sheetHandle} />
-            <Text style={styles.sheetTitle}>{quickRepliesHidden ? "Chat options" : "Conversation safety"}</Text>
-            {!currentUserIsAdmin && !quickRepliesHidden ? (
-              <Text style={styles.sheetSubtitle}>Report suspicious activity or control who can message you.</Text>
-            ) : null}
-            {quickRepliesHidden ? (
-              <TouchableOpacity accessibilityRole="button" style={styles.sheetAction} onPress={() => {
-                setQuickRepliesHidden(false);
-                setSafetyVisible(false);
-              }}>
-                <Ionicons name="chatbubbles-outline" size={21} color="#34433e" />
-                <Text style={styles.sheetActionText}>Unhide quick replies</Text>
+      <Modal visible={profileVisible || safetyVisible} transparent animationType="fade" onRequestClose={() => {
+        setProfileConversationId(null);
+        setSafetyVisible(false);
+      }}>
+        {profileVisible ? (
+          <View style={[styles.modalBackdrop, styles.profileBackdrop]}>
+            <Pressable style={StyleSheet.absoluteFill} accessible={false} onPress={() => setProfileConversationId(null)} />
+            <View style={[styles.actionSheet, styles.profileSheet]} accessibilityViewIsModal>
+              <ChatAvatar size={88} photoUrl={profile.photoUrl} gender={profile.gender} />
+              <Text accessibilityRole="header" style={styles.profileName}>{profile.name}</Text>
+              <TouchableOpacity accessibilityRole="button" onPress={() => setProfileConversationId(null)} style={styles.profileClose}>
+                <Text style={styles.sheetActionText}>Close</Text>
               </TouchableOpacity>
-            ) : null}
-            {!currentUserIsAdmin ? (
-              <TouchableOpacity style={styles.sheetAction} onPress={reportUser}>
-                <Ionicons name="flag-outline" size={21} color="#b44755" />
-                <Text style={[styles.sheetActionText, styles.destructiveText]}>Report account</Text>
-              </TouchableOpacity>
-            ) : null}
-            {!currentUserIsAdmin && !ADMIN_ROLES.has(profile.role.toLowerCase()) ? (
-              <TouchableOpacity style={styles.sheetAction} onPress={() => void toggleBlock()}>
-                <Ionicons name={blockState.blockedByMe ? "lock-open-outline" : "ban-outline"} size={21} color="#34433e" />
-                <Text style={styles.sheetActionText}>{blockState.blockedByMe ? "Unblock account" : "Block account"}</Text>
-              </TouchableOpacity>
-            ) : null}
+            </View>
+          </View>
+        ) : (
+          <Pressable style={styles.modalBackdrop} onPress={() => setSafetyVisible(false)}>
+            <Pressable
+              style={[styles.actionSheet, { paddingBottom: Math.max(insets.bottom, 18) }]}
+              onPress={(event) => event.stopPropagation()}
+            >
+              <View style={styles.sheetHandle} />
+              <Text style={styles.sheetTitle}>{quickRepliesHidden ? "Chat options" : "Conversation safety"}</Text>
+              {!currentUserIsAdmin && !quickRepliesHidden ? (
+                <Text style={styles.sheetSubtitle}>Report suspicious activity or control who can message you.</Text>
+              ) : null}
+              {conversationReady && otherUserId ? (
+                <TouchableOpacity accessibilityRole="button" style={styles.sheetAction} onPress={openProfile}>
+                  <Ionicons name="person-outline" size={21} color="#34433e" />
+                  <Text style={styles.sheetActionText}>View Profile</Text>
+                </TouchableOpacity>
+              ) : null}
+              {quickRepliesHidden ? (
+                <TouchableOpacity accessibilityRole="button" style={styles.sheetAction} onPress={() => {
+                  setQuickRepliesHidden(false);
+                  setSafetyVisible(false);
+                }}>
+                  <Ionicons name="chatbubbles-outline" size={21} color="#34433e" />
+                  <Text style={styles.sheetActionText}>Unhide quick replies</Text>
+                </TouchableOpacity>
+              ) : null}
+              {!currentUserIsAdmin ? (
+                <TouchableOpacity style={styles.sheetAction} onPress={reportUser}>
+                  <Ionicons name="flag-outline" size={21} color="#b44755" />
+                  <Text style={[styles.sheetActionText, styles.destructiveText]}>Report account</Text>
+                </TouchableOpacity>
+              ) : null}
+              {!currentUserIsAdmin ? (
+                <TouchableOpacity style={styles.sheetAction} onPress={() => void toggleBlock()}>
+                  <Ionicons name={blockState.blockedByMe ? "lock-open-outline" : "ban-outline"} size={21} color="#34433e" />
+                  <Text style={styles.sheetActionText}>{blockState.blockedByMe ? "Unblock account" : "Block account"}</Text>
+                </TouchableOpacity>
+              ) : null}
+            </Pressable>
           </Pressable>
-        </Pressable>
+        )}
       </Modal>
       {dialog}
     </SafeAreaView>
@@ -2800,6 +2812,10 @@ const styles = StyleSheet.create({
   messageDestructiveText: { color: "#ff7b87" },
   modalBackdrop: { flex: 1, backgroundColor: "rgba(24,31,28,0.42)", justifyContent: "flex-end", padding: 12 },
   actionSheet: { backgroundColor: "#ffffff", borderRadius: 22, paddingHorizontal: 16, paddingTop: 9, paddingBottom: 18 },
+  profileBackdrop: { justifyContent: "center", alignItems: "center" },
+  profileSheet: { alignItems: "center", width: "100%", maxWidth: 330, paddingHorizontal: 22, paddingVertical: 22, gap: 12 },
+  profileName: { color: "#293630", fontSize: 20, fontWeight: "800", textAlign: "center" },
+  profileClose: { alignItems: "center", alignSelf: "stretch", justifyContent: "center", minHeight: 44, borderRadius: 8, backgroundColor: "#eef3ef" },
   sheetHandle: { width: 38, height: 4, borderRadius: 2, backgroundColor: "#d5d8d5", alignSelf: "center", marginBottom: 12 },
   sheetTitle: { color: "#293630", fontSize: 17, fontWeight: "900" },
   sheetSubtitle: { color: "#75807b", fontSize: 12, lineHeight: 17, marginTop: 5, marginBottom: 8 },
