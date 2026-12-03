@@ -13,6 +13,7 @@ function ResetPasswordPage() {
   const [checkingLink, setCheckingLink] = useState(true)
   const [recoveryReady, setRecoveryReady] = useState(false)
   const [recoveryTokenHash, setRecoveryTokenHash] = useState('')
+  const [preferMobile, setPreferMobile] = useState(false)
   const [verifyingLink, setVerifyingLink] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -35,6 +36,7 @@ function ResetPasswordPage() {
       queryParams.get('error')
 
     if (tokenHash && recoveryType === 'recovery') {
+      setPreferMobile(hashParams.get('mobile') === '1' || queryParams.get('mobile') === '1')
       setRecoveryTokenHash(tokenHash)
       setError('')
       setCheckingLink(false)
@@ -156,6 +158,21 @@ function ResetPasswordPage() {
             {error ? <p className='auth-message auth-message-error' role='alert'>{error}</p> : null}
           </div>
 
+          {recoveryTokenHash && !recoveryReady && preferMobile ? (
+            <div style={{ marginBottom: 16 }}>
+              <a
+                className='solid-btn auth-submit'
+                style={{ display: 'block', textAlign: 'center', textDecoration: 'none' }}
+                href={`lifecycle://reset-password?${new URLSearchParams({ token_hash: recoveryTokenHash, type: 'recovery' }).toString()}`}
+              >
+                Open LifeCycle App
+              </a>
+              <p className='auth-helper-text' style={{ marginTop: 12 }}>
+                If the app does not open, open this page in Chrome or continue the password reset in your browser below. Use only one method.
+              </p>
+            </div>
+          ) : null}
+
           {recoveryTokenHash && !recoveryReady ? (
             <button
               type='button'
@@ -163,7 +180,7 @@ function ResetPasswordPage() {
               disabled={verifyingLink}
               onClick={() => void verifyRecoveryLink()}
             >
-              {verifyingLink ? 'Verifying...' : 'Continue Password Reset'}
+              {verifyingLink ? 'Verifying...' : preferMobile ? 'Continue in Browser' : 'Continue Password Reset'}
             </button>
           ) : null}
 
