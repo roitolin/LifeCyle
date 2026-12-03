@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
-import { fetchNotificationsForUser, markNotificationRead, markNotificationsRead } from '@/utils/supabaseNotifications'
+import { fetchNotificationsForUser, markNotificationRead, markNotificationsRead, serviceRequestNotificationDestination } from '@/utils/supabaseNotifications'
 import './NotificationDropdown.css'
 
 let nextNotificationChannelId = 0
@@ -129,7 +129,7 @@ export default function NotificationDropdown({
   iconOnly = true,
   className = '',
   variant = 'default',
-  routeResolver = resolveNotificationRoute,
+  routeResolver,
   viewAllPath = '/user/notifications',
 }: NotificationDropdownProps) {
   const [isOpen, setIsOpen]             = useState(false)
@@ -202,12 +202,15 @@ export default function NotificationDropdown({
   const sellerCentreVariant = variant === 'seller-centre'
 
   const handleClick = async (item: WebNotification) => {
+    setIsOpen(false)
+    const requestDestination = !routeResolver && userId
+      ? serviceRequestNotificationDestination(item, userId)
+      : null
     if (!item.read) {
       setNotifications(prev => prev.map(n => n.id === item.id ? { ...n, read: true } : n))
       try { await markNotificationRead(item.id) } catch { /* non-blocking */ }
     }
-    setIsOpen(false)
-    navigate(routeResolver(item))
+    navigate(routeResolver ? routeResolver(item) : (await requestDestination) ?? resolveNotificationRoute(item))
   }
 
   const handleMarkAll = async () => {

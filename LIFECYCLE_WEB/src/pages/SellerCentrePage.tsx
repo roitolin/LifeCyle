@@ -19,7 +19,7 @@ import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useConfirmDialog } from '@/hooks/useConfirmDialog'
 import { usePageBack } from '@/hooks/usePageBack'
 import { addMonths, daysRemaining, formatSubscriptionDate, SUBSCRIPTION_MONTHS } from '@/utils/subscription'
-import { fetchNotificationsForUser } from '@/utils/supabaseNotifications'
+import { fetchNotificationsForUser, serviceRequestNotificationDestination } from '@/utils/supabaseNotifications'
 import { getProfileAvatar } from '@/utils/profileAvatar'
 import { APP_ICON_TRANSPARENT_URL } from '@/assets/appIconAssets'
 import WorkspacePageSearch, { type WorkspaceSearchPage } from '@/components/WorkspacePageSearch'
@@ -2020,16 +2020,16 @@ export default function SellerCentrePage() {
   const unreadCount = useMemo(() => notifications.filter((item) => !item.read).length, [notifications])
 
   const handleNotificationClick = async (item: SellerNotification) => {
+    if (!userId) return
+    setNotificationsOpen(false)
     if (!item.read) {
       setNotifications(current => current.map(n => n.id === item.id ? { ...n, read: true } : n))
-      await supabase.from('notifications').update({ read: true }).eq('id', item.id)
     }
-    setNotificationsOpen(false)
-    if (item.type === 'funeral_request_pending') {
-      setActiveTab('orders')
-    } else {
-      navigate('/user/notifications')
-    }
+    const [destination] = await Promise.all([
+      serviceRequestNotificationDestination(item, userId),
+      item.read ? undefined : supabase.from('notifications').update({ read: true }).eq('id', item.id),
+    ])
+    navigate(destination ?? '/user/notifications')
   }
 
   const loadData = useCallback(async (background = false) => {

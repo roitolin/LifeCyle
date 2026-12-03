@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import { notificationTarget, type AttentionNotification } from '@/utils/notificationAttention'
 
 export type NotificationPayload = {
   userId: string
@@ -29,6 +30,34 @@ export async function fetchNotificationsForUser(userId: string) {
 
   if (error) throw error
   return data || []
+}
+
+const SELLER_REQUEST_NOTIFICATION_TYPES = new Set([
+  'funeral_request_pending',
+  'funeral_payment_submitted',
+  'funeral_refund_requested',
+  'death_certificate_requested',
+  'shop_payout_succeeded',
+  'shop_payout_failed',
+])
+
+export async function serviceRequestNotificationDestination(item: AttentionNotification, userId: string) {
+  const type = (item.type || '').toLowerCase()
+  const sellerNotification = SELLER_REQUEST_NOTIFICATION_TYPES.has(type)
+  const requestId = notificationTarget(item, ['requestId', 'serviceRequestId'])
+    ?? (type.includes('request') ? notificationTarget(item, ['id']) : undefined)
+  if (!requestId) return sellerNotification ? '/seller?tab=orders' : null
+
+  // Both participants can receive the same notification type, such as a payment confirmation.
+  const { data: request } = await supabase
+    .from('funeral_service_requests')
+    .select('requesterId, shopId')
+    .eq('id', requestId)
+    .maybeSingle()
+
+  if (request?.requesterId === userId) return `/user/requests/${encodeURIComponent(requestId)}`
+  if (request?.shopId === userId) return `/seller/requests/${encodeURIComponent(requestId)}`
+  return sellerNotification ? '/seller?tab=orders' : '/user/requests'
 }
 
 export const CHAT_NOTIFICATION_TYPES = new Set(['support_message', 'chat_message'])

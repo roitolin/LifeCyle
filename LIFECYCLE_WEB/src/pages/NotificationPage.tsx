@@ -12,6 +12,7 @@ import {
   markNotificationRead,
   markNotificationsRead,
   markNotificationsUnread,
+  serviceRequestNotificationDestination,
 } from '@/utils/supabaseNotifications'
 import { getNotificationPreferences, isNotificationTypeEnabled } from '@/utils/notificationPreferences'
 import { adminAttentionDestination, attentionPage, notificationTarget } from '@/utils/notificationAttention'
@@ -114,16 +115,17 @@ function dataString(data: Record<string, unknown> | null | undefined, key: strin
   return typeof value === 'string' || typeof value === 'number' ? String(value) : ''
 }
 
-function notificationDestination(notification: Notification, role?: string | null) {
+async function notificationDestination(notification: Notification, role?: string | null) {
   const type = String(notification.type || '').toLowerCase()
   const data = notification.data
   const isAdmin = ['admin', 'super_admin'].includes(String(role || '').toLowerCase())
   if (isAdmin) return adminAttentionDestination(notification)
   if (type === 'announcement_new') return announcementPath(notificationTarget(notification, ['announcementId']))
-  if (attentionPage(notification, false) === '/user/purchase' && !notificationTarget(notification, ['requestId', 'serviceRequestId'])) return '/user/purchase'
+  const requestDestination = await serviceRequestNotificationDestination(notification, notification.userId)
+  if (requestDestination) return requestDestination
+  if (attentionPage(notification, false) === '/user/purchase') return '/user/purchase'
   if (REQUEST_NOTIFICATION_TYPES.has(type) || getNotificationCategory(type) === 'requests') {
-    const requestId = notificationTarget(notification, ['requestId', 'serviceRequestId'])
-    return requestId ? `/user/requests/${encodeURIComponent(requestId)}` : '/user/requests'
+    return '/user/requests'
   }
   if (type === 'funeral_new_product') {
     const productId = dataString(data, 'productId')
@@ -255,8 +257,11 @@ export default function NotificationPage() {
       toggleSelected(notification.id)
       return
     }
-    if (!notification.read) await markAsRead(notification.id)
-    navigate(notificationDestination(notification, profile?.role))
+    const [destination] = await Promise.all([
+      notificationDestination(notification, profile?.role),
+      notification.read ? undefined : markAsRead(notification.id),
+    ])
+    navigate(destination)
   }
 
   const markAllAsRead = async () => {
