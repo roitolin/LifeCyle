@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react'
+import { formatServiceVat, SERVICE_VAT_LABEL, type ServiceVatAmount } from '../../../shared/serviceRequestVat'
 import { useConfirmDialog } from '@/hooks/useConfirmDialog'
 import {
   cancelUnpaidCashServiceBooking,
@@ -19,6 +20,7 @@ type Props = {
   shopName?: string | null
   cashStatus?: 'reserved' | 'collected' | null
   total: number
+  serviceVatAmount?: ServiceVatAmount
   downpayment?: number
   savedPaymentAmount?: number
   paymentNotice?: string | null
@@ -27,7 +29,7 @@ type Props = {
 
 export default function RequestPaymentActions({
   requestId, productName, productImageUrl, variationName, packageItems, shopName, cashStatus,
-  total, downpayment = 0, savedPaymentAmount = 0, paymentNotice, onPaymentChanged,
+  total, serviceVatAmount, downpayment = 0, savedPaymentAmount = 0, paymentNotice, onPaymentChanged,
 }: Props) {
   const methodId = useId()
   const { openConfirm, confirmDialog } = useConfirmDialog()
@@ -106,6 +108,7 @@ export default function RequestPaymentActions({
       packageItems={packageItems}
       amounts={[
         { label: 'Service price', value: servicePrice },
+        { label: SERVICE_VAT_LABEL, value: formatServiceVat(serviceVatAmount) },
         ...(remainingBalance > 0 ? [{ label: 'Remaining balance', value: remainingBalance }] : []),
       ]}
       due={{

@@ -7,10 +7,11 @@ import { attentionLabel, countAttentionByPage } from '@/utils/notificationAttent
 import { useAccountProfile } from '@/hooks/useAccountProfile'
 import './HeaderAccountMenu.css'
 
-export default function HeaderAccountMenu({ task = false, showShopCenter = false, showNotifications = true }: {
+export default function HeaderAccountMenu({ task = false, showShopCenter = false, showNotifications = true, showUnreadBadge = true }: {
   task?: boolean
   showShopCenter?: boolean
   showNotifications?: boolean
+  showUnreadBadge?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -22,7 +23,8 @@ export default function HeaderAccountMenu({ task = false, showShopCenter = false
   const counts = countAttentionByPage(items, false)
   const requestsCount = counts.get('/user/requests') ?? 0
   const paymentsCount = counts.get('/user/purchase') ?? 0
-  const menuCount = showNotifications ? items.length : requestsCount + paymentsCount
+  const unreadCount = showNotifications ? items.length : requestsCount + paymentsCount
+  const menuCount = showUnreadBadge && pathname !== '/user/notifications' ? unreadCount : 0
   const name = profile?.fullName || user?.email || 'Account'
   const close = () => setOpen(false)
 

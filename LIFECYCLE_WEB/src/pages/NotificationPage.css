@@ -117,26 +117,14 @@
 .notification-item {
   @apply flex items-start gap-[14px] [background:transparent] cursor-pointer transition-[background-color] duration-[0.18s] m-0 px-[8px] py-[18px] border-b-[#e8edf3] border-b border-solid hover:[background:#f8fafc];
 }
-.notification-item.unread {
-  @apply [background:#fbfcfe] shadow-[inset_3px_0_0_#2f4057];
-}
-.notification-item.read {
-  @apply opacity-[0.72];
-}
 .notification-item-icon {
   @apply shrink-0 w-[36px] h-[36px] [background:#f1f4f7] flex items-center justify-center text-slate-500 mt-[2px] rounded-[50%];
-}
-.notification-item.unread .notification-item-icon {
-  @apply shadow-[0_0_0_1px_rgba(47,107,85,0.08)];
 }
 .notification-item-content {
   @apply flex-1 min-w-0;
 }
 .notification-item-content strong {
   @apply block text-[#172033] text-[14px] mb-[4px];
-}
-.notification-item.unread .notification-item-content strong {
-  @apply text-[#172033] font-bold;
 }
 .notification-item-content p {
   @apply text-[#66758a] text-[13px] leading-[1.6] m-0;
@@ -227,12 +215,6 @@
 .notification-item {
   @apply min-h-[92px] gap-[12px] px-[8px] py-[15px];
 }
-.notification-item.unread {
-  @apply [background:#f6f8f6] shadow-none;
-}
-.notification-item.read {
-  @apply opacity-100;
-}
 .notification-item.selected {
   @apply [background:#e8f2ed] rounded-[14px] border-b-[#b8d1c5];
 }
@@ -272,9 +254,6 @@
 .notification-item-title-row strong {
   @apply min-w-0 flex-1 text-[#46524e] text-[14px] font-semibold m-0;
 }
-.notification-item.unread .notification-item-title-row strong {
-  @apply text-[#22312c] font-extrabold;
-}
 .notification-item-title-row time {
   @apply flex-none text-[#909995] text-[11px] font-bold whitespace-nowrap;
 }
@@ -304,9 +283,6 @@
 }
 .notification-selection-bar-inner {
   @apply w-[min(1080px,100%)] min-h-[72px] flex items-center justify-end gap-[8px] mx-auto my-0 px-[16px] py-[10px];
-}
-.notification-selection-bar-inner strong {
-  @apply text-[#33443e] text-[13px] mr-auto;
 }
 .notification-selection-bar button {
   @apply min-h-[42px] border [background:#f1f5f2] text-[#405a50] [font:800_12px/1_inherit] cursor-pointer px-[16px] py-0 rounded-[10px] border-solid border-[#d7e0db] disabled:cursor-not-allowed disabled:opacity-45;
@@ -480,9 +456,6 @@
   }
   .notification-selection-bar-inner {
     @apply flex-wrap [justify-content:stretch];
-  }
-  .notification-selection-bar-inner strong {
-    @apply w-full mt-0 mb-[2px] mx-0;
   }
   .notification-selection-bar button {
     @apply flex-1 px-[8px] py-0;

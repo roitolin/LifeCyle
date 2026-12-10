@@ -23,7 +23,7 @@ export function AttentionReason({ items }: { items: AttentionNotification[] }) {
   );
 }
 
-export function MarkAttentionRead({ items, detail, onMarked }: { items: AttentionNotification[]; detail?: string; onMarked?: () => void }) {
+export function MarkAttentionRead({ items, detail }: { items: AttentionNotification[]; detail?: string }) {
   const { markRead } = useNotificationAttention();
   const [busy, setBusy] = useState(false);
   if (!items.length) return null;
@@ -31,7 +31,6 @@ export function MarkAttentionRead({ items, detail, onMarked }: { items: Attentio
     setBusy(true);
     try {
       await markRead(items.map(item => item.id));
-      onMarked?.();
     } catch {
       Alert.alert("Could not mark as read", "Try again.");
     } finally {

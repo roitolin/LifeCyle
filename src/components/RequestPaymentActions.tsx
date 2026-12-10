@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { formatServiceVat, SERVICE_VAT_LABEL, type ServiceVatAmount } from '../../shared/serviceRequestVat';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -22,6 +23,7 @@ type Props = {
   packageItems?: string[] | null;
   cashStatus?: 'reserved' | 'collected' | null;
   total: number;
+  serviceVatAmount?: ServiceVatAmount;
   downpayment?: number;
   savedPaymentAmount?: number;
   paymentNotice?: string | null;
@@ -33,7 +35,7 @@ type Props = {
 
 export default function RequestPaymentActions({
   requestId, shopName, productName, productImageUrl, variationName, packageItems, cashStatus,
-  total, downpayment = 0, savedPaymentAmount = 0, paymentNotice, onPaymentChanged,
+  total, serviceVatAmount, downpayment = 0, savedPaymentAmount = 0, paymentNotice, onPaymentChanged,
   onCheckoutOpened, checkoutStatus, onCheckPayment,
 }: Props) {
   const [cash, setCash] = useState<CashServiceBooking | null>(null);
@@ -125,6 +127,7 @@ export default function RequestPaymentActions({
             )}
             <View style={styles.divided}>
               <PaymentRow label="Service price" value={peso.format(servicePrice)} />
+              <PaymentRow label={SERVICE_VAT_LABEL} value={formatServiceVat(serviceVatAmount)} />
               {remainingBalance > 0 && <PaymentRow label="Remaining balance" value={peso.format(remainingBalance)} />}
             </View>
             <View style={styles.divided}>

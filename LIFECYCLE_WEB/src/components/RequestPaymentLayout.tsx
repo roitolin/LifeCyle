@@ -9,7 +9,7 @@ type Props = {
   productImageUrl?: string | null
   variationName?: string | null
   packageItems?: string[] | null
-  amounts: { label: string; value: number }[]
+  amounts: { label: string; value: number | string }[]
   due: { label: string; value: number | null }
   children: ReactNode
   action: ReactNode
@@ -41,7 +41,7 @@ export default function RequestPaymentLayout({
         )}
         <dl className="request-payment-amounts">
           {amounts.map(({ label, value }) => (
-            <div key={label}><dt>{label}</dt><dd>{value ? cashBookingPeso.format(value) : '—'}</dd></div>
+            <div key={label}><dt>{label}</dt><dd>{typeof value === 'string' ? value : value ? cashBookingPeso.format(value) : '—'}</dd></div>
           ))}
           <div className="request-payment-due">
             <dt>{due.label}</dt>

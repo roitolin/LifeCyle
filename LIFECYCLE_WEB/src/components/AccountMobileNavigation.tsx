@@ -10,11 +10,12 @@ import '@/pages/UserProfilePage.css'
 
 const navigationGroups = [accountLinks, accountSupportLinks, accountPolicyLinks]
 
-export default function AccountMobileNavigation() {
+export default function AccountMobileNavigation({ showUnreadBadge = true }: { showUnreadBadge?: boolean }) {
   const [open, setOpen] = useState(false)
   const { user, profile, avatarSrc } = useAccountProfile()
   const email = user?.email
   const { items } = useNotificationAttention()
+  const unreadCount = showUnreadBadge ? items.length : 0
   const attentionCounts = countAttentionByPage(items, false)
   const drawerId = useId()
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -69,13 +70,13 @@ export default function AccountMobileNavigation() {
         type="button"
         className="profile-mobile-menu-trigger"
         onClick={() => setOpen(true)}
-        aria-label={attentionLabel('Open account navigation', items.length)}
+        aria-label={attentionLabel('Open account navigation', unreadCount)}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={drawerId}
       >
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
-        <AttentionBadge count={items.length} />
+        <AttentionBadge count={unreadCount} />
       </button>
       {createPortal(
         <div className="profile-mobile-menu-layer" data-open={open} inert={!open}>

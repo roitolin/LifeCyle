@@ -340,10 +340,6 @@ body:has(.admin-shell-layout) {
   }
 }
 
-@media (max-width: 420px) {
-  .admin-topbar .admin-home-notifications { display: none; }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .admin-console-shell.admin-shell-layout,
   .admin-topbar::before,

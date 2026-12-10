@@ -4,6 +4,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { Ionicons } from "@expo/vector-icons";
 import AppBackButton from "@/components/AppBackButton";
 import { formatPhilippinePeso } from "@/utils/funeralCatalog";
+import { formatServiceVat, SERVICE_VAT_LABEL, type ServiceVatAmount } from "../../../shared/serviceRequestVat";
 import {
   balanceChannelLabel,
   getBalanceReceiptUrl,
@@ -19,6 +20,7 @@ type PaymentRequest = {
   productName?: string;
   productPrice?: number | string | null;
   productFullPrice?: number | string | null;
+  serviceVatAmount?: ServiceVatAmount;
   paymentOption?: "pending" | "full" | "downpayment" | null;
   downpaymentAmountSnapshot?: number | string | null;
   remainingBalance?: number | string | null;
@@ -208,7 +210,9 @@ export default function FuneralShopPaymentReceiptScreen({ navigation, route }: a
   const balanceVerified = balancePayment?.status === "verified";
   const statusMeta = getReceiptStatus(request.status, isDownpayment, balanceVerified);
 
-  const initialPaidAmount = Number(request.downpaymentAmountSnapshot ?? request.paymentAmount) || 0;
+  const initialPaidAmount = Number(request.paymentAmount ?? (isDownpayment
+    ? request.downpaymentAmountSnapshot
+    : request.productFullPrice ?? request.productPrice)) || 0;
   const remainingBalanceAmount = Number(request.remainingBalance) || 0;
   const totalOrderAmount =
     Number(request.productFullPrice ?? request.productPrice) ||
@@ -300,6 +304,7 @@ export default function FuneralShopPaymentReceiptScreen({ navigation, route }: a
             {isDownpayment ? "Downpayment Receipt" : "Payment Receipt"}
           </Text>
           <View style={styles.detailsBlock}>
+            <DetailLine label={SERVICE_VAT_LABEL} value={formatServiceVat(request.serviceVatAmount)} />
             <DetailLine label="Payment Type" value={paymentTypeLabel} />
             <DetailLine
               label={isDownpayment ? "Downpayment Received" : "Amount Received"}

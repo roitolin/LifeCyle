@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { formatServiceVat, SERVICE_VAT_LABEL, type ServiceVatAmount } from "../../../shared/serviceRequestVat";
 import ContentSkeleton, { SkeletonBlock, contentFade } from '@/components/ContentSkeleton';
 import {
   ActivityIndicator,
@@ -62,6 +63,7 @@ type FuneralServiceRequest = {
   productPrice?: number | string | null;
   paymentOption?: "pending" | "full" | "downpayment" | null;
   productFullPrice?: number | string | null;
+  serviceVatAmount?: ServiceVatAmount;
   downpaymentAmountSnapshot?: number | string | null;
   downpaymentPercentageSnapshot?: number | string | null;
   remainingBalance?: number | string | null;
@@ -238,6 +240,7 @@ const buildReceiptHtml = (request: FuneralServiceRequest) => {
             <span>Amount Paid</span>
             <strong>${formatPeso(amount)}</strong>
           </div>
+          <div class="row"><span class="label">${SERVICE_VAT_LABEL}</span><span class="value">${formatServiceVat(request.serviceVatAmount)}</span></div>
           <div class="row"><span class="label">Shop</span><span class="value">${shopName}</span></div>
           <div class="row"><span class="label">Service</span><span class="value">${productName}${variation ? ` (${variation})` : ""}</span></div>
           <div class="row"><span class="label">Deceased</span><span class="value">${deceasedName}</span></div>
@@ -1212,6 +1215,10 @@ export default function FuneralMyServiceRequestsScreen({ navigation, route }: an
                   <Text style={styles.paymentSuccessTotalLabel}>{paymentSuccessRequest.paymentOption === 'downpayment' ? 'Downpayment amount' : 'Order Total'}</Text>
                   <Text style={styles.paymentSuccessTotalValue}>{formatPeso(paymentSuccessRequest.paymentAmount)}</Text>
                 </View>
+                <View style={styles.paymentSuccessDetailRow}>
+                  <Text style={styles.paymentSuccessDetailLabel}>{SERVICE_VAT_LABEL}</Text>
+                  <Text style={styles.paymentSuccessDetailValue}>{formatServiceVat(paymentSuccessRequest.serviceVatAmount)}</Text>
+                </View>
 
                 <TouchableOpacity
                   style={styles.paymentSuccessTrackButton}
@@ -1868,6 +1875,10 @@ export default function FuneralMyServiceRequestsScreen({ navigation, route }: an
                   <Text style={styles.paymentSuccessTotalLabel}>{paymentRequest.paymentOption === 'downpayment' ? 'Downpayment amount' : 'Order Total'}</Text>
                   <Text style={styles.paymentSuccessTotalValue}>{formatPeso(paymentRequest.paymentAmount)}</Text>
                 </View>
+                <View style={styles.paymentSuccessDetailRow}>
+                  <Text style={styles.paymentSuccessDetailLabel}>{SERVICE_VAT_LABEL}</Text>
+                  <Text style={styles.paymentSuccessDetailValue}>{formatServiceVat(paymentRequest.serviceVatAmount)}</Text>
+                </View>
                 {paymentRequest.requesterId === auth.currentUser?.uid ? (
                   <RemainingBalancePaymentCard request={paymentRequest} showConfirmation={showPaymentConfirmation} />
                 ) : null}
@@ -1919,6 +1930,10 @@ export default function FuneralMyServiceRequestsScreen({ navigation, route }: an
                   <View style={styles.receiptAmountRow}>
                     <Text style={styles.receiptAmountLabel}>Amount Paid</Text>
                     <Text style={styles.receiptAmountValue}>{formatPeso(receiptRequest.paymentAmount)}</Text>
+                  </View>
+                  <View style={styles.receiptRow}>
+                    <Text style={styles.receiptRowLabel}>{SERVICE_VAT_LABEL}</Text>
+                    <Text style={styles.receiptRowValue}>{formatServiceVat(receiptRequest.serviceVatAmount)}</Text>
                   </View>
 
                   <View style={styles.receiptRow}>

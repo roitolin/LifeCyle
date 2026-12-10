@@ -1,5 +1,6 @@
 import { supabase } from './supabaseClient';
 import { canReturnToApp } from './appCheckoutBrowser';
+import type { ServiceVatAmount } from '../../shared/serviceRequestVat';
 
 export type BalancePaymentMethod = 'cash' | 'wallet' | 'bank';
 export type BalanceRequest = {
@@ -14,6 +15,7 @@ export type BalanceRequest = {
   productName?: string | null;
   productPrice?: number | string | null;
   productFullPrice?: number | string | null;
+  serviceVatAmount?: ServiceVatAmount;
   paymentAmount?: number | string | null;
   downpaymentAmountSnapshot?: number | string | null;
   downpaymentPercentageSnapshot?: number | string | null;

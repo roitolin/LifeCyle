@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { selectedNotificationIdsByReadState } from "../../../shared/notificationSelection";
 import LoadingStatus from '@/components/LoadingStatus';
 import {
   View,
@@ -32,7 +33,6 @@ import {
   type NotificationPreferences,
 } from "../../utils/notificationPreferences";
 import { useConfirmation, useConfirmationDialog } from '@/providers/ConfirmationProvider';
-import { MarkAttentionRead, attentionColor, attentionHighlight } from "@/components/NotificationAttention";
 import { useNotificationAttention } from "@/providers/NotificationAttentionProvider";
 import { attentionTarget, paymentSection, requestTarget } from "@/utils/notificationAttention";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
@@ -130,8 +130,7 @@ const isDateToday = (date: Date | null) => {
 };
 
 export default function NotificationsScreen({ navigation, route }: any) {
-  const { items: attentionItems, markRead, refresh: refreshAttention } = useNotificationAttention();
-  const attentionIds = useMemo(() => new Set(attentionItems.map(item => item.id)), [attentionItems]);
+  const { markRead, refresh: refreshAttention } = useNotificationAttention();
   const showConfirmation = useConfirmation();
   const { showConfirmation: showModalConfirmation, dialog: modalConfirmation, isOpen: isModalConfirmationOpen, closeDialog: closeModalConfirmation } = useConfirmationDialog(true);
   const [allNotifications, setAllNotifications] = useState<Notification[]>([]);
@@ -157,6 +156,7 @@ export default function NotificationsScreen({ navigation, route }: any) {
     [allNotifications, preferences]
   );
   const unreadCount = notifications.filter((n) => !n.read).length;
+  const selectedByReadState = selectedNotificationIdsByReadState(notifications, selectedIds);
   const filteredNotifications = useMemo(
     () => selectedFilter === "all"
       ? notifications
@@ -557,7 +557,6 @@ export default function NotificationsScreen({ navigation, route }: any) {
       setAllNotifications((prev) =>
         prev.map((n) => (unreadIds.has(n.id) ? { ...n, read: true } : n))
       );
-      Alert.alert("Success", "All notifications marked as read.");
     } catch {
       Alert.alert("Error", "Failed to mark all as read.");
     }
@@ -613,7 +612,7 @@ export default function NotificationsScreen({ navigation, route }: any) {
   };
 
   const updateSelectedReadState = async (read: boolean) => {
-    const ids = Array.from(selectedIds);
+    const ids = read ? selectedByReadState.unread : selectedByReadState.read;
     if (!ids.length || selectionBusy) return;
     setSelectionBusy(true);
     try {
@@ -699,53 +698,37 @@ export default function NotificationsScreen({ navigation, route }: any) {
   const renderItem = ({ item }: { item: Notification }) => {
     const visual = getNotificationVisual(item.type);
     const selected = selectedIds.has(item.id);
-    const needsAttention = !item.read && attentionIds.has(item.id);
     return (
-      <View style={needsAttention && !selectionMode ? attentionHighlight : undefined}>
-        <TouchableOpacity
-          style={[
-            styles.notificationRow,
-            needsAttention ? styles.notificationRowUnread : null,
-            selected ? styles.notificationRowSelected : null,
-          ]}
-          onPress={() => selectionMode ? toggleSelectedNotification(item.id) : void openNotification(item)}
-          onLongPress={() => startSelectionMode(item.id)}
-          delayLongPress={450}
-          activeOpacity={0.72}
-          accessibilityRole="button"
-          accessibilityLabel={(item.read ? "" : "Unread. ") + item.title + ". " + item.body}
-          accessibilityState={{ selected }}
-          accessibilityHint={selectionMode ? "Selects or deselects this notification." : "Opens this update. Press and hold to select it."}
-        >
-          <View style={[styles.notificationIcon, { backgroundColor: visual.background }]}>
-            <Ionicons name={visual.icon} size={20} color={visual.color} />
-          </View>
-          <View style={styles.notificationCopy}>
-            <View style={styles.notificationTitleRow}>
-              {!item.read ? <View style={[styles.unreadIndicator, needsAttention && styles.attentionIndicator]} /> : null}
-              <Text style={[styles.notificationTitle, !item.read ? styles.notificationTitleUnread : null]} numberOfLines={2}>
-                {item.title}
-              </Text>
-              <View style={styles.notificationMeta}>
-                <Text style={styles.notificationTime}>{formatNotificationTime(item.createdAt)}</Text>
-              </View>
+      <TouchableOpacity
+        style={[styles.notificationRow, selected && styles.notificationRowSelected]}
+        onPress={() => selectionMode ? toggleSelectedNotification(item.id) : void openNotification(item)}
+        onLongPress={() => startSelectionMode(item.id)}
+        delayLongPress={450}
+        activeOpacity={0.72}
+        accessibilityRole="button"
+        accessibilityLabel={(item.read ? "" : "Unread. ") + item.title + ". " + item.body}
+        accessibilityState={{ selected }}
+        accessibilityHint={selectionMode ? "Selects or deselects this notification." : "Opens this update. Press and hold to select it."}
+      >
+        <View style={[styles.notificationIcon, { backgroundColor: visual.background }]}>
+          <Ionicons name={visual.icon} size={20} color={visual.color} />
+        </View>
+        <View style={styles.notificationCopy}>
+          <View style={styles.notificationTitleRow}>
+            {!item.read && <View style={styles.unreadIndicator} />}
+            <Text style={styles.notificationTitle} numberOfLines={2}>{item.title}</Text>
+            <View style={styles.notificationMeta}>
+              <Text style={styles.notificationTime}>{formatNotificationTime(item.createdAt)}</Text>
             </View>
-            <Text style={styles.notificationBody} numberOfLines={3}>{item.body}</Text>
           </View>
-          {selectionMode ? (
-            <View style={[styles.selectionCheck, selected ? styles.selectionCheckSelected : null]}>
-              {selected ? <Ionicons name="checkmark" size={15} color="#ffffff" /> : null}
-            </View>
-          ) : null}
-        </TouchableOpacity>
-        {needsAttention && !selectionMode ? (
-          <View style={styles.notificationReadAction}>
-            <MarkAttentionRead items={[item]} onMarked={() => setAllNotifications(current =>
-              current.map(notification => notification.id === item.id ? { ...notification, read: true } : notification)
-            )} />
+          <Text style={styles.notificationBody} numberOfLines={3}>{item.body}</Text>
+        </View>
+        {selectionMode && (
+          <View style={[styles.selectionCheck, selected && styles.selectionCheckSelected]}>
+            {selected && <Ionicons name="checkmark" size={15} color="#ffffff" />}
           </View>
-        ) : null}
-      </View>
+        )}
+      </TouchableOpacity>
     );
   };
 
@@ -788,7 +771,7 @@ export default function NotificationsScreen({ navigation, route }: any) {
                   <Ionicons name="storefront-outline" size={21} color="#2f6b55" />
                 </View>
                 <View style={styles.summaryCopy}>
-                  <Text style={styles.summaryTitle}>
+                  <Text style={styles.summaryTitle} accessibilityLiveRegion="polite">
                     {unreadCount > 0
                       ? unreadCount + (unreadCount === 1 ? " new update" : " new updates")
                       : "You're all caught up"}
@@ -868,22 +851,18 @@ export default function NotificationsScreen({ navigation, route }: any) {
             <ActivityIndicator size="small" color="#2f6b55" />
           ) : (
             <>
-              <TouchableOpacity
-                style={[styles.selectionAction, !selectedIds.size ? styles.selectionActionDisabled : null]}
-                onPress={() => void updateSelectedReadState(true)}
-                disabled={!selectedIds.size}
-              >
-                <Ionicons name="mail-open-outline" size={19} color={selectedIds.size ? "#2f6b55" : "#a4aca8"} />
-                <Text style={[styles.selectionActionText, !selectedIds.size ? styles.selectionActionTextDisabled : null]}>Read</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.selectionAction, !selectedIds.size ? styles.selectionActionDisabled : null]}
-                onPress={() => void updateSelectedReadState(false)}
-                disabled={!selectedIds.size}
-              >
-                <Ionicons name="mail-unread-outline" size={19} color={selectedIds.size ? "#6a5278" : "#a4aca8"} />
-                <Text style={[styles.selectionActionText, !selectedIds.size ? styles.selectionActionTextDisabled : null]}>Unread</Text>
-              </TouchableOpacity>
+              {selectedByReadState.unread.length > 0 && (
+                <TouchableOpacity accessibilityRole="button" style={styles.selectionAction} onPress={() => void updateSelectedReadState(true)}>
+                  <Ionicons name="mail-open-outline" size={19} color="#2f6b55" />
+                  <Text style={styles.selectionActionText}>Mark as read</Text>
+                </TouchableOpacity>
+              )}
+              {selectedByReadState.read.length > 0 && (
+                <TouchableOpacity accessibilityRole="button" style={styles.selectionAction} onPress={() => void updateSelectedReadState(false)}>
+                  <Ionicons name="mail-unread-outline" size={19} color="#6a5278" />
+                  <Text style={styles.selectionActionText}>Mark as unread</Text>
+                </TouchableOpacity>
+              )}
               <TouchableOpacity
                 style={[styles.selectionAction, styles.selectionDeleteAction, !selectedIds.size ? styles.selectionActionDisabled : null]}
                 onPress={confirmDeleteSelected}
@@ -1029,9 +1008,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1, borderBottomColor: "#e9ebe8", backgroundColor: "#fbfaf7",
     paddingVertical: 12, paddingHorizontal: 3,
   },
-  notificationRowUnread: {
-    backgroundColor: attentionHighlight.backgroundColor,
-  },
   notificationRowSelected: { borderRadius: 14, borderBottomColor: "#b8d1c5", backgroundColor: "#e8f2ed" },
   notificationIcon: {
     width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center",
@@ -1043,11 +1019,8 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     gap: 8,
   },
-  unreadIndicator: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#7a8b82", marginTop: 5 },
-  attentionIndicator: { backgroundColor: attentionColor },
-  notificationReadAction: { alignItems: "flex-end", paddingHorizontal: 12 },
+  unreadIndicator: { width: 7, height: 7, borderRadius: 4, backgroundColor: "#2f6b55", marginTop: 5 },
   notificationTitle: { flex: 1, color: "#46524e", fontSize: 12, lineHeight: 17, fontWeight: "600" },
-  notificationTitleUnread: { color: "#22312c", fontWeight: "800" },
   notificationMeta: { alignItems: "flex-end" },
   notificationTime: { color: "#909995", fontSize: 9, fontWeight: "700", paddingTop: 1 },
   notificationBody: { color: "#68746f", fontSize: 10, lineHeight: 15, marginTop: 3 },

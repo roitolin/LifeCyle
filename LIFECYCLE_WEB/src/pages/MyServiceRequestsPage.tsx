@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { formatServiceVat, SERVICE_VAT_LABEL, type ServiceVatAmount } from '../../../shared/serviceRequestVat'
 import { RecordListSkeleton } from '@/components/ContentSkeleton'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
@@ -32,6 +33,7 @@ type ServiceRequest = {
   productImageUrl?: string | null
   productPrice?: number | string | null
   productFullPrice?: number | string | null
+  serviceVatAmount?: ServiceVatAmount
   paymentOption?: 'pending' | 'full' | 'downpayment' | null
   downpaymentAmountSnapshot?: number | string | null
   downpaymentPercentageSnapshot?: number | string | null
@@ -105,7 +107,8 @@ function formatPeso(value: number | string | null | undefined): string {
   return new Intl.NumberFormat('en-PH', {
     style: 'currency',
     currency: 'PHP',
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
   }).format(num)
 }
 
@@ -693,6 +696,7 @@ export default function MyServiceRequestsPage({ detailRequestId = '', showPaymen
               shopName={request.shopName}
               cashStatus={request.cashBookingStatus}
               total={Number(request.productFullPrice) || Number(request.productPrice) || Number(request.paymentAmount) || 0}
+              serviceVatAmount={request.serviceVatAmount}
               downpayment={Number(request.downpaymentPercentageSnapshot) > 0 ? Number(request.downpaymentAmountSnapshot) : 0}
               savedPaymentAmount={Number(request.paymentAmount) || 0}
               paymentNotice={request.paymentRejectionReason}
@@ -815,6 +819,10 @@ export default function MyServiceRequestsPage({ detailRequestId = '', showPaymen
                         <div className="requests-amount">
                           <span>{canSubmit ? 'Full request price' : 'Amount paid'}</span>
                           <strong>{request.paymentAmount != null && Number(request.paymentAmount) > 0 ? formatPeso(request.paymentAmount) : '—'}</strong>
+                        </div>
+                        <div className="requests-amount">
+                          <span>{SERVICE_VAT_LABEL}</span>
+                          <strong>{formatServiceVat(request.serviceVatAmount)}</strong>
                         </div>
 
                         {String(request.status || '').toLowerCase() === 'awaiting_payment' && request.paymentRejectionReason && (
@@ -1266,6 +1274,10 @@ export default function MyServiceRequestsPage({ detailRequestId = '', showPaymen
                             <span>Total service price</span>
                             <strong className="requests-service-amount">{amount}</strong>
                           </div>
+                          <div>
+                            <span>{SERVICE_VAT_LABEL}</span>
+                            <strong>{formatServiceVat(detail.serviceVatAmount)}</strong>
+                          </div>
                           {paymentStatus === 'awaiting_payment' ? (
                             <div>
                               <span>Order ID</span>
@@ -1429,6 +1441,7 @@ export default function MyServiceRequestsPage({ detailRequestId = '', showPaymen
                         </div>
                         <div className="receipt-rows">
                           <div><span>Total Service Price</span><strong>{amount}</strong></div>
+                          <div><span>{SERVICE_VAT_LABEL}</span><strong>{formatServiceVat(detail.serviceVatAmount)}</strong></div>
                           <div><span>Payment Type</span><strong>{paymentTypeText}</strong></div>
                           <div><span>Shop</span><strong>{detail.shopName || '—'}</strong></div>
                           <div><span>Service</span><strong>{detail.productName || '—'}{detail.variationName ? ` (${detail.variationName})` : ''}</strong></div>

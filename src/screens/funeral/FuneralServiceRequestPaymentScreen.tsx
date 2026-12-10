@@ -78,6 +78,7 @@ export default function FuneralServiceRequestPaymentScreen() {
         packageItems={ownedRequest.packageItems}
         cashStatus={ownedRequest.cashBookingStatus}
         total={total}
+        serviceVatAmount={ownedRequest.serviceVatAmount}
         downpayment={Number(ownedRequest.downpaymentPercentageSnapshot) > 0 ? Number(ownedRequest.downpaymentAmountSnapshot) : 0}
         savedPaymentAmount={Number(ownedRequest.paymentAmount) || 0}
         paymentNotice={ownedRequest.paymentRejectionReason}

@@ -20,6 +20,7 @@ import './AdminShellNavigation.css'
 
 type AdminRole = 'super_admin' | 'admin' | 'user'
 const MOBILE_NAVIGATION = '(max-width: 700px)'
+const NARROW_HEADER = '(max-width: 420px)'
 
 function AdminLayout() {
   const navigate = useNavigate()
@@ -28,6 +29,7 @@ function AdminLayout() {
   const [userRole, setUserRole] = useState<AdminRole>('user')
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [isMobile, setIsMobile] = useState(() => window.matchMedia(MOBILE_NAVIGATION).matches)
+  const [isNarrowHeader, setIsNarrowHeader] = useState(() => window.matchMedia(NARROW_HEADER).matches)
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
   const [sidebarScrolled, setSidebarScrolled] = useState(false)
   const [workspaceScrollDirection, setWorkspaceScrollDirection] = useState<'up' | 'down' | null>(null)
@@ -43,6 +45,8 @@ function AdminLayout() {
   const { openConfirm, confirmDialog } = useConfirmDialog()
   const { items: unseenItems } = useNotificationAttention()
   const attentionCounts = countAttentionByPage(unseenItems, true)
+  const hasNotificationBell = !isNarrowHeader && location.pathname === adminHomePath
+  const navigationUnreadCount = hasNotificationBell ? 0 : unseenItems.length
 
   useEffect(() => {
     if (!menuOpen) return undefined
@@ -184,12 +188,18 @@ function AdminLayout() {
 
   useEffect(() => {
     const viewport = window.matchMedia(MOBILE_NAVIGATION)
+    const narrowHeader = window.matchMedia(NARROW_HEADER)
     const handleViewportChange = (event: MediaQueryListEvent) => {
       setIsMobile(event.matches)
       if (!event.matches) setMobileSidebarOpen(false)
     }
+    const handleHeaderChange = (event: MediaQueryListEvent) => setIsNarrowHeader(event.matches)
     viewport.addEventListener('change', handleViewportChange)
-    return () => viewport.removeEventListener('change', handleViewportChange)
+    narrowHeader.addEventListener('change', handleHeaderChange)
+    return () => {
+      viewport.removeEventListener('change', handleViewportChange)
+      narrowHeader.removeEventListener('change', handleHeaderChange)
+    }
   }, [])
 
   const closeMobileSidebar = useCallback(() => {
@@ -248,7 +258,7 @@ function AdminLayout() {
             ref={sidebarToggleRef}
             className="admin-sidebar-toggle"
             onClick={handleSidebarToggle}
-            aria-label={attentionLabel('Toggle admin navigation', unseenItems.length)}
+            aria-label={attentionLabel('Toggle admin navigation', navigationUnreadCount)}
             aria-controls="admin-sidebar"
             aria-expanded={isMobile ? mobileSidebarOpen : sidebarOpen}
             title="Toggle admin navigation"
@@ -257,7 +267,7 @@ function AdminLayout() {
               <rect x="3" y="5" width="18" height="14" rx="2.5" />
               <path d="M9 5v14" />
             </svg>
-            <AttentionBadge count={unseenItems.length} />
+            <AttentionBadge count={navigationUnreadCount} />
           </button>
         </div>
 
@@ -265,7 +275,7 @@ function AdminLayout() {
         <WorkspacePageSearch label="Search admin pages" pages={searchPages} onSelect={() => setMobileSidebarOpen(false)} />
 
         <div className="user-header-right">
-          {location.pathname === adminHomePath && (
+          {hasNotificationBell && (
             <NotificationDropdown
               variant="seller-centre"
               className="admin-home-notifications"

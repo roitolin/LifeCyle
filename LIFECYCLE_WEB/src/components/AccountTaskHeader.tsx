@@ -13,7 +13,7 @@ export default function AccountTaskHeader({ title, showShopCenter = false, showA
     <header className="account-task-header">
       <div className="account-task-header-inner">
         <div className="account-task-brand-group">
-          {showAccountNavigation && <AccountMobileNavigation />}
+          {showAccountNavigation && <AccountMobileNavigation showUnreadBadge={false} />}
           <BrandLogo to="/funeral" compact className="account-task-brand" />
         </div>
         <h1>{title}</h1>

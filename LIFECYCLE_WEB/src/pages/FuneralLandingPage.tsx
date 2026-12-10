@@ -382,7 +382,7 @@ export default function FuneralLandingPage() {
             {isLoggedIn && <span className="sp-divider" aria-hidden="true">|</span>}
             {isLoggedIn
               ? (
-                <HeaderAccountMenu showNotifications={false} />
+                <HeaderAccountMenu showNotifications={false} showUnreadBadge={mobileHeader} />
               )
               : <><Link to="/register" className="sp-signup">Sign Up</Link><Link to="/login">Login</Link></>}
           </div>

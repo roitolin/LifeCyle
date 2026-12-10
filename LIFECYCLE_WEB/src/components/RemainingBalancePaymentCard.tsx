@@ -9,6 +9,7 @@ import {
 } from '@/utils/remainingBalancePayments'
 import RequestPaymentLayout from './RequestPaymentLayout'
 import './RemainingBalancePaymentCard.css'
+import { formatServiceVat, SERVICE_VAT_LABEL } from '../../../shared/serviceRequestVat'
 
 type Props = { request: BalanceRequest; role?: 'customer' | 'shop'; checkoutPage?: boolean }
 
@@ -270,6 +271,7 @@ function BalancePanel({ request, role = 'customer', checkoutPage = false }: Prop
         packageItems={request.packageItems}
         amounts={[
           { label: 'Service price', value: totalOrderAmount },
+          { label: SERVICE_VAT_LABEL, value: formatServiceVat(request.serviceVatAmount) },
           { label: 'Down payment paid', value: -downpaymentAmount },
         ]}
         due={{ label: 'Remaining balance due', value: paid ? 0 : remainingBalanceAmount }}
@@ -431,6 +433,7 @@ function BalancePanel({ request, role = 'customer', checkoutPage = false }: Prop
                 <div><dt>Submitted</dt><dd>{timestamp(current.submitted_at)}</dd></div>
                 {current.reviewed_at ? <div><dt>Confirmed</dt><dd>{timestamp(current.reviewed_at)}</dd></div> : null}
                 <div><dt>Total service price</dt><dd>{peso(totalOrderAmount)}</dd></div>
+                {!isShop && <div><dt>{SERVICE_VAT_LABEL}</dt><dd>{formatServiceVat(request.serviceVatAmount)}</dd></div>}
                 <div><dt>Downpayment paid</dt><dd>{peso(downpaymentAmount)}</dd></div>
                 <div><dt>Remaining balance paid</dt><dd>{peso(current.amount)}</dd></div>
                 <div><dt>Total received by shop</dt><dd className={paid ? 'is-paid' : undefined}>{peso(downpaymentAmount + (paid ? Number(current.amount) : 0))}</dd></div>

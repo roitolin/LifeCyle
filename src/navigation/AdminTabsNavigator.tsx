@@ -47,9 +47,9 @@ const routeLabels: Record<string, string> = {
   Announcements: 'Announcements',
 };
 
-function HeaderMenuButton({ navigation }: { navigation: any }) {
+function HeaderMenuButton({ navigation, showUnreadBadge }: { navigation: any; showUnreadBadge: boolean }) {
   const { items } = useNotificationAttention();
-  const count = items.filter(item => attentionArea(item, true)).length;
+  const count = showUnreadBadge ? items.filter(item => attentionArea(item, true)).length : 0;
   return (
     <TouchableOpacity
       accessibilityLabel={unreadLabel("Open admin navigation", count)}
@@ -105,20 +105,23 @@ export default function AdminTabsNavigator() {
           });
         },
       })}
-      screenOptions={({ navigation, route }) => ({
-        drawerType: 'front',
-        drawerStyle: styles.drawer,
-        headerLeft: () => <HeaderMenuButton navigation={navigation} />,
-        headerRight: route.name === "Dashboard" || route.name === "Analytics" ? () => <NotificationBell /> : undefined,
-        headerStyle: styles.header,
-        headerTintColor: colors.surface,
-        headerTitleStyle: styles.headerTitle,
-        drawerActiveTintColor: colors.primary,
-        drawerInactiveTintColor: colors.textMuted,
-        drawerActiveBackgroundColor: colors.surfaceMuted,
-        drawerLabelStyle: styles.drawerLabel,
-        drawerItemStyle: styles.drawerItem,
-      })}
+      screenOptions={({ navigation, route }) => {
+        const hasNotificationBell = route.name === "Dashboard" || route.name === "Analytics";
+        return {
+          drawerType: 'front',
+          drawerStyle: styles.drawer,
+          headerLeft: () => <HeaderMenuButton navigation={navigation} showUnreadBadge={!hasNotificationBell} />,
+          headerRight: hasNotificationBell ? () => <NotificationBell /> : undefined,
+          headerStyle: styles.header,
+          headerTintColor: colors.surface,
+          headerTitleStyle: styles.headerTitle,
+          drawerActiveTintColor: colors.primary,
+          drawerInactiveTintColor: colors.textMuted,
+          drawerActiveBackgroundColor: colors.surfaceMuted,
+          drawerLabelStyle: styles.drawerLabel,
+          drawerItemStyle: styles.drawerItem,
+        };
+      }}
     >
       <Drawer.Screen name="Dashboard" component={AdminDashboard} options={{ title: 'Dashboard' }} />
       {isRootAdmin ? <Drawer.Screen name="Analytics" component={AdminDashboard} options={{ title: 'Analytics' }} /> : null}

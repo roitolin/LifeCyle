@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { formatServiceVat, SERVICE_VAT_LABEL } from '../../shared/serviceRequestVat';
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh';
 import {
   ActivityIndicator,
@@ -695,13 +696,17 @@ function BalancePanel({ request, isShop = false, showConfirmation: showLocalConf
                       <Text style={styles.sheetSummaryValue}>{formatPhilippinePeso(fullPrice)}</Text>
                     </View>
                   ) : null}
+                  <View style={styles.sheetSummaryRow}>
+                    <Text style={styles.sheetSummaryLabel}>{SERVICE_VAT_LABEL}</Text>
+                    <Text style={styles.sheetSummaryValue}>{formatServiceVat(request.serviceVatAmount)}</Text>
+                  </View>
                   {downpaymentAmount > 0 ? (
                     <View style={styles.sheetSummaryRow}>
                       <Text style={styles.sheetSummaryLabel}>Downpayment paid</Text>
                       <Text style={styles.sheetSummaryValue}>-{formatPhilippinePeso(downpaymentAmount)}</Text>
                     </View>
                   ) : null}
-                  <View style={[styles.sheetSummaryRow, (fullPrice > 0 || downpaymentAmount > 0) && styles.sheetSummaryTotalRow]}>
+                  <View style={[styles.sheetSummaryRow, styles.sheetSummaryTotalRow]}>
                     <Text style={styles.sheetTotalMainLabel}>Remaining balance due</Text>
                     <Text style={styles.sheetTotalMainValue}>
                       {formatPhilippinePeso(remainingBalanceAmount)}
@@ -819,6 +824,12 @@ function BalancePanel({ request, isShop = false, showConfirmation: showLocalConf
                   <Text style={styles.receiptRowLabel}>Total service price</Text>
                   <Text style={styles.receiptRowValue}>{formatPhilippinePeso(totalOrderAmount)}</Text>
                 </View>
+                {!isShop && (
+                  <View style={styles.receiptRow}>
+                    <Text style={styles.receiptRowLabel}>{SERVICE_VAT_LABEL}</Text>
+                    <Text style={styles.receiptRowValue}>{formatServiceVat(request.serviceVatAmount)}</Text>
+                  </View>
+                )}
                 <View style={styles.receiptRow}>
                   <Text style={styles.receiptRowLabel}>Downpayment paid</Text>
                   <Text style={styles.receiptRowValue}>{formatPhilippinePeso(downpaymentAmount)}</Text>

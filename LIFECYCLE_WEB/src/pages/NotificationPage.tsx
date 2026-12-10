@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { selectedNotificationIdsByReadState } from '../../../shared/notificationSelection'
 import { Link, useNavigate } from 'react-router-dom'
 import AccountTaskHeader from '@/components/AccountTaskHeader'
 import PageBackButton from '@/components/PageBackButton'
@@ -201,6 +202,7 @@ export default function NotificationPage() {
   }, [])
 
   const unreadCount = useMemo(() => notifications.filter(item => !item.read).length, [notifications])
+  const selectedByReadState = selectedNotificationIdsByReadState(notifications, selectedIds)
   const readCount = notifications.length - unreadCount
   const filteredNotifications = useMemo(() => selectedFilter === 'all'
     ? notifications
@@ -300,7 +302,7 @@ export default function NotificationPage() {
   }
 
   const updateSelectedReadState = async (read: boolean) => {
-    const ids = Array.from(selectedIds)
+    const ids = read ? selectedByReadState.unread : selectedByReadState.read
     if (!ids.length || selectionBusy) return
     setSelectionBusy(true)
     try {
@@ -442,7 +444,7 @@ export default function NotificationPage() {
                   return (
                     <article
                       key={item.id}
-                      className={`notification-item${item.read ? ' read' : ' unread'}${selected ? ' selected' : ''}`}
+                      className={`notification-item${selected ? ' selected' : ''}`}
                       role="button"
                       tabIndex={0}
                       aria-pressed={selectionMode ? selected : undefined}
@@ -457,16 +459,16 @@ export default function NotificationPage() {
                       <div className={`notification-item-icon visual-${visual}`}><NotificationTypeIcon kind={visual} /></div>
                       <div className="notification-item-content">
                         <div className="notification-item-title-row">
-                          {!item.read ? <span className="notification-unread-dot" aria-label="Unread" /> : null}
+                          {!item.read && <><span className="notification-unread-dot" aria-hidden="true" /><span className="sr-only">Unread. </span></>}
                           <strong>{item.title}</strong>
                           <time>{formatNotificationTime(item.createdAt)}</time>
                         </div>
                         <p>{item.body}</p>
                       </div>
                       {selectionMode ? (
-                        <button type="button" className={`notification-selection-check${selected ? ' selected' : ''}`} onClick={(event) => { event.stopPropagation(); toggleSelected(item.id) }} aria-label={`${selected ? 'Deselect' : 'Select'} ${item.title}`}>
+                        <span aria-hidden="true" className={`notification-selection-check${selected ? ' selected' : ''}`}>
                           {selected ? '✓' : ''}
-                        </button>
+                        </span>
                       ) : <span className="notification-row-arrow" aria-hidden="true">›</span>}
                     </article>
                   )
@@ -481,9 +483,8 @@ export default function NotificationPage() {
       {selectionMode ? (
         <div className="notification-selection-bar" aria-label="Selected notification actions">
           <div className="notification-selection-bar-inner">
-            <strong>{selectedIds.size} selected</strong>
-            <button type="button" onClick={() => void updateSelectedReadState(true)} disabled={!selectedIds.size || selectionBusy}>Mark Read</button>
-            <button type="button" onClick={() => void updateSelectedReadState(false)} disabled={!selectedIds.size || selectionBusy}>Mark Unread</button>
+            {selectedByReadState.unread.length > 0 && <button type="button" onClick={() => void updateSelectedReadState(true)} disabled={selectionBusy}>Mark as read</button>}
+            {selectedByReadState.read.length > 0 && <button type="button" onClick={() => void updateSelectedReadState(false)} disabled={selectionBusy}>Mark as unread</button>}
             <button type="button" className="danger" onClick={confirmDeleteSelected} disabled={!selectedIds.size || selectionBusy}>Delete</button>
           </div>
         </div>
