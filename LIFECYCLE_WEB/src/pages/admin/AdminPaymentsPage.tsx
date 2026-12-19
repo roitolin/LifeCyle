@@ -9,6 +9,7 @@ import { supabase } from '@/lib/supabase'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useConfirmDialog } from '@/hooks/useConfirmDialog'
 import { getPaymentSetting, savePaymentSetting } from '@/utils/paymentSettings'
+import { getServiceVatRate, saveServiceVatRate, SERVICE_VAT_RATE_HELP } from '../../../../shared/serviceVatSettings'
 import { addMonths, SUBSCRIPTION_MONTHS } from '@/utils/subscription'
 import { buildCsv, csvTimestamp, dateStamp, downloadCsv } from '@/utils/exportCsv'
 import { createNotification } from '@/utils/supabaseNotifications'
@@ -94,6 +95,60 @@ function getPaymentStatusInfo(status: string) {
   if (s === 'verified') return { label: 'Payment Confirmed', className: 'status-pill is-live' }
   if (s === 'rejected') return { label: 'Needs correction', className: 'status-pill is-empty' }
   return { label: 'Needs review', className: 'status-pill pending' }
+}
+
+function ServiceVatSettings() {
+  const [rate, setRate] = useState('')
+  const [savedRate, setSavedRate] = useState<string>()
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    getServiceVatRate(supabase).then(value => {
+      setSavedRate(value)
+      setRate(value)
+    }).catch(() => setError('Unable to load the service VAT rate.'))
+  }, [])
+
+  const save = async () => {
+    setSaving(true)
+    setError('')
+    try {
+      const value = await saveServiceVatRate(supabase, rate)
+      setSavedRate(value)
+      setRate(value)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to save the service VAT rate.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <section className="payments-card">
+      <div className="payments-card-head">
+        <h3>Service VAT</h3>
+        <p>{SERVICE_VAT_RATE_HELP}</p>
+      </div>
+      <form className="payments-form-grid" onSubmit={event => { event.preventDefault(); void save() }}>
+        <div className="payments-field">
+          <label htmlFor="service-vat-rate">VAT rate (%)</label>
+          <div className="payments-field-input">
+            <span className="payments-field-icon" aria-hidden="true">%</span>
+            <input id="service-vat-rate" inputMode="decimal" value={rate}
+              onChange={event => setRate(event.target.value)} disabled={savedRate === undefined || saving} />
+          </div>
+          {savedRate !== undefined && <span className="payments-field-hint" role="status">
+            {savedRate === '' ? 'No rate set yet.' : `Current rate: ${savedRate}%`}
+          </span>}
+        </div>
+        {error && <p className="auth-message auth-message-error" role="alert">{error}</p>}
+        <button className="solid-btn" type="submit" disabled={savedRate === undefined || rate === savedRate || saving}>
+          {saving ? 'Saving…' : 'Save VAT rate'}
+        </button>
+      </form>
+    </section>
+  )
 }
 
 export default function AdminPaymentsPage() {
@@ -511,6 +566,7 @@ export default function AdminPaymentsPage() {
                 <p>Partners pay registration and renewal fees through secure online checkout. Payments and subscription terms are verified automatically.</p>
               </div>
             </section>
+            <ServiceVatSettings />
             <AdminSettlementCard />
           </div>
 

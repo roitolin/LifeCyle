@@ -23,6 +23,7 @@ import { AttentionCount, AttentionReason, AttentionUpdates, attentionHighlight }
 import { useAttentionArea } from "@/providers/NotificationAttentionProvider";
 import { attentionTarget, paymentSection, unreadLabel } from "@/utils/notificationAttention";
 import { colors } from "@/theme";
+import { getServiceVatRate, saveServiceVatRate, SERVICE_VAT_RATE_HELP } from "../../../shared/serviceVatSettings";
 
 type PaymentStatus = "pending" | "verified" | "rejected";
 
@@ -106,6 +107,55 @@ const paymentTabs = [
   { id: "commissions", label: "Commissions" },
   { id: "setup", label: "Payment Setup" },
 ] as const;
+
+function ServiceVatSettings() {
+  const [rate, setRate] = useState("");
+  const [savedRate, setSavedRate] = useState<string>();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    getServiceVatRate(supabase).then(value => {
+      setSavedRate(value);
+      setRate(value);
+    }).catch(() => setError("Unable to load the service VAT rate."));
+  }, []);
+
+  const save = async () => {
+    setSaving(true);
+    setError("");
+    try {
+      const value = await saveServiceVatRate(supabase, rate);
+      setSavedRate(value);
+      setRate(value);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to save the service VAT rate.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <View style={styles.card}>
+      <View style={styles.cardHeader}>
+        <Text style={styles.cardTitle}>Service VAT</Text>
+        <Text style={styles.cardSubtitle}>{SERVICE_VAT_RATE_HELP}</Text>
+      </View>
+      <View style={styles.cardBody}>
+        <Text style={styles.label}>VAT rate (%)</Text>
+        <TextInput style={styles.input} accessibilityLabel="VAT rate (%)" keyboardType="decimal-pad"
+          value={rate} onChangeText={setRate} editable={savedRate !== undefined && !saving} />
+        {savedRate !== undefined && <Text style={styles.fieldHint} accessibilityLiveRegion="polite">
+          {savedRate === "" ? "No rate set yet." : `Current rate: ${savedRate}%`}
+        </Text>}
+        {error ? <Text accessibilityRole="alert" style={styles.fieldHint}>{error}</Text> : null}
+        <Button mode="contained" onPress={save} loading={saving}
+          disabled={savedRate === undefined || rate === savedRate || saving}
+          buttonColor="#22312d" style={styles.saveButton}>Save VAT rate</Button>
+      </View>
+    </View>
+  );
+}
 
 export default function AdminPaymentsScreen({ navigation, route }: any) {
   const showConfirmation = useConfirmation();
@@ -454,6 +504,7 @@ export default function AdminPaymentsScreen({ navigation, route }: any) {
               </Button>
             </View>
           </View>
+          <ServiceVatSettings />
           <AdminSettlementCard />
           </>
         ) : shownPayments.length === 0 ? (

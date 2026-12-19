@@ -34,7 +34,7 @@ import ShopCashServiceBooking from "@/components/ShopCashServiceBooking";
 import { syncServiceXenditCheckout } from "@/services/serviceXendit";
 import { requestShopSaleWithdrawal } from "@/services/shopPayout";
 import { getShopWithdrawalStatusLabel, SHOP_DAILY_WITHDRAWAL_LIMIT, withdrawalUsesBalance } from "../../../shared/shopWithdrawalBalance";
-import { formatServiceVat, SERVICE_VAT_HELP, SERVICE_VAT_LABEL, type ServiceVatAmount } from "../../../shared/serviceRequestVat";
+import { formatServiceVat, SERVICE_VAT_LABEL, type ServiceVatAmount } from "../../../shared/serviceRequestVat";
 import { supabase } from "@/services/supabaseClient";
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh';
 import { auth, uploadCertificate } from "@/services";
@@ -611,7 +611,6 @@ export default function FuneralServiceRequestDetailsScreen({ navigation, route }
   const [customPrice, setCustomPrice] = useState(() =>
     Number(initialRequest.paymentAmount) > 0 ? String(initialRequest.paymentAmount) : ""
   );
-  const [vatDraft, setVatDraft] = useState<{ requestId: string; value: string }>();
 
   const [paymentForm, setPaymentForm] = useState<PaymentSubmissionForm>(EMPTY_PAYMENT_FORM);
   const [uploadingProof, setUploadingProof] = useState(false);
@@ -1067,7 +1066,6 @@ export default function FuneralServiceRequestDetailsScreen({ navigation, route }
           acceptedRequest = await acceptFuneralServiceRequest(
             requestItem.id,
             customRequest ? enteredCustomPrice : undefined,
-            vatDraft?.requestId === requestItem.id ? vatDraft.value : undefined,
           ) as unknown as FuneralServiceRequest;
         } else {
           const respondedAt = new Date().toISOString();
@@ -1122,7 +1120,7 @@ export default function FuneralServiceRequestDetailsScreen({ navigation, route }
         setUpdatingRequestId(null);
       }
     },
-    [customPrice, vatDraft]
+    [customPrice]
   );
 
   const verifyPayment = useCallback(
@@ -2148,22 +2146,6 @@ export default function FuneralServiceRequestDetailsScreen({ navigation, route }
           </>
         ) : String(request.status || "").toLowerCase() === "pending_shop_acceptance" ? (
           <View style={styles.actionStack}>
-            <View style={styles.customPriceEditor}>
-              <Text style={styles.customPriceLabel}>{SERVICE_VAT_LABEL}</Text>
-              <View style={styles.customPriceInputRow}>
-                <Text style={styles.customPriceCurrency}>₱</Text>
-                <TextInput
-                  accessibilityLabel={`${SERVICE_VAT_LABEL} in pesos`}
-                  accessibilityHint={SERVICE_VAT_HELP}
-                  keyboardType="decimal-pad"
-                  value={vatDraft?.requestId === request.id ? vatDraft.value : ""}
-                  onChangeText={value => setVatDraft({ requestId: request.id, value })}
-                  editable={updatingRequestId !== request.id}
-                  style={styles.customPriceInput}
-                />
-              </View>
-              <Text style={styles.customPriceHint}>{SERVICE_VAT_HELP}</Text>
-            </View>
             <TouchableOpacity
               style={[styles.acceptButton, updatingRequestId === request.id ? styles.buttonDisabled : null]}
               onPress={() => void updateRequestStatus(request, "accepted_by_shop")}

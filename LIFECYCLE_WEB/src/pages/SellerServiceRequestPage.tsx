@@ -3,7 +3,6 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import BrandLogo from '@/components/BrandLogo'
 import DeathCertificateVaultCard from '@/components/DeathCertificateVaultCard'
 import RemainingBalancePaymentCard from '@/components/RemainingBalancePaymentCard'
-import ServiceVatField from '@/components/ServiceVatField'
 import ShopCashServiceBooking from '@/components/ShopCashServiceBooking'
 import PageBackButton from '@/components/PageBackButton'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
@@ -192,7 +191,6 @@ export default function SellerServiceRequestPage() {
   const [proofPreview, setProofPreview] = useState<string | null>(null)
   const [paymentReceiptOpen, setPaymentReceiptOpen] = useState(false)
   const [customPrice, setCustomPrice] = useState('')
-  const [vatDraft, setVatDraft] = useState<{ requestId: string; value: string }>()
   const [rejectMode, setRejectMode] = useState(false)
   const [rejectionReason, setRejectionReason] = useState('')
 
@@ -351,7 +349,6 @@ export default function SellerServiceRequestPage() {
             await acceptFuneralServiceRequest(
               request.id,
               customRequest ? finalAmount : undefined,
-              vatDraft?.requestId === request.id ? vatDraft.value : undefined,
             )
           } else {
             const respondedAt = new Date().toISOString()
@@ -1026,11 +1023,6 @@ export default function SellerServiceRequestPage() {
 
               {normalizedStatus === 'pending_shop_acceptance' && (
                 <div className="sr-action-stack">
-                  <ServiceVatField
-                    value={vatDraft?.requestId === request.id ? vatDraft.value : ''}
-                    onChange={value => setVatDraft({ requestId: request.id, value })}
-                    disabled={actionBusy}
-                  />
                   <button
                     type="button"
                     className="sr-button sr-button-primary"

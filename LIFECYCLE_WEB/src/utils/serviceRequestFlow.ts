@@ -1,5 +1,4 @@
 import { supabase } from '@/lib/supabase'
-import { parseServiceVat } from '../../../shared/serviceRequestVat'
 
 export type ShopRequestViewState = {
   status: string
@@ -33,13 +32,10 @@ export type AcceptedServiceRequestPayment = {
 export async function acceptFuneralServiceRequest(
   requestId: string,
   customPrice?: number,
-  vatInput = '',
 ): Promise<AcceptedServiceRequestPayment> {
-  const vatAmount = parseServiceVat(vatInput)
   const { error: acceptanceError } = await supabase.rpc('accept_funeral_service_request', {
     p_request_id: requestId,
     ...(customPrice == null ? {} : { p_custom_price: customPrice }),
-    ...(vatAmount == null ? {} : { p_vat_amount: vatAmount }),
   })
   if (acceptanceError) throw acceptanceError
 

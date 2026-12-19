@@ -12,7 +12,6 @@ import { supabase } from '@/lib/supabase'
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh'
 import { invalidateMarketplaceResources } from '@/hooks/useMarketplaceResource'
 import { acceptFuneralServiceRequest, isNewShopRequest, type ShopRequestViewState } from '@/utils/serviceRequestFlow'
-import ServiceVatField from '@/components/ServiceVatField'
 import type { User } from '@supabase/supabase-js'
 import './SellerCentrePage.css'
 import './SellerCentreShell.css'
@@ -1172,7 +1171,6 @@ export default function SellerCentrePage() {
   // Service request details viewer
   const [viewRequest, setViewRequest] = useState<ServiceRequest | null>(null)
   const [customPriceDrafts, setCustomPriceDrafts] = useState<Record<string, string>>({})
-  const [vatDrafts, setVatDrafts] = useState<Record<string, string>>({})
   const [proofLightboxUrl, setProofLightboxUrl] = useState<string | null>(null)
 
   // Completion proof upload (required before marking a request completed)
@@ -2528,12 +2526,7 @@ export default function SellerCentrePage() {
         setSaving(true)
         try {
           if (accepting) {
-            await acceptFuneralServiceRequest(request.id, customRequest ? finalAmount : undefined, vatDrafts[request.id])
-            setVatDrafts(current => {
-              const next = { ...current }
-              delete next[request.id]
-              return next
-            })
+            await acceptFuneralServiceRequest(request.id, customRequest ? finalAmount : undefined)
             setCustomPriceDrafts(current => {
               const next = { ...current }
               delete next[request.id]
@@ -4639,13 +4632,6 @@ export default function SellerCentrePage() {
                                     ) : (
                                       <div style={{ fontSize: '12px', color: 'var(--sc-brand)', marginTop: '4px' }}>{formatPeso(r.productPrice)}</div>
                                     )}
-                                    {r.status === 'pending_shop_acceptance' && (
-                                      <ServiceVatField
-                                        value={vatDrafts[r.id] ?? ''}
-                                        onChange={value => setVatDrafts(current => ({ ...current, [r.id]: value }))}
-                                        disabled={saving}
-                                      />
-                                    )}
                                   </div>
                                 </div>
                               </td>
@@ -6698,13 +6684,6 @@ export default function SellerCentrePage() {
                       </div>
                     ) : (
                       <div className="sc-product-detail-price">{formatPeso(r.productPrice)}</div>
-                    )}
-                    {status === 'pending_shop_acceptance' && (
-                      <ServiceVatField
-                        value={vatDrafts[r.id] ?? ''}
-                        onChange={value => setVatDrafts(current => ({ ...current, [r.id]: value }))}
-                        disabled={saving}
-                      />
                     )}
                   </div>
                 </div>
